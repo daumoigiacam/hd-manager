@@ -27831,7 +27831,7 @@ function DesktopSidebarGroups({ footerUsageKey, activeTab, setActiveTab, isAccou
           <div className="hd-sidebar-brand">
             <div className="hd-sidebar-brand-copy">
               <img
-                src="/brand/hd-manager-icon-512.png"
+                src="/brand/hd-manager-icon-512.png?v=20261128-logo3"
                 alt=""
                 className="hd-sidebar-brand-mark hd-sidebar-brand-icon"
                 aria-hidden="true"
@@ -51489,7 +51489,7 @@ function VpsEmailAuthView({
     <AppShell className="ios-web-login-shell hd-shell--auth flex flex-col items-center justify-center" data-auth-runtime="vps-staging">
       <div className="ios-web-login-card bg-white w-full p-5 sm:p-7 rounded-3xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-gray-50 animate-in fade-in zoom-in-95 duration-300">
         <div className="flex flex-col items-center justify-center mb-6">
-          <img src="/brand/hd-manager-logo-compact.png" alt="HD Manager" className="hd-login-brand-logo" />
+          <img src="/brand/hd-manager-logo-compact.png?v=20261128-logo3" alt="HD Manager" className="hd-login-brand-logo" />
         </div>
         <h1 className="text-xl font-bold text-center text-gray-800">{title}</h1>
         {screen === 'register-email' && <p className="mt-2 text-center text-xs text-gray-500">Xác minh email trước khi tạo tài khoản và công ty.</p>}
@@ -51804,7 +51804,7 @@ function LoginRegisterView({ onLogin, onBiometricLogin, onRegister, onForgotPass
         {/* --- KHU VUC LOGO & THUONG HIEU --- */}
         <div className="flex flex-col items-center justify-center mb-6">
           <img
-            src="/brand/hd-manager-logo-compact.png"
+            src="/brand/hd-manager-logo-compact.png?v=20261128-logo3"
             alt="HD Manager - Quản lý toàn diện, vận hành hiệu quả"
             className="hd-login-brand-logo"
           />
