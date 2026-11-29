@@ -13693,9 +13693,10 @@ function ApplicationView({offlineWorkspace,initialWorkspaceTab,initialWorkspaceI
   useModuleNavigationEffect(moduleNavigation, (activeTab) => {
     if (!firebaseUser || !isFirebaseConfigured || !currentUser?.companyId) return undefined;
     if (!canStartBusinessSubscriptions(currentUser?.accountType, isCoreDataLoaded || startupWorkspaceReady)) return undefined;
-    const collectionNames = !isNativeRuntime()&&localWorkspaceMode&&offlineWorkspace.enabled?[]:activeTab==='home'?homeReadinessCollections:activeTab==='customers'&&!customerSupplementsRequested&&!isEmployeeDeliveryParticipant(homeSourceEmployee)?(offlineWorkspace.enabled?[]:CUSTOMER_DIRECTORY_COLLECTIONS):activeTab==='products'?getProductWorkspaceReadCollections(productInventoryRequested):activeTab==='order_requests'?getOrderRequestWorkspaceReadCollections(requestDispatchRequested):activeTab==='orders'?getOrderWorkspaceReadCollections(orderBackgroundRequested):activeTab==='bank_payments'?getBankWorkspaceReadCollections(bankBackgroundRequested):activeTab==='price_quotes'?getQuoteWorkspaceReadCollections(quoteHistoryRequested):activeTab==='messages'?getMessageWorkspaceReadCollections(messageAttachmentRequested,messageBackgroundRequested):(FOREGROUND_REALTIME_COLLECTIONS_BY_TAB[activeTab] || []);
-    return activateForegroundRealtimeRef.current(activeTab === 'settings'
-      ? getSettingsReadCollections(companySettingsReadAccess,collectionNames) : collectionNames);
+    const requestedCollectionNames = !isNativeRuntime()&&localWorkspaceMode&&offlineWorkspace.enabled?[]:activeTab==='home'?homeReadinessCollections:activeTab==='customers'&&!customerSupplementsRequested&&!isEmployeeDeliveryParticipant(homeSourceEmployee)?(offlineWorkspace.enabled?[]:CUSTOMER_DIRECTORY_COLLECTIONS):activeTab==='products'?getProductWorkspaceReadCollections(productInventoryRequested):activeTab==='order_requests'?getOrderRequestWorkspaceReadCollections(requestDispatchRequested):activeTab==='orders'?getOrderWorkspaceReadCollections(orderBackgroundRequested):activeTab==='bank_payments'?getBankWorkspaceReadCollections(bankBackgroundRequested):activeTab==='price_quotes'?getQuoteWorkspaceReadCollections(quoteHistoryRequested):activeTab==='messages'?getMessageWorkspaceReadCollections(messageAttachmentRequested,messageBackgroundRequested):(FOREGROUND_REALTIME_COLLECTIONS_BY_TAB[activeTab] || []);
+    const collectionNames = activeTab === 'settings'
+      ? getSettingsReadCollections(companySettingsReadAccess,requestedCollectionNames) : requestedCollectionNames;
+    return activateForegroundRealtimeRef.current(collectionNames);
   }, [
     firebaseUser?.uid,
     currentUser?.accountType,

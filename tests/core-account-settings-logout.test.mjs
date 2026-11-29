@@ -41,7 +41,12 @@ test('denied workspace still exposes a working logout action',()=>{
 });
 
 test('personal settings bypass company reads in subscription activation and readiness gates',()=>{
- const app=source;assert.match(app,/activateForegroundRealtimeRef\.current\(activeTab === 'settings'\s*\? getSettingsReadCollections\(companySettingsReadAccess,collectionNames\)/);
+ const app=source;
+ const effect=find(ast,n=>n.type==='CallExpression'&&n.callee?.name==='useModuleNavigationEffect'&&n.arguments[1]?.type==='ArrowFunctionExpression'&&source.slice(n.arguments[1].start,n.arguments[1].end).includes('activateForegroundRealtimeRef.current'));
+ assert.ok(effect);let selected;
+ const env={firebaseUser:{uid:'staff'},isFirebaseConfigured:true,currentUser:{companyId:'qa',accountType:'employee'},canStartBusinessSubscriptions:()=>true,isCoreDataLoaded:true,startupWorkspaceReady:true,isNativeRuntime:()=>false,localWorkspaceMode:false,offlineWorkspace:{enabled:false},homeReadinessCollections:[],companySettingsReadAccess:false,FOREGROUND_REALTIME_COLLECTIONS_BY_TAB:{settings:['reward_catalog','zalo_inbox_messages']},getSettingsReadCollections,activateForegroundRealtimeRef:{current:names=>{selected=names;}}};
+ const bind=()=>Function(...Object.keys(env),`return (${source.slice(effect.arguments[1].start,effect.arguments[1].end)});`)(...Object.values(env));
+ bind()('settings');assert.deepEqual(selected,[]);env.companySettingsReadAccess=true;bind()('settings');assert.deepEqual(selected,['reward_catalog','zalo_inbox_messages']);
  assert.match(app,/moduleReadinessCollections=activeTab==='settings'\?getSettingsReadCollections\(companySettingsReadAccess,/);
  assert.match(app,/onSettings=\{\(\)=>setActiveTab\('settings'\)\}/);
 });
