@@ -278,6 +278,7 @@ export function createSettingsView(runtime) {
   const canOpenBankPaymentCenter = Boolean(canViewBankPayments);
   const canManageSalaryAdvanceSettings = Boolean(canConfigureSalaryAdvanceLimit);
   const canAccessSettings = Boolean(
+    typeof onLogout === 'function' ||
     currentUser ||
     isAccounting ||
     canEditCompanyProfile ||
