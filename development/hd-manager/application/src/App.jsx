@@ -1,4 +1,5 @@
 import {deliverShareFiles} from './utils/shareDelivery.js';
+import {hasCompanySettingsReadAccess,getSettingsReadCollections} from './services/settingsReadAccess.js';
 import {commitMissingPayrollPolicy,assertPayrollCloseSnapshots,assertPayrollSnapshotPolicies} from './utils/payrollCloseTransaction.js';
 import {applyPayrollCustomerDebtReconciliation,payrollCustomerDebtBasis,getPayrollSequenceBlocker} from './utils/payrollCustomerDebt.js';
 import {buildCommissionCalculation,assertCommissionCalculationReady} from './utils/commissionRevenue.js';
@@ -13681,6 +13682,10 @@ function ApplicationView({offlineWorkspace,initialWorkspaceTab,initialWorkspaceI
   const onHomeDetailsClosed=useCallback(()=>setHomeDetailDemand(previous=>previous===homeDemandScope?null:previous),[homeDemandScope]);
   const homePrimaryMode=import.meta.env.VITE_HOME_PRIORITY_DATA==='true';
   const homeSourceEmployee = rawEmployees.find(row=>row.id===currentUser?.id&&row.companyId===currentUser?.companyId)||(startupWorkspaceReady?startupWorkspace.employee:currentUser);
+  const companySettingsReadAccess = useMemo(() => hasCompanySettingsReadAccess({
+    hasModule: id => currentUser?.role === 'super_admin' || homeSourceEmployee?.role === 'super_admin' || hasCompanyRolePermission({company:currentCompany,employee:homeSourceEmployee,currentUser},id),
+    hasAction: (id,action) => hasCompanyRolePermissionAction({company:currentCompany,employee:homeSourceEmployee,currentUser},id,action),
+  }), [currentCompany,homeSourceEmployee,currentUser]);
   const homeReadinessCollections = getForegroundReadCollections('home',{
     companyHome:usesCompanyHomeDashboard(homeSourceEmployee,currentUser),byTab:FOREGROUND_REALTIME_COLLECTIONS_BY_TAB,primaryHome:homePrimaryMode,
     workingHome:!isPreviewDataMode,reportRequested:homeReportRequested,detailsRequested:homeDetailsRequested,
@@ -13689,14 +13694,15 @@ function ApplicationView({offlineWorkspace,initialWorkspaceTab,initialWorkspaceI
     if (!firebaseUser || !isFirebaseConfigured || !currentUser?.companyId) return undefined;
     if (!canStartBusinessSubscriptions(currentUser?.accountType, isCoreDataLoaded || startupWorkspaceReady)) return undefined;
     const collectionNames = !isNativeRuntime()&&localWorkspaceMode&&offlineWorkspace.enabled?[]:activeTab==='home'?homeReadinessCollections:activeTab==='customers'&&!customerSupplementsRequested&&!isEmployeeDeliveryParticipant(homeSourceEmployee)?(offlineWorkspace.enabled?[]:CUSTOMER_DIRECTORY_COLLECTIONS):activeTab==='products'?getProductWorkspaceReadCollections(productInventoryRequested):activeTab==='order_requests'?getOrderRequestWorkspaceReadCollections(requestDispatchRequested):activeTab==='orders'?getOrderWorkspaceReadCollections(orderBackgroundRequested):activeTab==='bank_payments'?getBankWorkspaceReadCollections(bankBackgroundRequested):activeTab==='price_quotes'?getQuoteWorkspaceReadCollections(quoteHistoryRequested):activeTab==='messages'?getMessageWorkspaceReadCollections(messageAttachmentRequested,messageBackgroundRequested):(FOREGROUND_REALTIME_COLLECTIONS_BY_TAB[activeTab] || []);
-    return activateForegroundRealtimeRef.current(collectionNames);
+    return activateForegroundRealtimeRef.current(activeTab === 'settings'
+      ? getSettingsReadCollections(companySettingsReadAccess,collectionNames) : collectionNames);
   }, [
     firebaseUser?.uid,
     currentUser?.accountType,
     currentUser?.companyId,
     currentUser?.customerId,
     isCoreDataLoaded,startupWorkspaceReady,
-    homeReadinessCollections,customerSupplementsRequested,productInventoryRequested,requestDispatchRequested,orderBackgroundRequested,bankBackgroundRequested,quoteHistoryRequested,messageAttachmentRequested,messageBackgroundRequested,homeSourceEmployee,offlineWorkspace.enabled,localWorkspaceMode,
+    homeReadinessCollections,customerSupplementsRequested,productInventoryRequested,requestDispatchRequested,orderBackgroundRequested,bankBackgroundRequested,quoteHistoryRequested,messageAttachmentRequested,messageBackgroundRequested,homeSourceEmployee,offlineWorkspace.enabled,localWorkspaceMode,companySettingsReadAccess,
   ]);
 
   useEffect(() => {
@@ -22673,6 +22679,10 @@ function MainAppView({
   const canRoleAction = (permissionId, actionId) => (
     isOwnerAccount || Boolean(rolePermissionActions?.[permissionId]?.[actionId])
   );
+  const companySettingsReadAccess = hasCompanySettingsReadAccess({
+    hasModule: id => isOwnerAccount || isSuperAdmin || hasRoleModuleAccess(id),
+    hasAction: canRoleAction,
+  });
   const canOverrideAttendanceForCompany = isAccounting
     || canRoleAction('company_attendance', 'approve_proxy_attendance')
     || canRoleAction('company_attendance', 'edit_attendance');
@@ -22691,6 +22701,9 @@ function MainAppView({
     permissionId === 'profile' ||
     permissionId === 'more' ||
     permissionId === 'home' ||
+    // Every authenticated account can reach its own security and logout menu.
+    // Company settings actions and reads retain their separate role checks.
+    permissionId === 'settings' ||
     isOwnerAccount ||
     isSuperAdmin ||
     hasRoleModuleAccess(permissionId)
@@ -23815,7 +23828,7 @@ function MainAppView({
   const moduleReadinessTrace=useMemo(()=>createModuleReadinessTrace(),[dashboardPrivacyScope]);
   const canOpenWorkspace=useCommittedCallback(tab=>Boolean(tab)&&canAccess(tab)===true);
   useEffect(()=>()=>moduleReadinessTrace.close(),[moduleReadinessTrace]);
-  const moduleReadinessCollections=activeTab==='products'?getProductWorkspaceReadCollections(false):activeTab==='messages'?MESSAGE_PRIMARY_COLLECTIONS:(FOREGROUND_REALTIME_COLLECTIONS_BY_TAB[activeTab]||[]);
+  const moduleReadinessCollections=activeTab==='settings'?getSettingsReadCollections(companySettingsReadAccess,FOREGROUND_REALTIME_COLLECTIONS_BY_TAB.settings):activeTab==='products'?getProductWorkspaceReadCollections(false):activeTab==='messages'?MESSAGE_PRIMARY_COLLECTIONS:(FOREGROUND_REALTIME_COLLECTIONS_BY_TAB[activeTab]||[]);
   const moduleSourcesReady=areHomeSourcesCommitted({tenantId:currentUser?.companyId,state:serverConfirmedCollectionState,collections:moduleReadinessCollections});
   React.useLayoutEffect(()=>observeModuleReadiness({trace:moduleReadinessTrace,element:mainContentRef.current,tab:activeTab,scope:dashboardPrivacyScope,sourcesReady:moduleSourcesReady}),[moduleReadinessTrace,activeTab,dashboardPrivacyScope,moduleSourcesReady]);
   const prepareWorkspaceIntent = useCommittedCallback(tab => prepareNavigationModule(tab, {
@@ -24484,10 +24497,10 @@ function MainAppView({
       return <div role="status" className="space-y-3 p-5 text-sm text-slate-700"><p>Công ty đã tắt tính năng Đánh giá. Lương và dữ liệu lịch sử được giữ nguyên.</p>{(isOwnerAccount || currentUser?.role === 'super_admin') && <button type="button" onClick={() => setActiveTab('settings')} className="font-bold text-emerald-700">Mở cài đặt công ty</button>}</div>;
     }
     if (activeTab === 'delivery_reports' && !tabPermissions.delivery_reports) {
-      return <AccessDeniedView onGoHome={() => setActiveTab(tabPermissions.home ? 'home' : 'more')} />;
+      return <AccessDeniedView onGoHome={() => setActiveTab(tabPermissions.home ? 'home' : 'more')} onLogout={onLogout} />;
     }
     if (!canAccess(activeTab)) {
-      return <AccessDeniedView onGoHome={() => setActiveTab(tabPermissions.home ? 'home' : 'more')} />;
+      return <AccessDeniedView onGoHome={() => setActiveTab(tabPermissions.home ? 'home' : 'more')} onLogout={onLogout} />;
     }
 
     switch (activeTab) {
@@ -32103,7 +32116,7 @@ function RolePermissionView({ isSuperAdmin, currentCompany, employees = [], onUp
   );
 }
 
-function AccessDeniedView({ onGoHome }) {
+function AccessDeniedView({ onGoHome, onLogout }) {
   return (
     <div className="hd-ds-card hd-ds-state hd-ds-state--warning min-h-[60vh]">
       <div className="hd-ds-state__visual flex items-center justify-center text-amber-700">
@@ -32116,6 +32129,7 @@ function AccessDeniedView({ onGoHome }) {
           Quay về mục được phép
         </HDButton>
       )}
+      {onLogout && <button type="button" onClick={onLogout} className="mt-4 w-full border-t py-4 font-bold text-red-600">Đăng xuất</button>}
     </div>
   );
 }

@@ -9,6 +9,7 @@ import {hooks, nodes, text} from './helpers/react-hook-frame.mjs';
 import {createSettingsSaveController} from '../src/services/settingsSaveController.js';
 import * as validation from '../src/utils/settingsFormValidation.js';
 import {getCompanyBankAccounts, buildCompanyBankAccountUpdate} from '../src/features/settings/companyBankAccounts.js';
+import {roleDomain} from './helpers/role-permission-domain.mjs';
 
 const require = createRequire(import.meta.url), event = {preventDefault() {}};
 function compile(relative, name, env, capture = '') {
@@ -58,6 +59,22 @@ function fixture(overrides = {}) {
   f.render = () => {let again, count = 0; do {assert.ok(count++ < 12); frame.begin(); f.tree = View(f.props); again = frame.commit();} while (again); return f.tree;};
   f.open = label => {const button = nodes(f.tree, n => n.type === 'button' && text(n).startsWith(label))[0]; assert.ok(button, label); button.props.onClick(); f.render();};
   f.env = env; f.unmount = () => frame.unmount(); f.render(); return f;
+}
+
+for (const account of [...roleDomain.ROLE_PERMISSION_DEPARTMENTS.map(role => role.key), 'customer', 'custom-role', 'missing-profile']) {
+  test(`personal settings: ${account} can log out with every company setting permission disabled`, () => {
+    const f = fixture();
+    for (const key of Object.keys(f.props)) if (key.startsWith('can') || key === 'isAccounting') f.props[key] = false;
+    f.props.currentUser = account === 'missing-profile' ? null : {id: account, role: account, accountType: account === 'customer' ? 'customer' : 'employee'};
+    f.props.employee = account === 'missing-profile' ? null : {id: account};
+    f.render();
+    const buttons = nodes(f.tree, node => node.type === 'button').map(text);
+    assert.deepEqual(buttons, f.props.currentUser ? ['Bảo mật tài khoảnMật khẩu, PIN và thiết bị tin cậy', 'Đăng xuất'] : ['Đăng xuất']);
+    f.open('Đăng xuất');
+    assert.equal(f.logouts, 1);
+    assert.deepEqual(f.calls, [], 'Logging out must not write company settings');
+    f.unmount();
+  });
 }
 
 test('actual settings view retains open draft during same-tenant realtime updates and uses the opening snapshot', async () => {
