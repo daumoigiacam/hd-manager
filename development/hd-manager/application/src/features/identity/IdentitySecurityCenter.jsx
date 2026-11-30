@@ -333,7 +333,7 @@ export default function IdentitySecurityCenter({
   };
 
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white shadow-sm">
+    <section className="hd-identity-security rounded-2xl border border-slate-200 bg-white shadow-sm">
       {!standalone && <button type="button" onClick={() => setExpanded(value => !value)} className="flex w-full items-center justify-between gap-3 p-4 text-left">
         <span className="flex min-w-0 items-center gap-3">
           <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-900 text-white"><Lock size={18} /></span>
@@ -356,7 +356,7 @@ export default function IdentitySecurityCenter({
                   <strong className="mt-1 block text-slate-800">{vpsMode ? (identityUser.email || 'Chưa cập nhật') : (identityUser.phone || 'Chưa cập nhật')}</strong>
                 </div>
               </div>
-              <div className="flex flex-col divide-y divide-gray-200">
+              <div className="hd-identity-security-options flex flex-col divide-y divide-gray-200">
                 <button type="button" onClick={() => { setSecurityStatus(''); setActiveEditor('password'); }} className="px-3 py-3 text-left text-sm font-semibold text-slate-700">Đổi mật khẩu</button>
                 {vpsMode && <button type="button" onClick={() => { resetEmailChangeState(); setActiveEditor(activeEditor === 'email-start' ? '' : 'email-start'); }} className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-semibold text-slate-700">Đổi email</button>}
                 <button type="button" disabled={vpsMode || isLoading} onClick={() => setActiveEditor(activeEditor === 'pin' ? '' : 'pin')} className="px-3 py-3 text-left text-sm font-semibold disabled:opacity-50">Đổi mã PIN</button>
@@ -364,7 +364,7 @@ export default function IdentitySecurityCenter({
                   <span>Đăng nhập bằng sinh trắc học<small className="mt-1 block text-gray-500">{quickLogin.label || 'Sử dụng vân tay hoặc nhận diện khuôn mặt của thiết bị.'}</small></span>
                   {quickLogin.native ? <input type="checkbox" role="switch" aria-label="Đăng nhập bằng sinh trắc học" checked={biometricEnabled} disabled={vpsMode || isLoading || (!biometricEnabled && !quickLogin.available)} onChange={toggleBiometric} className="h-5 w-5 shrink-0 accent-emerald-600" /> : <button type="button" disabled={vpsMode || isLoading || !quickLogin.available} onClick={() => setActiveEditor('biometric')} className="rounded-lg border px-3 py-2">Passkey</button>}
                 </div>
-                <div className="px-3 py-3 text-sm"><strong>Thiết bị hiện tại</strong><p>{device.name}</p><p>{devices.some(item => item.deviceId === device.deviceId && item.trusted && !item.revokedAt) ? 'Thiết bị tin cậy' : 'Chưa đăng ký thiết bị tin cậy'}</p><button type="button" disabled={isLoading} onClick={() => revokeDevice(device.deviceId)} className="mt-2 text-red-700">Đăng xuất và quên thiết bị này</button></div>
+                <div className="hd-identity-security-device px-3 py-3 text-sm"><strong>Thiết bị hiện tại</strong><p>{device.name}</p><p>{devices.some(item => item.deviceId === device.deviceId && item.trusted && !item.revokedAt) ? 'Thiết bị tin cậy' : 'Chưa đăng ký thiết bị tin cậy'}</p><button type="button" disabled={isLoading} onClick={() => revokeDevice(device.deviceId)} className="mt-2 text-red-700">Đăng xuất và quên thiết bị này</button></div>
                 {!vpsMode && !devices.some(item => item.deviceId === device.deviceId && item.trusted && !item.revokedAt) && <button type="button" disabled={isLoading} onClick={registerCurrentDevice} className="px-3 py-3 text-left text-sm font-semibold">Đăng ký thiết bị tin cậy</button>}
                 {!quickLogin.available && <p className="px-3 py-2 text-xs text-gray-500">Thiết bị hoặc trình duyệt chưa hỗ trợ xác thực sinh trắc học.</p>}
                 <button type="button" onClick={() => setActiveEditor(activeEditor === 'devices' ? '' : 'devices')} className="px-3 py-3 text-left text-sm font-semibold">Thiết bị tin cậy</button>

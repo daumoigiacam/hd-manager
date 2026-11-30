@@ -8,6 +8,7 @@ import {renderToStaticMarkup} from 'react-dom/server';
 import {assertPricingLossStandards} from '../src/utils/pricingLossValidation.js';
 import {createDraftRevision} from '../src/utils/draftRevision.js';
 import {buildPricingProductMarginRows, normalizePricingMarginByProduct} from '../src/utils/pricingProductMargins.js';
+import {isTodayPriceCellField} from '../src/features/pricing/todayPriceCellOverrides.js';
 import {createCommandFocusGuard} from '../src/layout/commandFocus.js';
 
 const source = fs.readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8');
@@ -42,7 +43,7 @@ function helper(name) {
   }
   assert.fail(`Missing canonical helper ${name}`);
 }
-const helpers = Function('normalizePricingMarginByProduct', `
+const helpers = Function('normalizePricingMarginByProduct', 'isTodayPriceCellField', `
   ${[
     'parseLooseQuantityValue', 'parseLooseMoneyValue', 'viNumberFormatter', 'formatCurrency', 'formatPricingVnd', 'LOOKUP_NORMALIZATION_MAX_LENGTH',
     'LOOKUP_NORMALIZATION_CACHE_LIMIT', 'lookupNormalizationCache', 'normalizeLookupText',
@@ -60,7 +61,7 @@ const helpers = Function('normalizePricingMarginByProduct', `
     normalizeTodayInputPriceOverrides, normalizePricingProductFormulas,
     applyPricingInputWeightToLossStages, pricingLossStageDraftsToRules, pricingCutPartDraftsToRules,
     parseLooseQuantityValue, parseLooseMoneyValue, formatPricingVnd, PRICING_TODAY_PRICE_COLUMNS};
-`)(normalizePricingMarginByProduct);
+`)(normalizePricingMarginByProduct, isTodayPriceCellField);
 
 // Compile actual JSX input/button nodes as well as handlers. State writes stay
 // queued until render(); Input -> Save -> Blur must work without a render.

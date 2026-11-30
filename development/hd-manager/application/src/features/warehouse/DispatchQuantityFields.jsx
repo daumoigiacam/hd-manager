@@ -12,6 +12,11 @@ import './dispatch-quantity-fields.css';
 /** @param {DispatchQuantityFieldsProps} props */
 export default function DispatchQuantityFields({ quantity, unit, weightLabel, onQuantityChange, onOpenWeight }) {
   return <div className="hd-dispatch-quantity-fields">
+    <div className="hd-dispatch-quantity-captions" aria-hidden="true">
+      <span>Số lượng</span>
+      <span>Đơn vị</span>
+      <span>Số kg</span>
+    </div>
     <input type="number" min="0" step="1" value={quantity}
       onChange={event => onQuantityChange(event.target.value)}
       placeholder="Số lượng" aria-label="Số lượng xuất kho" />

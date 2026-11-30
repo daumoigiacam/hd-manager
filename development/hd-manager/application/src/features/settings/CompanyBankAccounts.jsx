@@ -14,11 +14,11 @@ export default function CompanyBankAccounts({ company, banks, canEdit, canManage
   const accounts = getCompanyBankAccounts(draft ? baseCompany.current : company);
   const primaryId = (draft ? baseCompany.current : company).primaryCompanyBankAccountId || accounts[0]?.id;
   const canSaveDraft = canEdit && (canManageAccounts || canManageQr && draft?.id === primaryId);
-  const open = account => {
+  const open = (account, makePrimary = false) => {
     if (lock.current) return;
     baseCompany.current = company;
     setStatus('');
-    setUseForInvoices(!accounts.length || account?.id === primaryId);
+    setUseForInvoices(makePrimary || !accounts.length || account?.id === primaryId);
     setDraft({
       id: crypto.randomUUID(), bankId: '', bankName: '', bankAccountName: '', bankAccountNumber: '',
       invoiceQrTemplate: 'qr_only', autoReconcileByOrderCode: true,
@@ -32,14 +32,35 @@ export default function CompanyBankAccounts({ company, banks, canEdit, canManage
     <input {...props} disabled={!canManageAccounts} value={draft[key] ?? ''} onChange={event => setDraft(value => ({ ...value, [key]: event.target.value }))} className="w-full min-w-0 border-0 border-b border-gray-300 bg-white px-1 py-3 outline-none focus:border-emerald-600" />
   </label>;
   if (!draft) return <div data-bank-accounts="list" className="bg-white">
-    <div className="flex justify-end border-b border-gray-200 py-2">
-      {canManageAccounts && <button type="button" aria-label="Thêm tài khoản ngân hàng" title="Thêm tài khoản ngân hàng" onClick={() => open(null)} className="flex h-11 w-11 items-center justify-center rounded-lg text-emerald-700 hover:bg-emerald-50"><Plus size={24} /></button>}
-    </div>
-    <div className="divide-y divide-gray-300">{accounts.map(account => <button type="button" key={account.id} onClick={() => open(account)} className="flex w-full items-center gap-3 py-4 text-left">
-      <CreditCard size={22} className="shrink-0 text-gray-500" />
-      <span className="min-w-0 flex-1 break-words"><span className="block text-sm font-semibold">{account.bankName} - {account.bankAccountNumber}</span><span className="block text-xs text-gray-500">{account.bankAccountName}</span>{account.id === primaryId && <span className="text-xs text-emerald-700">Dùng cho hóa đơn</span>}</span>
-      <ChevronRight size={18} className="shrink-0" />
-    </button>)}</div>
+    {accounts.length > 0 ? <p className="px-1 py-3 text-sm text-slate-600">Tài khoản có nhãn “Dùng cho hóa đơn” được dùng để nhận tiền từ hóa đơn.</p> : <p className="px-1 py-3 text-sm text-slate-600">Chưa có tài khoản nhận tiền.</p>}
+    <div className="hd-bank-account-list divide-y divide-gray-300">{accounts.map(account => (
+      <div key={account.id} data-bank-account-card data-primary-account={account.id === primaryId || undefined}
+        className="flex flex-wrap items-start gap-x-2 py-2">
+        <button type="button" onClick={() => open(account)} className="hd-bank-account-open flex min-w-0 flex-1 items-start gap-2 py-2 text-left">
+          <CreditCard size={22} className="hd-bank-account-icon shrink-0 text-gray-500" aria-hidden="true" />
+          <span className="hd-bank-account-copy min-w-0 flex-1 break-words">
+            <span className="hd-bank-account-name block text-sm font-semibold">{account.bankName}</span>
+            <span className="hd-bank-account-number block text-xs text-gray-600">{account.bankAccountNumber}</span>
+            <span className="hd-bank-account-owner block text-xs text-gray-500">{account.bankAccountName}</span>
+          </span>
+          <ChevronRight size={18} className="shrink-0" aria-hidden="true" />
+        </button>
+        {account.id === primaryId ? (
+          <span className="hd-bank-account-primary pt-2 text-xs font-semibold text-emerald-700">Dùng cho hóa đơn</span>
+        ) : canEdit && canManageAccounts && (
+          <button type="button" onClick={() => open(account, true)}
+            aria-label={`Đặt làm mặc định ${account.bankName}`}
+            className="hd-bank-account-default min-h-11 rounded-lg px-2 text-xs font-semibold text-emerald-700">
+            Đặt làm mặc định
+          </button>
+        )}
+      </div>
+    ))}</div>
+    {canManageAccounts && (
+      <div className="hd-bank-account-actions hd-template-sticky-actions">
+        <button type="button" aria-label="Thêm tài khoản ngân hàng" onClick={() => open(null)} className="hd-sheet-done inline-flex items-center justify-center gap-2"><Plus size={18} /> Thêm tài khoản</button>
+      </div>
+    )}
   </div>;
   return <form data-bank-accounts="detail" className="space-y-5 bg-white" onSubmit={async event => {
     event.preventDefault();

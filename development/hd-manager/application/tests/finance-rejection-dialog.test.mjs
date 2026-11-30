@@ -37,7 +37,7 @@ function fixture(kind = 'payment', save = async () => {}, permission = true) {
   const env = {
     React, useState: state, useRef: initial => state({ current: initial })[0], useMemo: calculate => calculate(), useEffect() {},
     useAppScreenBack() {}, useDismissSearchOnOutsideClick() {},
-    usePagedList: rows => ({ items: rows, page: 1, pageSize: 20, totalItems: rows.length, totalPages: 1 }), ListPagination: noop,
+    usePagedList: rows => ({ items: rows, page: 1, pageSize: 20, totalItems: rows.length, totalPages: 1 }), ListPagination: noop, SectionSelector: noop, TemplateSheet: noop,
     ExpenseCategoryPicker: noop, MinusCircle: noop, Plus: noop, PlusCircle: noop, Search: noop, Trash2: noop, X: noop,
     getTodayString: () => day, getDateRangeForPeriod: date => ({ startDate: date, endDate: date }), buildPeriodLabel: () => day,
     financeOrderCodeCache: () => ({ complete: false }), buildOrderMemoCandidates: () => [], buildCustomerLedgerMap: () => ({}),

@@ -4,7 +4,7 @@ import {
   Image as ImageIcon, MapPin, Mic, MoreVertical, Package, Pause, Phone, Pin,
   Play, Plus, Search, Send, Smile, ThumbsUp, Users, Video, WifiOff, X
 } from 'lucide-react';
-import { getSearchHighlightParts, getChatCategory } from './messagingUiModel.js';
+import { getSearchHighlightParts, getChatCategory, isPaymentNotice } from './messagingUiModel.js';
 import './messaging.css';
 
 const formatTime = (value) => {
@@ -14,18 +14,20 @@ const formatTime = (value) => {
 
 export function ChatAvatar({ conversation = {}, size = 'regular' }) {
   const isGroup = getChatCategory(conversation) === 'group';
+  const isPayment = isPaymentNotice(conversation);
   const name = conversation.title || conversation.groupName || 'Chat';
   const initials = name.trim().split(/\s+/).filter(Boolean).slice(-2).map((word) => word[0]).join('').toUpperCase();
   return (
     <span className={`hd-chat-avatar hd-chat-avatar--${size} ${isGroup ? 'hd-chat-avatar--group' : ''}`} aria-hidden="true">
-      {conversation.avatarUrl ? <img src={conversation.avatarUrl} alt="" loading="lazy" /> : isGroup ? <Users size={24} /> : initials}
+      {conversation.avatarUrl ? <img src={conversation.avatarUrl} alt="" loading="lazy" /> : isGroup ? <Users size={24} /> : isPayment ? <CheckCheck size={19} /> : initials}
     </span>
   );
 }
 
-export function ChatSearchBar({ value, onChange, onClear, onCreate, onFilter, filterOpen = false, filterActive = false, placeholder, createEnabled = false, autoFocus = false }) {
+export function ChatSearchBar({ value, onChange, onClear, onCreate, onFilter, filterOpen = false, filterActive = false, placeholder, createEnabled = false, autoFocus = false, title }) {
   return (
-    <div className="hd-chat-search-row">
+    <div className={title ? "hd-chat-search-row hd-chat-search-row--titled" : "hd-chat-search-row"}>
+      {title && <h1 className="hd-chat-screen-title">{title}</h1>}
       <label className="hd-chat-search-field">
         <Search size={20} aria-hidden="true" />
         <input
@@ -70,7 +72,7 @@ export function ChatState({ state, title, onRetry, onStart }) {
 }
 
 export function ConversationItem({ conversation, displayName, preview, timestamp, unreadCount = 0, pinned = false, onSelect }) {
-  return <button type="button" className="hd-chat-conversation" data-chat-item="true" data-chat-type={conversation.type || ''} data-chat-category={getChatCategory(conversation)} onClick={onSelect}>
+  return <button type="button" className="hd-chat-conversation" data-chat-item="true" data-chat-type={conversation.type || ''} data-chat-payment={isPaymentNotice(conversation) || undefined} data-chat-category={getChatCategory(conversation)} onClick={onSelect}>
     <ChatAvatar conversation={conversation} size="list" />
     <span className="hd-chat-conversation-body">
       <span className="hd-chat-conversation-top"><strong>{displayName}</strong><time>{timestamp}</time></span>
@@ -97,12 +99,14 @@ export function SearchResultItem({ result, keyword, onSelect, timestamp }) {
 
 export function ConversationToolbar({ conversation, onBack, onCall, onSearch, onMore, canCall = false }) {
   const isGroup = getChatCategory(conversation) === 'group';
-  return <div className="hd-chat-toolbar">
+  const isNotice = conversation.type === 'notice';
+  const isPayment = isPaymentNotice(conversation);
+  return <div className={`hd-chat-toolbar${isPayment ? ' hd-chat-toolbar--payment' : ''}`}>
     <button type="button" className="hd-chat-icon-button" onClick={onBack} aria-label="Quay lại danh sách tin nhắn"><ArrowLeft size={21} /></button>
     <ChatAvatar conversation={conversation} size="toolbar" />
-    <div className="hd-chat-toolbar-identity"><strong>{conversation.title}</strong><span>{isGroup ? `${conversation.participantEmpIds?.length || 0} thành viên` : conversation.type === 'notice' ? 'Thông báo' : 'Đang hoạt động'}</span></div>
-    <button type="button" className="hd-chat-icon-button" onClick={onCall} disabled={!canCall} aria-label="Gọi điện"><Phone size={20} /></button>
-    {!isGroup && <button type="button" className="hd-chat-icon-button" disabled title="Chưa hỗ trợ gọi video" aria-label="Gọi video"><Video size={20} /></button>}
+    <div className="hd-chat-toolbar-identity"><strong title={isPayment ? conversation.title : undefined}>{isPayment ? 'Thanh toán từ khách' : conversation.title}</strong><span>{isGroup ? `${conversation.participantEmpIds?.length || 0} thành viên` : isNotice ? 'Thông báo tự động' : 'Đang hoạt động'}</span></div>
+    {!isNotice && <button type="button" className="hd-chat-icon-button" onClick={onCall} disabled={!canCall} aria-label="Gọi điện"><Phone size={20} /></button>}
+    {!isNotice && !isGroup && <button type="button" className="hd-chat-icon-button" disabled title="Chưa hỗ trợ gọi video" aria-label="Gọi video"><Video size={20} /></button>}
     <button type="button" className="hd-chat-icon-button" onClick={onSearch} aria-label="Tìm trong hội thoại"><Search size={20} /></button>
     <button type="button" className="hd-chat-icon-button" onClick={onMore} aria-label="Thao tác khác"><MoreVertical size={20} /></button>
   </div>;
@@ -158,10 +162,26 @@ export function MessageList({ conversation, messages, status = '', emptyTitle = 
   useEffect(() => { setLimit(40); }, [conversation.id]);
   useEffect(() => { const element = scrollRef.current; if (element) element.scrollTop = element.scrollHeight; }, [conversation.id, messages.length]);
   const visible = messages.slice(-limit);
+  const paymentMessage = isPaymentNotice(conversation) && visible.length === 1 ? visible[0] : null;
+  const amountMatch = paymentMessage?.text?.match(/^(.*) - ([\d][\d.,\s]* đ)$/u);
+  const paymentChannel = paymentMessage && conversation.title?.split(" thanh toán qua ")[1];
+  const paymentDate = paymentMessage?.createdAt ? new Date(paymentMessage.createdAt) : null;
+  const paymentDay = paymentDate && Number.isFinite(paymentDate.getTime())
+    ? paymentDate.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' }) : '';
   return <div className="hd-chat-message-list" ref={scrollRef} onScroll={(event) => { if (event.currentTarget.scrollTop < 80 && limit < messages.length) setLimit((count) => count + 40); }}>
     {limit < messages.length && <button type="button" className="hd-chat-load-older" onClick={() => setLimit((count) => count + 40)}>Xem tin nhắn cũ</button>}
-    {conversation.type === 'notice' && conversation.sourceItem && <button type="button" className="hd-chat-notice-link" onClick={onOpenNotice}>Mở chi tiết thông báo <ChevronRight size={16} /></button>}
-    {visible.map((message) => <MessageBubble key={message.id} message={message} conversation={conversation} />)}
+    {conversation.type === 'notice' && conversation.sourceItem && !paymentMessage && <button type="button" className="hd-chat-notice-link" onClick={onOpenNotice}>Mở chi tiết thông báo <ChevronRight size={16} /></button>}
+    {paymentMessage ? (<>
+      {paymentDay && <time className="hd-chat-payment-day" dateTime={paymentDate.toISOString()}>{paymentDay}</time>}
+      <article className="hd-chat-payment-card">
+        <span className="hd-chat-payment-mark" aria-hidden="true"><CheckCheck size={19} /></span>
+        <p>{amountMatch ? amountMatch[1] : paymentMessage.text}</p>
+        {amountMatch && <strong>{amountMatch[2]}</strong>}
+        {paymentChannel && <dl className="hd-chat-payment-facts"><dt>Nhận qua</dt><dd>{paymentChannel}</dd></dl>}
+        <button type="button" className="hd-chat-notice-link" onClick={onOpenNotice}>Mở chi tiết thông báo <ChevronRight size={16} /></button>
+        <small>{formatTime(paymentMessage.createdAt)}</small>
+      </article>
+    </>) : visible.map((message) => <MessageBubble key={message.id} message={message} conversation={conversation} />)}
     {!messages.length && <ChatState state="empty" title={emptyTitle} />}
     {status && <div className="hd-chat-inline-status" role="status">{status}</div>}
   </div>;

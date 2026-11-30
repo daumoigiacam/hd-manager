@@ -1,0 +1,144 @@
+@media (max-width: 767px) {
+  .hd-shell--staff.hd-app-shell[data-mobile-template] > .hd-app-header {
+    --hd-header-pad-y: 4px;
+    min-block-size: calc(52px + var(--hd-safe-top, 0px));
+    padding-inline: max(12px, var(--hd-safe-left, 0px)) max(12px, var(--hd-safe-right, 0px));
+  }
+
+  .hd-shell--staff.hd-app-shell[data-mobile-template] > .hd-app-header > div {
+    gap: 6px;
+  }
+
+  .hd-shell--staff.hd-app-shell[data-mobile-template] > .hd-app-header .hd-header-title-group {
+    gap: 7px;
+  }
+
+  .hd-shell--staff.hd-app-shell[data-mobile-template] > .hd-app-header .hd-header-title {
+    inline-size: fit-content;
+    font-size: clamp(16px, 4.7vw, 19px);
+    line-height: 1.2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .hd-shell--staff.hd-app-shell[data-mobile-template] > .hd-app-header .hd-header-actions {
+    gap: 4px;
+  }
+
+  .hd-shell--staff.hd-app-shell[data-mobile-template] > .hd-app-header :is(.hd-header-title-group, .hd-header-actions) > button {
+    flex-shrink: 0;
+  }
+
+  .hd-shell--staff[data-mobile-template] > .hd-app-header + main {
+    padding-top: 10px;
+    border-start-start-radius: 20px;
+    border-start-end-radius: 20px;
+  }
+
+  [data-mobile-template] [data-business-report-route] {
+    --report-heading-height: calc(52px + var(--hd-safe-top, 0px));
+  }
+
+  [data-mobile-template] [data-business-report-route] > :is(.business-report-header, .business-report-subheader) {
+    padding-block: calc(4px + var(--hd-safe-top, 0px)) 4px;
+    gap: 6px;
+  }
+
+  [data-mobile-template] [data-business-report-route] > .business-report-subheader h1 {
+    font-size: 17px;
+    line-height: 1.2;
+  }
+
+  [data-mobile-template] .hd-messaging .hd-chat-search-row--titled > .hd-chat-screen-title {
+    font-size: 18px;
+    line-height: 1.2;
+  }
+
+  [data-mobile-template] .hd-messaging[data-chat-screen="conversation"] > .hd-chat-toolbar {
+    min-block-size: calc(54px + var(--hd-safe-top, 0px));
+    padding-block: calc(4px + var(--hd-safe-top, 0px)) 8px;
+  }
+
+  [data-mobile-template] .hd-messaging[data-chat-screen="conversation"] > .hd-chat-message-list {
+    margin-top: 0;
+    padding-top: 10px;
+  }
+
+  .employee-profile.hd-modal-surface > .hd-pdf-employee-header {
+    min-height: 0;
+    padding: 10px 14px 8px;
+  }
+
+  .employee-profile .hd-pdf-employee-header .hd-pdf-employee-header-actions {
+    top: 8px;
+    right: 12px;
+  }
+
+  .employee-profile .hd-pdf-employee-header .hd-pdf-employee-identity {
+    min-height: 48px;
+    margin-block-start: 7px;
+  }
+
+  .hd-shell--staff[data-mobile-template] .hd-product-editor__header {
+    padding: 5px 12px;
+  }
+
+  [data-mobile-template] [data-asset-detail-screen] .hd-pdf-asset-top {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    align-items: center;
+    column-gap: 4px;
+  }
+
+  [data-mobile-template] [data-asset-detail-screen] .hd-pdf-asset-header {
+    display: contents;
+  }
+
+  [data-mobile-template] [data-asset-detail-screen] .hd-pdf-asset-header > button:first-child {
+    grid-area: 1 / 1;
+  }
+
+  [data-mobile-template] [data-asset-detail-screen] .hd-pdf-asset-header > :last-child {
+    grid-area: 1 / 3;
+  }
+
+  [data-mobile-template] [data-asset-detail-screen] .hd-pdf-asset-identity {
+    grid-area: 1 / 2;
+    grid-template-columns: 38px minmax(0, 1fr);
+    gap: 6px;
+    margin: 0;
+    padding: 5px 8px;
+  }
+
+  [data-mobile-template] [data-asset-detail-screen] .hd-pdf-asset-identity > :first-child {
+    inline-size: 38px;
+    block-size: 38px;
+  }
+
+  [data-mobile-template] [data-asset-detail-screen] .hd-pdf-asset-identity h1 {
+    font-size: 16px;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+  }
+
+  .hd-order-request-modal-panel[data-manual-order-step="review"] .hd-order-request-confirm-items > div > div > .grid {
+    grid-template-columns: minmax(0, 1fr) minmax(48px, .4fr) minmax(58px, .5fr);
+    background: #eff7f1;
+    color: #254b35;
+  }
+
+  .hd-order-request-modal-panel .hd-order-request-confirm-item {
+    margin-block-start: 5px;
+    border: 1px solid #dfeae3;
+    border-radius: 12px;
+    padding: 3px;
+  }
+
+  .hd-order-request-modal-panel .hd-order-request-confirm-item > .grid {
+    grid-template-columns: minmax(0, 1fr) minmax(48px, .4fr) minmax(58px, .5fr);
+  }
+
+  .hd-order-request-modal-panel .hd-order-request-confirm-item > .grid > div {
+    border-inline-end: 0;
+  }
+}

@@ -73,7 +73,7 @@ export default React.memo(/** @param {DispatchTableBodyProps} props */ function 
                       </td>
                       )}
                       {shouldShowGroupCells && (
-                      <td rowSpan={groupRowSpan} className="hd-dispatch-table__cell">
+                      <td rowSpan={groupRowSpan} className="hd-dispatch-table__cell hd-dispatch-table__cell--customer">
                         <button
                           type="button"
                           onClick={(event) => openDispatchCellEditor(row, 'customerId', event)}
@@ -85,7 +85,7 @@ export default React.memo(/** @param {DispatchTableBodyProps} props */ function 
                         </button>
                       </td>
                       )}
-                      <td className="hd-dispatch-table__cell">
+                      <td className="hd-dispatch-table__cell hd-dispatch-table__cell--product">
                         <button
                           type="button"
                           onClick={(event) => openDispatchCellEditor(row, 'productId', event)}
@@ -99,7 +99,7 @@ export default React.memo(/** @param {DispatchTableBodyProps} props */ function 
                           {isPendingSync && <span className="hd-dispatch-table__pending-label">Chờ máy chủ xác nhận</span>}
                         </button>
                       </td>
-                      <td className="hd-dispatch-table__cell">
+                      <td className="hd-dispatch-table__cell hd-dispatch-table__cell--quantity">
                         <button
                           type="button"
                           onClick={(event) => openDispatchCellEditor(row, 'pieceCount', event)}
@@ -110,7 +110,7 @@ export default React.memo(/** @param {DispatchTableBodyProps} props */ function 
                           {getDispatchRowQuantity(row) > 0 ? `${formatNumber(getDispatchRowQuantity(row))} ${getDispatchRowQuantityUnit(row)}`.trim() : '-'}
                         </button>
                       </td>
-                      <td className="hd-dispatch-table__cell">
+                      <td className="hd-dispatch-table__cell hd-dispatch-table__cell--weight">
                         <button
                           type="button"
                           onClick={(event) => openDispatchListWeightEditor(row, event)}

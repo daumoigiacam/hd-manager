@@ -1121,30 +1121,6 @@ export function createSalaryView(runtime) {
   return (
     <div className="payroll-workspace space-y-4 animate-in fade-in pb-16" aria-busy={!payrollViewReady}>
       {!payrollPresentationAvailable ? payrollPendingNotice : <>
-      {payrollScreen === 'overview' && showPayrollConfigNotice && (
-        <div className="rounded-2xl border border-amber-100 bg-amber-50/80 p-4 text-amber-900 shadow-sm">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <p className="text-[10px] font-black uppercase tracking-[0.16em] text-amber-600">Lưu ý bảng lương</p>
-              <h2 className="mt-1 text-base font-black text-slate-900">Một số nhân sự chưa cài lương cố định</h2>
-              <p className="mt-1 text-sm leading-relaxed text-amber-800">
-                Bảng lương vẫn mở bình thường. Cộng tác viên hưởng theo doanh thu không bắt buộc có lương cơ bản, chỉ cần cài % hoa hồng trong hồ sơ nhân sự.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={handleHidePayrollConfigNotice}
-              className="shrink-0 rounded-full border border-amber-200 bg-white px-3 py-1.5 text-xs font-black text-amber-700 shadow-sm"
-            >
-              Ẩn
-            </button>
-          </div>
-          <p className="mt-3 text-xs font-semibold text-amber-700">
-            Cần kiểm tra: {missingPayrollConfigEmployees.slice(0, 4).map(emp => emp.name || emp.phone || 'Nhân sự').join(', ')}
-            {missingPayrollConfigEmployees.length > 4 ? ` và ${missingPayrollConfigEmployees.length - 4} nhân sự khác` : ''}.
-          </p>
-        </div>
-      )}
       {payrollScreen === 'overview' && canReviewSalaryAdvances && reviewAdvanceRequests.length > 0 && (
         <div className="bg-white border border-blue-100 p-4 rounded-2xl shadow-sm">
           <div className="flex items-center justify-between gap-3 mb-3">
@@ -1241,6 +1217,49 @@ export function createSalaryView(runtime) {
         canViewCompany={canViewCompanyPayroll}
         canClose={canLockSelectedPayrollPeriod}
         closeDateLabel={payrollMonthEndLabel}
+        policyNotice={showPayrollConfigNotice && (
+          <div className="hd-payroll-policy-notice rounded-2xl border border-amber-100 bg-amber-50/80 p-4 text-amber-900 shadow-sm">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[10px] font-black uppercase tracking-[0.16em] text-amber-600">Lưu ý bảng lương</p>
+                <h2 className="mt-1 text-base font-black text-slate-900">Một số nhân sự chưa cài lương cố định</h2>
+                <p className="mt-1 text-sm leading-relaxed text-amber-800">
+                  Bảng lương vẫn mở bình thường. Cộng tác viên hưởng theo doanh thu không bắt buộc có lương cơ bản, chỉ cần cài % hoa hồng trong hồ sơ nhân sự.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleHidePayrollConfigNotice}
+                className="shrink-0 rounded-full border border-amber-200 bg-white px-3 py-1.5 text-xs font-black text-amber-700 shadow-sm"
+              >
+                Ẩn
+              </button>
+            </div>
+            <p className="mt-3 text-xs font-semibold text-amber-700">
+              Cần kiểm tra: {missingPayrollConfigEmployees.slice(0, 4).map(emp => emp.name || emp.phone || 'Nhân sự').join(', ')}
+              {missingPayrollConfigEmployees.length > 4 ? ` và ${missingPayrollConfigEmployees.length - 4} nhân sự khác` : ''}.
+            </p>
+          </div>
+        )}
+        previousPeriodNotice={shouldReviewPreviousPayrollPeriod && (
+          <div className="rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-amber-950 shadow-sm">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0">
+                <p className="text-sm font-black">Tháng {previousPayrollMonth.substring(5, 7)}/{previousPayrollMonth.substring(0, 4)} chưa được chốt</p>
+                <p className="mt-1 text-xs leading-relaxed text-amber-800">
+                  App chưa thể chuyển số âm sang mục Ứng + nợ đầu kỳ vì chưa có snapshot lịch sử đã khóa. Hãy kiểm tra lương, ứng và công nợ khách hàng của kỳ trước; chỉ khi khóa kỳ thành công thì nợ mới tự xuất hiện ở kỳ này và không bị trừ hai lần.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSalaryMonth(previousPayrollMonth)}
+                className="min-h-11 shrink-0 rounded-xl bg-amber-500 px-4 py-2 text-xs font-black text-white shadow-sm transition hover:bg-amber-600"
+              >
+                Kiểm tra tháng {previousPayrollMonth.substring(5, 7)}
+              </button>
+            </div>
+          </div>
+        )}
         onCloseRequest={() => setShowPayrollLockConfirm(true)}
         onEmployeeOpen={(employeeId) => {
           setSelectedPayrollEmployeeId(employeeId);
@@ -1286,26 +1305,6 @@ export function createSalaryView(runtime) {
                 {lockedPayrollPeriod?.lockedAt ? ` lúc ${formatDateTimeLabel(lockedPayrollPeriod.lockedAt)}` : ''}. Các thay đổi phát sinh sau thời điểm này không làm đổi bảng lương đã chốt.
               </p>
             </div>
-          </div>
-        </div>
-      )}
-
-      {payrollScreen === 'overview' && shouldReviewPreviousPayrollPeriod && (
-        <div className="rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-amber-950 shadow-sm">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="min-w-0">
-              <p className="text-sm font-black">Tháng {previousPayrollMonth.substring(5, 7)}/{previousPayrollMonth.substring(0, 4)} chưa được chốt</p>
-              <p className="mt-1 text-xs leading-relaxed text-amber-800">
-                App chưa thể chuyển số âm sang mục Ứng + nợ đầu kỳ vì chưa có snapshot lịch sử đã khóa. Hãy kiểm tra lương, ứng và công nợ khách hàng của kỳ trước; chỉ khi khóa kỳ thành công thì nợ mới tự xuất hiện ở kỳ này và không bị trừ hai lần.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setSalaryMonth(previousPayrollMonth)}
-              className="min-h-11 shrink-0 rounded-xl bg-amber-500 px-4 py-2 text-xs font-black text-white shadow-sm transition hover:bg-amber-600"
-            >
-              Kiểm tra tháng {previousPayrollMonth.substring(5, 7)}
-            </button>
           </div>
         </div>
       )}

@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from "react";
+import SectionSelector from '../../design-system/SectionSelector.jsx';
 import {createBusinessMutationId} from '../../utils/businessMutationIds.js';
 import { useAppScreenBack } from "../../hooks/useAppScreenBack.js";
 import { useCallback, useSyncExternalStore } from "react";
@@ -2432,7 +2433,7 @@ export function createOrderManagementView(runtime) {
     setShowOrderSourcePicker(true);
   };
 
-  const handleChooseOrderCreationSource = (source) => {
+  const handleChooseOrderCreationSource = (source, customer = null) => {
     if (source === 'warehouse' && (!canUseWarehouseOrderSource||!warehouseSourcesReady)) return;
     if (source === 'image' && !canUseImageOrderSource) return;
     if (source === 'manual' && !canUseManualOrderSource) return;
@@ -2446,9 +2447,9 @@ export function createOrderManagementView(runtime) {
     closeBulkDraftFeeEditor();
 
     if (source === 'manual') {
-      setSearchCus('');
+      setSearchCus(customer?.name || '');
       setShowCusDropdown(false);
-      setNewOrder(createSingleOrderState());
+      setNewOrder({ ...createSingleOrderState(), customerId: customer?.id || '' });
       return;
     }
 
@@ -2477,9 +2478,16 @@ export function createOrderManagementView(runtime) {
 
   useEffect(() => {
     if (quickActionIntent?.type !== 'create_order') return;
-    openAddOrderModal();
+    if (quickActionIntent.customerId) {
+      if (!orderViewsReady) return;
+      const customer = customers.find(item => item.id === quickActionIntent.customerId && !item.isArchived);
+      if (customer) handleChooseOrderCreationSource('manual', customer);
+      else setOrderOpenError('Không tìm thấy khách hàng trong dữ liệu được phép xem.');
+    } else {
+      openAddOrderModal();
+    }
     onQuickActionHandled?.();
-  }, [quickActionIntent?.id, quickActionIntent?.requestedAt, quickActionIntent?.type]);
+  }, [quickActionIntent?.id, quickActionIntent?.requestedAt, quickActionIntent?.type, quickActionIntent?.customerId, orderViewsReady, customers]);
 
   useEffect(() => {
     if (quickActionIntent?.type !== 'open_order_detail' || !quickActionIntent?.orderId) return;
@@ -2615,6 +2623,7 @@ export function createOrderManagementView(runtime) {
         </div>
       </div>
 
+      <SectionSelector label="Trạng thái thanh toán" items={[['', 'Tất cả'], ['unpaid', 'Còn nợ'], ['paid', 'Đã thu']]} value={orderPaymentFilter} onChange={setOrderPaymentFilter} />
       {archiveError&&<p role="alert" className="rounded-xl border border-red-100 bg-red-50 p-3 text-sm text-red-700">{archiveError}</p>}
       {bulkOrderStatus && !showAddOrder && (
         <div
@@ -2806,7 +2815,7 @@ export function createOrderManagementView(runtime) {
                 </button>
                 <div>
                   <h2 className="text-[17px] font-extrabold tracking-tight text-white">Hóa đơn bán hàng</h2>
-                  <p className="mt-0.5 text-[12px] font-semibold text-white/80">{formatOrderCode(selectedOrder.id)}</p>
+                  <p className="mt-0.5 text-[12px] font-semibold text-white/80">{formatOrderCode(selectedOrder.id)} · {formatDateTimeLabel(selectedOrder.date)}</p>
                 </div>
               </div>
               <div className="flex items-center gap-1">
@@ -2814,23 +2823,22 @@ export function createOrderManagementView(runtime) {
               </div>
             </HDHeader>
 
-            <div
-              className="hd-order-detail-content flex-1 min-h-0 overflow-y-auto px-4 pt-3 pb-[calc(var(--hd-safe-bottom)+7rem)] space-y-4"
-              style={{ scrollPaddingBottom: 'calc(var(--hd-safe-bottom) + 7rem)' }}
-            >
-              <section aria-label="Thao tác hóa đơn" className="hd-invoice-detail-sheet bg-white p-3">
-                <div className="mb-4 grid grid-cols-2 gap-3 border-b border-slate-100 pb-4" aria-label="Thông tin hóa đơn">
-                  <div className="min-w-0 space-y-1">
-                    <h3 className="break-words text-base font-extrabold text-slate-900">{detailCustomer?.name || selectedOrder.customerName || 'Khách hàng'}</h3>
-                    <p className="break-words text-sm text-slate-600">{detailCustomer?.phone || ''}</p>
-                    <p className="break-words text-xs text-slate-500">{detailCustomer?.address || ''}</p>
-                  </div>
-                  <div className="min-w-0 text-right">
-                    <h3 className="text-base font-extrabold text-slate-900">HÓA ĐƠN BÁN HÀNG</h3>
-                    <p className="mt-2 break-words text-xs font-semibold text-slate-500">{formatOrderCode(selectedOrder.id)} • {formatDateTimeLabel(selectedOrder.date)}</p>
-                  </div>
+            <div role="region" className="hd-invoice-customer" aria-label="Thông tin hóa đơn">
+              <h3>{detailCustomer?.name || selectedOrder.customerName || 'Khách hàng'}</h3>
+              {(detailCustomer?.phone || detailCustomer?.address) && (
+                <div className="hd-invoice-customer-meta">
+                  {detailCustomer?.phone && <span>{detailCustomer.phone}</span>}
+                  {detailCustomer?.address && <span>{detailCustomer.address}</span>}
                 </div>
-                <div className="space-y-3">
+              )}
+            </div>
+
+            <div
+              className="hd-order-detail-content flex-1 min-h-0 overflow-y-auto px-4 pt-3 pb-4 space-y-4"
+            >
+              <section aria-label="Chi tiết hóa đơn" className="hd-invoice-detail-sheet bg-white p-3">
+                <div className="space-y-2" aria-labelledby="hd-invoice-items">
+                  <h3 id="hd-invoice-items" className="hd-template-section-caption px-3">Hàng hóa</h3>
                   {detailItems.length === 0 && (
                     <p className="p-4 text-center text-sm text-gray-400">Chưa có chi tiết mặt hàng trong đơn này.</p>
                   )}
@@ -2859,38 +2867,6 @@ export function createOrderManagementView(runtime) {
                   <p className="mt-2 rounded-2xl border border-sky-100 bg-sky-50 px-3 py-2 text-[11px] font-bold leading-5 text-sky-700">
                     {payosSyncStatus}
                   </p>
-                )}
-
-                {(canEditSelectedOrder || canRecordOrderPayment) && (
-                  <div className="mt-3 grid grid-cols-3 gap-2">
-                    {canEditSelectedOrder && (
-                    <button
-                      type="button"
-                      onClick={() => openOrderFeeEditor(selectedOrder)}
-                      className="rounded-2xl border border-slate-200 bg-white px-3 py-2.5 text-[11px] font-black text-slate-700 shadow-sm hover:bg-slate-50"
-                    >
-                      {selectedOrderFeeAmount > 0 ? `Phí ${formatCurrency(selectedOrderFeeAmount)}` : 'Phí'}
-                    </button>
-                    )}
-                    {canEditSelectedOrder && (
-                      <button
-                        type="button"
-                        onClick={() => openOrderReturnEditor(selectedOrder)}
-                        className="rounded-2xl border border-amber-100 bg-white px-3 py-2.5 text-[11px] font-black text-amber-700 shadow-sm active:scale-[0.98]"
-                      >
-                        Trả hàng
-                      </button>
-                    )}
-                    {canRecordOrderPayment && (
-                      <button
-                        type="button"
-                        onClick={() => openOrderPaymentModal(selectedOrder)}
-                        className="rounded-2xl border border-emerald-100 bg-white px-3 py-2.5 text-[11px] font-black text-emerald-700 shadow-sm active:scale-[0.98]"
-                      >
-                        Thu tiền
-                      </button>
-                    )}
-                  </div>
                 )}
 
                 {shouldShowOrderNote(selectedOrder.note) && (
@@ -2988,7 +2964,7 @@ export function createOrderManagementView(runtime) {
                   </div>
                 )}
 
-                <div aria-label="Trạng thái thanh toán" className="mt-4 flex flex-wrap items-center gap-2 text-xs font-bold text-slate-600">
+                <div aria-label="Trạng thái thanh toán" className="hd-invoice-status mt-4 flex flex-wrap items-center gap-2 text-xs font-bold text-slate-600">
                   <span className="rounded-full bg-slate-50 px-3 py-2">Tổng {formatCurrency(selectedOrder.amount || 0)} đ</span>
                   {parseLooseMoneyValue(selectedOrder.appliedAmount) > 0 && <button type="button" disabled={!canEditSelectedOrder} onClick={() => promptEditOrderMoney(selectedOrder, 'paid')} className="rounded-full bg-emerald-50 px-3 py-2 text-emerald-700">Đã thu {formatCurrency(selectedOrder.appliedAmount)} đ</button>}
                   {detailOutstanding > 0 ? <span className="rounded-full bg-amber-50 px-3 py-2 text-amber-700">Còn nợ {formatCurrency(detailOutstanding)} đ</span> : <><span className="rounded-full bg-emerald-50 px-3 py-2 text-emerald-700">Hết nợ</span><span className="text-emerald-700">ĐÃ THANH TOÁN</span></>}
@@ -3002,6 +2978,38 @@ export function createOrderManagementView(runtime) {
               )}
 
             </div>
+
+            {(canEditSelectedOrder || canRecordOrderPayment) && (
+              <footer aria-label="Thao tác hóa đơn" className="hd-invoice-actions">
+                {canRecordOrderPayment && (
+                  <button
+                    type="button"
+                    onClick={() => openOrderPaymentModal(selectedOrder)}
+                    className="hd-invoice-payment rounded-2xl border border-emerald-100 bg-white px-3 py-2.5 text-[11px] font-black shadow-sm active:scale-[0.98]"
+                  >
+                    Thu tiền
+                  </button>
+                )}
+                {canEditSelectedOrder && (
+                <button
+                  type="button"
+                  onClick={() => openOrderFeeEditor(selectedOrder)}
+                  className="rounded-2xl border border-slate-200 bg-white px-3 py-2.5 text-[11px] font-black text-slate-700 shadow-sm hover:bg-slate-50"
+                >
+                  {selectedOrderFeeAmount > 0 ? `Phí ${formatCurrency(selectedOrderFeeAmount)}` : 'Phí'}
+                </button>
+                )}
+                {canEditSelectedOrder && (
+                  <button
+                    type="button"
+                    onClick={() => openOrderReturnEditor(selectedOrder)}
+                    className="rounded-2xl border border-amber-100 bg-white px-3 py-2.5 text-[11px] font-black text-amber-700 shadow-sm active:scale-[0.98]"
+                  >
+                    Trả hàng
+                  </button>
+                )}
+              </footer>
+            )}
 
             {returnEditorOrderId === selectedOrder.id && (() => {
               const returnQtyPreview = formatReturnGoodsQty({

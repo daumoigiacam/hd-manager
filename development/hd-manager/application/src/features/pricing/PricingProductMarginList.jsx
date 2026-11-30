@@ -13,7 +13,7 @@ export default function PricingProductMarginList({rows,groupLabel,canEdit,onChan
  },[rows,query]);
  const pages=Math.max(1,Math.ceil(filtered.length/PAGE_SIZE)),current=Math.min(page,pages-1);
  const visible=filtered.slice(current*PAGE_SIZE,(current+1)*PAGE_SIZE);
- return <div className="space-y-2">
+ return <div className="hd-pricing-margin-list space-y-2">
   <label className="block text-xs font-semibold text-gray-600">Tìm sản phẩm trong {groupLabel}
    <input type="search" value={query} onChange={e=>{setQuery(e.target.value);setPage(0);}}
     className="mt-1 w-full rounded-xl border bg-white px-3 py-2 text-sm"/>

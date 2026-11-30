@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {parse} from '@babel/parser';
+import {isTodayPriceCellField} from '../src/features/pricing/todayPriceCellOverrides.js';
 import {assertPricingLossStandards} from '../src/utils/pricingLossValidation.js';
 
 const code = 'pricing_invalid_loss_standard';
@@ -49,7 +50,7 @@ assert.ok(parentSubmit, 'Extract the actual parent persistence handler');
 test('actual parent rejects invalid direct payloads before writing and preserves tenant metadata on valid save', async () => {
   const writes = [];
   const env = {firebaseUser: {uid: 'user'}, myCompanyId: 'tenant', employeeInfo: {id: 'employee'}, currentUser: null,
-    assertPricingLossStandards, saveDataDocument: async (...args) => {writes.push(args); return {queued: false};}};
+    assertPricingLossStandards, isTodayPriceCellField, saveDataDocument: async (...args) => {writes.push(args); return {queued: false};}};
   const save = Function(...Object.keys(env), `return (${source.slice(parentSubmit.start, parentSubmit.end)})`)(...Object.values(env));
   await assert.rejects(save({lossStages: [{inputWeight: 1, outputWeight: 0, lossWeight: 2}]}), {code});
   assert.equal(writes.length, 0);

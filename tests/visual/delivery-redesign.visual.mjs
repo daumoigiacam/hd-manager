@@ -63,17 +63,22 @@ try {
     assert.equal(response?.status(), 200, `${viewport.name}: local app must return HTTP 200`);
     await page.waitForSelector('[data-hd-shell="enterprise"]', { timeout: 20000 });
 
-    const navigation = viewport.width < 600
-      ? page.locator('[data-hd-navigation="bottom"]')
-      : viewport.width < 1024
-        ? page.locator('[data-hd-navigation="rail"]')
-        : page.locator('[data-hd-navigation="sidebar"]');
-    await navigation.getByRole('button', { name: 'Thêm', exact: true }).click();
-    await page.getByRole('button', { name: 'Báo cáo giao hàng', exact: true }).click();
+    const homeDelivery = page.getByLabel('Chức năng ưu tiên').getByRole('button', { name: 'Giao hàng', exact: true });
+    if (await homeDelivery.isVisible()) {
+      await homeDelivery.click();
+    } else {
+      await page.getByRole('button', { name: 'Giao hàng', exact: true }).first().click();
+    }
 
     const reconciliationHeading = page.getByRole('heading', { name: 'Đối chiếu giao hàng' });
     const customerPicker = page.getByPlaceholder('Chọn hoặc tìm khách hàng');
     await reconciliationHeading.waitFor({ state: 'visible', timeout: 10000 });
+    if (viewport.width < 768) {
+      const createReport = page.getByRole('button', { name: 'Tạo báo cáo mới', exact: true });
+      await createReport.waitFor({ state: 'visible', timeout: 10000 });
+      assert.equal(await customerPicker.isVisible(), false, `${viewport.name}: the overview should show the report list before the composer.`);
+      await createReport.click();
+    }
     await customerPicker.waitFor({ state: 'visible', timeout: 10000 });
     assert.equal(await page.getByText('Giao đúng hẹn', { exact: true }).count(), 0, `${viewport.name}: the replacement overview must not be active.`);
     assert.equal(await page.getByRole('button', { name: 'Bắt đầu giao hàng' }).count(), 0, `${viewport.name}: the replacement flow must not be active.`);

@@ -4,12 +4,13 @@ import {getMessageAttachmentReadCollections,pendingAttachmentDecision} from "../
 import {createMessageAttachmentSelection} from "../../services/messageAttachmentSelection.js";
 import {createMessageSendController} from "../../services/messageSendController.js";
 import { buildCustomerSupportConversationId, getCustomerMessagingEmployeeId, isEmployeeScopedCustomerMessage } from "../../utils/employeeScopedCustomerMessaging.js";
-import { CHAT_LIST_TABS, CHAT_SEARCH_TABS, filterChatConversations, getChatCategory, getChatSearchResult } from "../messaging/messagingUiModel.js";
+import { CHAT_LIST_TABS, CHAT_SEARCH_TABS, filterChatConversations, getChatCategory, getChatSearchResult, isPaymentNotice } from "../messaging/messagingUiModel.js";
 import { usePagedList } from "../../services/renderOptimization";
 import { Users, Check, X, UserCircle, CreditCard, MapPin, Search, Receipt, ClipboardList, Scan, PieChart, Loader2, ImagePlus, Camera, MessageCircle, Headphones, Megaphone, RefreshCw } from "lucide-react";
 import { Geolocation } from "@capacitor/geolocation";
 import { AttachmentPanel, ChatSearchBar, ChatState, ChatTabs, ConversationItem, ConversationToolbar, MessageComposer, MessageList, OfflineBanner, SearchResultItem } from "../messaging/MessagingUi.jsx";
 import { ListPagination } from "../../design-system/ListPagination.jsx";
+import TemplateSheet from "../../design-system/TemplateSheet.jsx";
 // Transitional bundle boundary. Only stable local module bindings are injected;
 // all actor/company/business data continues to arrive through current props.
 // Generated binding contract is checked against the real source AST.
@@ -723,6 +724,12 @@ export function createMessageCenterView(runtime) {
     tabConversations,
     `${currentCompany?.id}|${currentEmployeeId}|${safeActiveType}|${activeChatTab}|${messageFilter}|${listKeyword}`
   );
+  const conversationListGroups = [{ kind: 'support', rows: [] }, { kind: 'payments', rows: [] }, { kind: 'other', rows: [] }];
+  for (const conversation of chatListPage.items) {
+    const isUnfilteredList = activeChatTab === 'all' && messageFilter === 'all';
+    const index = !isUnfilteredList ? 2 : conversation.type === 'support' ? 0 : isPaymentNotice(conversation) ? 1 : 2;
+    conversationListGroups[index].rows.push(conversation);
+  }
   const searchResults = useMemo(() => searchKeyword.trim() ? filteredConversations
     .filter((conversation) => {
       if (activeSearchTab === 'people') return ['customer', 'team'].includes(getChatCategory(conversation));
@@ -1716,7 +1723,7 @@ export function createMessageCenterView(runtime) {
 
   if (selectedConversation) {
     return (
-      <div className="hd-messaging" data-hd-module="messaging" data-chat-screen="conversation">
+      <div className="hd-messaging" data-hd-module="messaging" data-chat-screen="conversation" data-chat-payment={isPaymentNotice(selectedConversation) || undefined}>
         <input ref={imageInputRef} type="file" accept="image/*" className="hidden" onChange={handleImageAttachmentChange} />
         <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={handleImageAttachmentChange} />
         <ConversationToolbar
@@ -1789,7 +1796,23 @@ export function createMessageCenterView(runtime) {
           </div>
         )}
 
+        {selectedConversation.type === 'notice' && (
+          <p className="hd-chat-notice-footer">Đây là thông báo tự động, không cần trả lời.</p>
+        )}
         {selectedConversation.type !== 'notice' && showAttachMenu && <AttachmentPanel actions={visualAttachActions} onSelect={handleRealAttachAction} onClose={() => setShowAttachMenu(false)} />}
+        {selectedConversation.id === 'support-hd-manager' && canSendInSelectedConversation && (
+          <div className="hd-chat-quick-replies" role="group" aria-label="Gửi nhanh">
+            <span>Gửi nhanh</span>
+            <div>
+              {['Báo lỗi app', 'Góp ý chức năng', 'Cần hướng dẫn'].map(reply => (
+                <button type="button" key={reply} disabled={isSending} onClick={() => setDraft(text => {
+                  const current = text.trim();
+                  return current ? `${current} ${reply}` : reply;
+                })}>{reply}</button>
+              ))}
+            </div>
+          </div>
+        )}
         {selectedConversation.type !== 'notice' && <MessageComposer
           draft={draft}
           onChange={setDraft}
@@ -1807,6 +1830,7 @@ export function createMessageCenterView(runtime) {
     <div className="hd-messaging" data-hd-module="messaging" data-hd-message-background-ready={backgroundSourcesReady?'true':'false'} data-chat-screen={searchKeyword.trim() ? 'search' : 'list'}>
       <div className="hd-chat-list-head" data-search-zone="true">
         <ChatSearchBar
+          title="Tin nhắn"
           value={searchKeyword}
           onChange={setSearchKeyword}
           onClear={() => setSearchKeyword('')}
@@ -1830,8 +1854,8 @@ export function createMessageCenterView(runtime) {
           label={searchKeyword.trim() ? 'Loại kết quả tìm kiếm' : 'Loại cuộc trò chuyện'}
         />
         {showCreateConversationPanel && canUseCreateConversation && (
-          <div data-search-zone="true" className="hd-chat-create-menu">
-            <div>
+          <TemplateSheet title="Tạo mới" onClose={() => setShowCreateConversationPanel(false)}>
+            <div data-search-zone="true" className="hd-chat-create-actions">
               <button
                 type="button"
                 onClick={() => {
@@ -1841,7 +1865,7 @@ export function createMessageCenterView(runtime) {
                 className="hd-chat-create-menu-item"
               >
                 <UserCircle size={19} />
-                <span>Thêm bạn</span>
+                <span><strong>Thêm bạn</strong><small>Tìm theo số điện thoại</small></span>
               </button>
               <button
                 type="button"
@@ -1852,12 +1876,12 @@ export function createMessageCenterView(runtime) {
                 className="hd-chat-create-menu-item"
               >
                 <Users size={19} />
-                <span>Tạo nhóm</span>
+                <span><strong>Tạo nhóm</strong><small>Trao đổi với nhiều người</small></span>
               </button>
-              <button type="button" className="hd-chat-create-menu-item" onClick={() => { setShowCreateConversationPanel(false); openHeaderCodeScanner(); }}><Scan size={19} /><span>Quét mã</span></button>
-              <button type="button" className="hd-chat-create-menu-item" onClick={() => { setShowCreateConversationPanel(false); handleRefreshChats(); }}><RefreshCw size={19} /><span>Làm mới</span></button>
+              <button type="button" className="hd-chat-create-menu-item" onClick={() => { setShowCreateConversationPanel(false); openHeaderCodeScanner(); }}><Scan size={19} /><span><strong>Quét mã</strong><small>Kết bạn bằng mã QR</small></span></button>
+              <button type="button" className="hd-chat-create-menu-item" onClick={() => { setShowCreateConversationPanel(false); handleRefreshChats(); }}><RefreshCw size={19} /><span><strong>Làm mới</strong><small>Cập nhật danh sách tin nhắn</small></span></button>
             </div>
-          </div>
+          </TemplateSheet>
         )}
         {showMessageFilterMenu && (
             <div data-search-zone="true" className="hd-chat-create-menu">
@@ -2141,19 +2165,24 @@ export function createMessageCenterView(runtime) {
             timestamp={formatConversationListTime(result.matchedMessage?.createdAt || getConversationActivityAt(result))}
             onSelect={() => handleSelectConversation(result)}
           />) : <ChatState state="empty" title="Không tìm thấy kết quả" />
-        ) : chatListPage.items.length ? chatListPage.items.map((conversation) => {
-          const displayName = getConversationDisplayName(conversation);
-          return <ConversationItem
-            key={conversation.id}
-            conversation={{ ...conversation, title: displayName }}
-            displayName={displayName}
-            preview={getConversationPreview(conversation, displayName) || getConversationTypeLabel(conversation, displayName) || 'Tin nhắn mới'}
-            timestamp={formatConversationListTime(getConversationActivityAt(conversation)) || 'Mới'}
-            unreadCount={getConversationUnreadCount(conversation)}
-            pinned={isPinnedConversation(conversation)}
-            onSelect={() => handleSelectConversation(conversation)}
-          />;
-        }) : <ChatState state="empty" title={messageFilter !== 'all' ? `Chưa có tin thuộc bộ lọc ${selectedMessageFilter.shortLabel}` : 'Chưa có cuộc trò chuyện'} onStart={canUseCreateConversation ? () => setShowCreateConversationPanel(true) : undefined} />}
+        ) : chatListPage.items.length ? conversationListGroups.map(({ rows, kind }) => rows.length > 0 && (
+          <section key={kind} className="hd-chat-conversation-group" data-chat-group={kind} aria-label={kind === 'payments' ? 'Thanh toán từ khách' : undefined}>
+            {kind === 'payments' && <h2>Thanh toán từ khách</h2>}
+            {rows.map((conversation) => {
+              const displayName = getConversationDisplayName(conversation);
+              return <ConversationItem
+                key={conversation.id}
+                conversation={{ ...conversation, title: displayName }}
+                displayName={displayName}
+                preview={getConversationPreview(conversation, displayName) || getConversationTypeLabel(conversation, displayName) || 'Tin nhắn mới'}
+                timestamp={formatConversationListTime(getConversationActivityAt(conversation)) || 'Mới'}
+                unreadCount={getConversationUnreadCount(conversation)}
+                pinned={isPinnedConversation(conversation)}
+                onSelect={() => handleSelectConversation(conversation)}
+              />;
+            })}
+          </section>
+        )) : <ChatState state="empty" title={messageFilter !== 'all' ? `Chưa có tin thuộc bộ lọc ${selectedMessageFilter.shortLabel}` : 'Chưa có cuộc trò chuyện'} onStart={canUseCreateConversation ? () => setShowCreateConversationPanel(true) : undefined} />}
         {!isRefreshingChats && <ListPagination pagination={searchKeyword.trim() ? chatSearchPage : chatListPage} label="Phân trang tin nhắn" />}
       </div>
     </div>

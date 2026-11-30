@@ -343,6 +343,30 @@
 .hd-chat-notice-link { display: inline-flex; align-items: center; gap: 5px; padding: 7px 12px; border: 0; background: #f8fafc; color: var(--chat-blue); }
 .hd-chat-load-older { align-self: center; }
 
+.hd-chat-quick-replies {
+  flex: none;
+  padding: 8px 16px;
+  background: #fff;
+}
+.hd-chat-quick-replies > span {
+  display: block;
+  margin-bottom: 4px;
+  color: #475569;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.hd-chat-quick-replies > div { display: flex; flex-wrap: wrap; gap: 6px; }
+.hd-chat-quick-replies button {
+  min-height: 36px;
+  padding-inline: 10px;
+  border: 1px solid #a7f3d0;
+  border-radius: 18px;
+  background: #ecfdf5;
+  color: #065f46;
+  font-size: 12px;
+  font-weight: 600;
+}
 .hd-chat-composer { display: flex; align-items: center; gap: 8px; flex: none; padding: 8px 12px max(10px, env(safe-area-inset-bottom, 0px)); border-top: 1px solid #f1f5f9; background: #fff; }
 .hd-chat-composer-field { display: flex; align-items: center; gap: 2px; flex: 1; min-width: 0; height: 46px; padding: 0 3px; border-radius: 23px; background: #f8fafc; }
 .hd-chat-composer-field .hd-chat-icon-button { width: 39px; }

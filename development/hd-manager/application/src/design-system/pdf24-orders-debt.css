@@ -1,0 +1,185 @@
+.hd-order-review-caption { display: none; }
+
+@media (max-width: 767px) {
+  .hd-order-request-modal-panel[data-manual-order-step="review"] .hd-order-review-caption {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    margin-block: 8px 3px;
+    padding-inline: 2px;
+    color: #476253;
+  }
+
+  .hd-order-review-caption h3 {
+    margin: 0;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: .035em;
+    text-transform: uppercase;
+  }
+
+  .hd-order-review-caption > span {
+    font-size: 11px;
+    font-weight: 600;
+  }
+
+  .hd-order-request-modal-panel .hd-order-request-confirm-items .hd-order-review-columns {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .hd-order-request-modal-panel[data-manual-order-step="review"] .hd-order-request-confirm-item {
+    margin-block-start: 0;
+    padding: 3px 2px;
+    border: 0;
+    border-block-end: 1px solid #e4eee7;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .hd-order-request-modal-panel .hd-order-request-confirm-item > .hd-order-review-line {
+    grid-template-columns: minmax(0, 1fr) minmax(44px, .24fr) minmax(58px, .33fr);
+    gap: 2px;
+  }
+
+  .hd-order-request-modal-panel .hd-order-review-line > :is(.hd-order-review-product, .hd-order-review-quantity, .hd-order-review-unit) {
+    min-inline-size: 0;
+    padding: 1px 2px;
+  }
+
+  .hd-order-request-modal-panel .hd-order-review-product > .grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 73px);
+    gap: 3px;
+  }
+
+  .hd-order-request-modal-panel .hd-order-review-line :is(.hd-order-review-product-button, .hd-order-review-quantity > input, .hd-order-review-unit > button) {
+    min-block-size: 43px;
+    padding-inline: 4px;
+    border-color: transparent;
+    background: transparent;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .hd-order-request-modal-panel .hd-order-review-product-button {
+    justify-content: flex-start;
+    gap: 6px;
+    color: #203a2a;
+    font-weight: 800;
+  }
+
+  .hd-order-request-modal-panel .hd-order-review-quantity > input {
+    font-weight: 800;
+    color: #203a2a;
+  }
+
+  .hd-order-request-modal-panel .hd-order-review-unit > button:not(:disabled) {
+    color: #146038;
+  }
+
+  .hd-order-request-modal-panel .hd-order-review-line :is(input, button):focus-visible {
+    border-color: #80bca1;
+    outline: 2px solid #80bca1;
+    outline-offset: 0;
+  }
+
+  .hd-order-request-modal-panel .hd-order-review-price-note {
+    margin-block: 2px 5px;
+    padding: 6px 8px;
+    border: 1px solid #f3e4bd;
+    border-radius: 10px;
+  }
+
+  .hd-order-request-modal-panel .hd-order-review-price-note p {
+    margin-block: 0;
+    line-height: 1.3;
+  }
+
+  .hd-order-request-modal-panel[data-manual-order-step="review"] .hd-order-request-confirm-meta {
+    gap: 6px;
+    margin-block-start: 8px;
+    padding-block: 3px;
+    border-block-start: 0;
+  }
+
+  .hd-order-request-modal-panel .hd-order-request-confirm-meta > div {
+    min-inline-size: 0;
+  }
+
+  .hd-order-request-modal-panel .hd-order-request-confirm-meta input {
+    padding-inline: 8px;
+    border-color: #e5ece7;
+    border-radius: 10px;
+    background: #f3f7f4;
+  }
+
+  .hd-order-request-modal-panel[data-manual-order-step="review"] .hd-pdf-request-entry-actions {
+    grid-template-columns: minmax(54px, 1fr) minmax(0, 3fr);
+    gap: 7px;
+  }
+
+  .hd-order-request-modal-panel[data-manual-order-step="products"] .hd-order-request-setup-products > .hd-order-quick-product {
+    padding-block: 7px 8px;
+    border-color: #e3ede6;
+    background: #f8fbf9;
+  }
+
+  .hd-order-request-modal-panel[data-manual-order-step="products"] button[aria-label="Thêm sản phẩm khác"] {
+    margin-block-start: 8px;
+    background: #fbfdfb;
+  }
+
+  .hd-template-sheet:has(> .hd-request-calendar-grid) > .hd-request-calendar-grid {
+    row-gap: 3px;
+  }
+
+  .hd-template-sheet:has(> .hd-request-calendar-grid) > .hd-request-calendar-grid > button[aria-pressed="true"] {
+    font-weight: 800;
+    box-shadow: 0 1px 4px #17583735;
+  }
+
+  [data-mobile-template] .premium-debt-detail > .hd-debt-limit-notice {
+    margin-block: 7px 0;
+    padding: 7px 9px;
+    border-radius: 12px;
+  }
+
+  [data-mobile-template] .hd-debt-limit-notice > p:last-child {
+    margin-block-start: 3px;
+    font-size: 11px;
+    line-height: 1.35;
+  }
+
+  [data-mobile-template] .premium-debt-detail > .hd-debt-limit-notice + div {
+    margin-block-start: 7px;
+    border-radius: 12px;
+    box-shadow: none;
+  }
+
+  [data-mobile-template] .premium-debt-detail > .hd-debt-limit-notice + div > div:first-child {
+    padding: 7px 9px;
+  }
+
+  [data-mobile-template] .premium-debt-detail > :is(.hd-debt-limit-notice, .hd-debt-customer-overview) + div > .divide-y > div {
+    padding: 8px 9px;
+  }
+
+  [data-mobile-template] .premium-debt-detail > :is(.hd-debt-limit-notice, .hd-debt-customer-overview) + div > .divide-y > div > div > .grid > div {
+    min-block-size: 43px;
+    padding-block: 4px;
+  }
+
+  [data-mobile-template] .premium-debt-detail > :is(.hd-debt-limit-notice, .hd-debt-customer-overview) + div > .divide-y > div > div > div:first-child > button {
+    min-block-size: 36px;
+    border: 1px solid #cce4d3;
+    border-radius: 9px;
+    background: #e9f5ed;
+    color: #17603b;
+    box-shadow: none;
+  }
+}
+

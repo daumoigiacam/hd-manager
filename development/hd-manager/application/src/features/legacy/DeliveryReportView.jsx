@@ -19,6 +19,12 @@ export function createDeliveryReportView(runtime) {
   const {APP_SCREEN_BACK_EVENT,CASHFLOW_APPROVAL_STATUS,DeliveryReconciliationCard,RETURN_GOODS_STATUS_LABELS,areLooseQuantityValuesClose,buildCustomerReconciledLedger,canvasToBlob,capitalizeFirst,collapseLookupText,drawRoundedRect,formatCompactDateLabel,formatCurrency,formatInputCurrency,formatNumber,formatOrderCode,getCompactProductName,getCustomerBranchProductConfigSource,getCustomerLocationDisplayText,getCustomerProductPrice,getCustomerProductPricingUnit,getDeliveryAssignmentIds,getDeliveryProjectionEntry,getDeliveryReportWeightStatus,getEntityTimestamp,getFriendlyFirebaseErrorMessage,getOrderLineQuantityValue,getOrderLineSizeLabel,getOrderLineUnitPriceValue,getOrderLineWeightKgValue,getOrderReturnGoodsRecords,getOrderReturnProductSummary,getPrimaryDeliveryAssignmentId,getProductShortName,getTodayString,isEmployeeDeliveryParticipant,markAppBackHandled,normalizeExpenseCategoryLabel,normalizeLeadingLabel,normalizeLookupText,parseDateInputValue,parseInputCurrency,parseLooseMoneyValue,parseLooseQuantityValue,readImageFileAsDataUrl,resolveCustomerProductBillingConfiguration,resolveEntityDateKey,shareBlobFile,shareTextContent,summarizeOrderReturnGoods,useDismissSearchOnOutsideClick,wrapCanvasText} = runtime;
   function DeliveryReportView({ employee, customers = [], products = [], orderRequests = [], orders = [], payments = [], warehouseImports = [], warehouseDispatches = [], deliveryReports = [], expenses = [], assets = [], assetCostLogs = [], onAddDeliveryReport, onUpdateDeliveryReport, onSaveDeliveryCommand, onEditOrder, onAddPayment, onAddExpense, onAddAssetCostLog, onEditAssetCostLog, canViewDeliveryReports = true, canCreateDeliveryReport = true, canEditDeliveryReport = false, canDeleteDeliveryReport = false, canUploadDeliveryPhoto = true, canDeleteOldDeliveryPhotos = false, canRecordDeliveryIncome = false, canRecordDeliveryExpense = false, canCreateAssetCostLog = false, canEditAssetCostLog = false }) {
   const [workingDate, setWorkingDate] = useState(getTodayString());
+  const [deliveryComposerOpen, setDeliveryComposerOpen] = useState(false);
+  const deliveryOverviewRef = useRef(null);
+  const closeDeliveryComposer = useCallback(() => {
+    setDeliveryComposerOpen(false);
+    deliveryOverviewRef.current?.scrollIntoView({ block: 'start' });
+  }, []);
   const [customerSearch, setCustomerSearch] = useState('');
   const [selectedCustomerId, setSelectedCustomerId] = useState('');
   const [selectedDispatchId, setSelectedDispatchId] = useState('');
@@ -126,11 +132,13 @@ export function createDeliveryReportView(runtime) {
     if (deliveryFormScrollTimerRef.current !== null) window.clearTimeout(deliveryFormScrollTimerRef.current);
   }, []);
   const scrollToDeliveryReportForm = () => {
+    setDeliveryComposerOpen(true);
     if (typeof window === 'undefined') return;
     if (deliveryFormScrollTimerRef.current !== null) window.clearTimeout(deliveryFormScrollTimerRef.current);
     deliveryFormScrollTimerRef.current = window.setTimeout(() => {
       deliveryFormScrollTimerRef.current = null;
-      deliveryReportFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      const scrollTarget = window.matchMedia('(max-width: 767px)').matches ? deliveryOverviewRef : deliveryReportFormRef;
+      scrollTarget.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }, 80);
   };
   const deliveryQuantityUnitOptions = ['Con', 'Cái', 'Bộ', 'Bọc', 'Bao', 'Thùng', 'Rổ', 'Can', 'Túi', 'Kg'];
@@ -1203,11 +1211,16 @@ export function createDeliveryReportView(runtime) {
       if (showCustomerList) {
         setShowCustomerList(false);
         markAppBackHandled(event);
+        return;
+      }
+      if (deliveryComposerOpen && window.matchMedia('(max-width: 767px)').matches) {
+        closeDeliveryComposer();
+        markAppBackHandled(event);
       }
     };
     window.addEventListener(APP_SCREEN_BACK_EVENT, handleScreenBack);
     return () => window.removeEventListener(APP_SCREEN_BACK_EVENT, handleScreenBack);
-  }, [selectedReportCustomerKey, showCustomerList]);
+  }, [closeDeliveryComposer, deliveryComposerOpen, selectedReportCustomerKey, showCustomerList]);
 
   const handleSelectCustomer = (customer) => {
     setSelectedCustomerId(customer.id);
@@ -2321,7 +2334,7 @@ export function createDeliveryReportView(runtime) {
   }
 
   return (
-    <div className="mx-auto flex w-[calc(100%-0.75rem)] max-w-[430px] flex-col gap-4 animate-in fade-in pb-16 sm:max-w-[520px]">
+    <div ref={deliveryOverviewRef} data-delivery-screen={deliveryComposerOpen ? 'compose' : 'overview'} className="mx-auto flex w-[calc(100%-0.75rem)] max-w-[430px] flex-col gap-4 animate-in fade-in pb-16 sm:max-w-[520px]">
       <div className="hidden">
         <div className="flex items-center justify-between gap-3">
           <p className="min-w-0 text-[12px] font-black uppercase tracking-[0.16em] text-cyan-700">Báo cáo công việc</p>
@@ -2352,7 +2365,43 @@ export function createDeliveryReportView(runtime) {
         </div>
       </div>
 
-      {deliveryReconciliationSection}
+      <section className="hd-delivery-report-summary rounded-3xl p-4 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="min-w-0 text-sm font-black uppercase tracking-wide text-slate-800">Báo cáo giao hàng</h3>
+          <div className="flex shrink-0 items-center gap-2">
+            <label className="relative overflow-hidden rounded-full bg-emerald-50 px-3 py-1.5 text-center">
+              <input
+                type="date"
+                value={workingDate}
+                onChange={(event) => setWorkingDate(event.target.value || getTodayString())}
+                aria-label="Chọn ngày báo cáo giao hàng"
+                className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+              />
+              <span className="block text-[11px] font-black text-emerald-700">{formatCompactDateLabel(workingDate)} • {reportCustomerGroups.length}</span>
+            </label>
+            <button
+              type="button"
+              onClick={handleShareDeliveryReportTable}
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-cyan-50 text-cyan-600"
+              aria-label="Chia sẻ bảng báo cáo giao hàng"
+            >
+              <Send size={16} />
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2 text-center">
+          <div className="rounded-2xl bg-emerald-50 px-2 py-3">
+            <p className="text-[10px] font-black uppercase tracking-wide text-emerald-700">Thu</p>
+            <p className="mt-1 text-sm font-black text-emerald-700">{formatCurrency(groupedDeliveryCollectedTotal)} đ</p>
+          </div>
+          <div className="rounded-2xl bg-orange-50 px-2 py-3">
+            <p className="text-[10px] font-black uppercase tracking-wide text-orange-700">Chi</p>
+            <p className="mt-1 text-sm font-black text-orange-700">{formatCurrency(groupedDeliveryExpenseTotal)} đ</p>
+          </div>
+        </div>
+
+      </section>
 
       {selectedReportCustomerGroup && (
         <div
@@ -2433,12 +2482,21 @@ export function createDeliveryReportView(runtime) {
         </div>
       )}
 
-      <form ref={deliveryReportFormRef} onSubmit={handleSubmitReport} className="scroll-mt-24 rounded-3xl border border-slate-100 bg-white p-4 shadow-sm space-y-4">
+      <form ref={deliveryReportFormRef} onSubmit={handleSubmitReport} className="hd-delivery-composer scroll-mt-24 rounded-3xl border border-slate-100 bg-white p-4 shadow-sm space-y-4">
         <div data-search-zone="true" className="relative">
-          <label className="mb-1 block text-[11px] font-black uppercase tracking-wide text-slate-400">Họ tên khách hàng</label>
-          <div className="relative">
-            <Search size={17} className="absolute left-3 top-3.5 text-emerald-500" />
+          <div className="hd-delivery-customer-caption">
+            <label htmlFor="delivery-report-customer" className="block text-[11px] font-black uppercase tracking-wide text-slate-500">Họ tên khách hàng</label>
+            {deliveryComposerOpen && <button type="button" onClick={closeDeliveryComposer}
+              className="hd-delivery-return hd-template-secondary">Quay lại báo cáo</button>}
+          </div>
+          <div className="hd-delivery-customer-picker relative">
+            {selectedCustomer ? (
+              <span className="hd-delivery-customer-mark" aria-hidden="true">
+                {String(selectedCustomer.name || "").trim().split(/\s+/).slice(-2).map(word => word[0]).join("").toLocaleUpperCase("vi-VN")}
+              </span>
+            ) : <Search size={17} className="absolute left-3 top-3.5 text-emerald-500" aria-hidden="true" />}
             <input
+              id="delivery-report-customer"
               data-hd-search-input="true"
               type="search"
               value={customerSearch}
@@ -2476,7 +2534,7 @@ export function createDeliveryReportView(runtime) {
             </div>
           )}
           {selectedCustomer && (
-            <div className="mt-3 grid grid-cols-3 gap-1.5">
+            <div className="hd-delivery-customer-meta mt-3 grid grid-cols-3 gap-1.5">
               <a
                 href={selectedCustomerPhoneHref || undefined}
                 title={selectedCustomerPhone ? `Gọi ${selectedCustomerPhone}` : 'Chưa có số điện thoại'}
@@ -2531,7 +2589,7 @@ export function createDeliveryReportView(runtime) {
 
         {selectedCustomerId && (
           <>
-            <div className="rounded-[20px] border border-rose-100 bg-white p-2.5">
+            <div className="hd-delivery-actual rounded-[20px] border border-rose-100 bg-white p-2.5">
               <p className="mb-1.5 text-[10px] font-black uppercase tracking-wide text-slate-400">Thực tế giao hàng</p>
               <datalist id="delivery-report-product-options">
                 {products.filter(product => !product.isArchived).map(product => (
@@ -2615,15 +2673,16 @@ export function createDeliveryReportView(runtime) {
         )}
 
         {deliveryReportPanelButtons.length > 0 && (
-          <div className="rounded-[22px] border border-slate-100 bg-white p-2 shadow-sm">
+          <div className="hd-delivery-panel-strip rounded-[22px] border border-slate-100 bg-white p-2 shadow-sm">
             <div
-              className="grid gap-2"
+              className="hd-delivery-report-tabs grid gap-2"
               style={{ gridTemplateColumns: `repeat(${deliveryReportPanelButtons.length}, minmax(0, 1fr))` }}
             >
               {deliveryReportPanelButtons.map(panel => (
                 <button
                   key={panel.key}
                   type="button"
+                  data-delivery-report-tab={panel.key}
                   data-hd-keep-input-focus="true"
                   aria-expanded={panel.active}
                   onClick={() => toggleDeliveryReportPanel(panel.key)}
@@ -2649,7 +2708,8 @@ export function createDeliveryReportView(runtime) {
 
         {canRecordDeliveryIncome && showIncomeReportSection && (
           <div className="grid grid-cols-2 gap-2 rounded-2xl border border-emerald-100 bg-emerald-50/70 p-2">
-            <label className="flex h-11 items-center justify-center rounded-2xl border border-rose-200 bg-white px-3 text-center">
+            <label className="flex h-11 items-center justify-center rounded-2xl border border-rose-200 bg-white px-3 text-center hd-delivery-labelled-field">
+              <span className="hd-delivery-field-caption">Số tiền thu</span>
               <input
                 type="tel"
                  value={formatInputCurrency(collectedAmount)}
@@ -2661,7 +2721,8 @@ export function createDeliveryReportView(runtime) {
                  className="h-full w-full appearance-none border-0 bg-transparent p-0 text-center text-sm font-semibold leading-tight text-emerald-700 shadow-none outline-none placeholder:text-slate-300 focus:ring-0"
                />
             </label>
-            <label className="relative flex h-11 items-center justify-center rounded-2xl border border-rose-200 bg-white px-3 text-center">
+            <label className="relative flex h-11 items-center justify-center rounded-2xl border border-rose-200 bg-white px-3 text-center hd-delivery-labelled-field">
+              <span className="hd-delivery-field-caption">Hình thức</span>
               <select
                 value={collectedMethod}
                 onChange={(event) => setCollectedMethod(event.target.value)}
@@ -2670,13 +2731,13 @@ export function createDeliveryReportView(runtime) {
                 <option value="Tiền mặt">Tiền mặt</option>
                 <option value="Chuyển khoản">Chuyển khoản</option>
               </select>
-              <p className="pointer-events-none truncate text-sm font-semibold leading-tight text-slate-800">{collectedMethod}</p>
+              <p aria-hidden="true" className="pointer-events-none truncate text-sm font-semibold leading-tight text-slate-800">{collectedMethod}</p>
             </label>
           </div>
         )}
 
         {canRecordDeliveryExpense && showExpenseReportSection && (
-          <div className="space-y-2 rounded-2xl border border-orange-100 bg-orange-50/70 p-2">
+          <div className="hd-delivery-expense-panel space-y-2 rounded-2xl border border-orange-100 bg-orange-50/70 p-2">
             <datalist id="delivery-expense-category-options">
               {deliveryStandaloneExpenseOptions.map(option => <option key={option} value={option} />)}
             </datalist>
@@ -2707,6 +2768,7 @@ export function createDeliveryReportView(runtime) {
                   />
                 </label>
               </div>
+              <div className="hd-delivery-expense-meta">
               {deliveryAssetOptions.length > 0 && (
                 <label className="relative flex h-11 items-center justify-center rounded-2xl border border-orange-100 bg-white px-3 text-center">
                   <select
@@ -2735,6 +2797,7 @@ export function createDeliveryReportView(runtime) {
                   className="h-full w-full appearance-none border-0 bg-transparent p-0 text-center text-sm font-semibold leading-tight text-slate-800 shadow-none outline-none placeholder:text-slate-300 focus:ring-0"
                 />
               </label>
+              </div>
               {!editingReportId && (
                 <button type="button" disabled={isSaving} onClick={handleSaveStandaloneDeliveryExpense}
                   className="min-h-11 w-full rounded-lg border border-orange-200 bg-white px-3 text-sm font-semibold text-orange-700 disabled:opacity-60">
@@ -2748,7 +2811,8 @@ export function createDeliveryReportView(runtime) {
         {showReturnReportSection && (
           <div className="space-y-2 rounded-2xl border border-orange-100 bg-orange-50/70 p-2">
             <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_82px] gap-2">
-              <label className="flex h-11 min-w-0 items-center justify-center rounded-2xl border border-rose-200 bg-white px-3 text-center">
+              <label className="flex h-11 min-w-0 items-center justify-center rounded-2xl border border-rose-200 bg-white px-3 text-center hd-delivery-labelled-field">
+                <span className="hd-delivery-field-caption">Số kg trả</span>
                 <input
                   type="tel"
                   value={returnWeight}
@@ -2757,7 +2821,8 @@ export function createDeliveryReportView(runtime) {
                   className="h-full w-full min-w-0 appearance-none border-0 bg-transparent p-0 text-center text-sm font-semibold leading-tight text-orange-700 shadow-none outline-none placeholder:text-slate-300 focus:ring-0"
                 />
               </label>
-              <label className="flex h-11 min-w-0 items-center justify-center rounded-2xl border border-rose-200 bg-white px-3 text-center">
+              <label className="flex h-11 min-w-0 items-center justify-center rounded-2xl border border-rose-200 bg-white px-3 text-center hd-delivery-labelled-field">
+                <span className="hd-delivery-field-caption">Số lượng</span>
                 <input
                   type="tel"
                   value={returnQuantity}
@@ -2766,7 +2831,8 @@ export function createDeliveryReportView(runtime) {
                   className="h-full w-full min-w-0 appearance-none border-0 bg-transparent p-0 text-center text-sm font-semibold leading-tight text-orange-700 shadow-none outline-none placeholder:text-slate-300 focus:ring-0"
                 />
               </label>
-              <label className="relative flex h-11 min-w-0 items-center justify-center rounded-2xl border border-rose-200 bg-white px-2 text-center">
+              <label className="relative flex h-11 min-w-0 items-center justify-center rounded-2xl border border-rose-200 bg-white px-2 text-center hd-delivery-labelled-field">
+                <span className="hd-delivery-field-caption">Đơn vị</span>
                 <select
                   value={returnQuantityUnit}
                   onChange={(event) => setReturnQuantityUnit(event.target.value)}
@@ -2774,7 +2840,7 @@ export function createDeliveryReportView(runtime) {
                 >
                   {deliveryQuantityUnitOptions.map(unit => <option key={unit} value={unit}>{unit}</option>)}
                 </select>
-                <p className="pointer-events-none truncate text-sm font-semibold leading-tight text-slate-800">{returnQuantityUnit}</p>
+                <p aria-hidden="true" className="pointer-events-none truncate text-sm font-semibold leading-tight text-slate-800">{returnQuantityUnit}</p>
               </label>
             </div>
           </div>
@@ -2782,7 +2848,8 @@ export function createDeliveryReportView(runtime) {
 
         {showShippingReportSection && (
           <div className="grid grid-cols-2 gap-2 rounded-2xl border border-cyan-100 bg-cyan-50/70 p-2">
-            <label className="flex h-11 min-w-0 items-center justify-center rounded-2xl border border-rose-200 bg-white px-3 text-center">
+            <label className="flex h-11 min-w-0 items-center justify-center rounded-2xl border border-rose-200 bg-white px-3 text-center hd-delivery-labelled-field">
+              <span className="hd-delivery-field-caption">Phí gửi xe</span>
               <input
                 type="tel"
                 value={formatInputCurrency(shippingAmount)}
@@ -2791,7 +2858,8 @@ export function createDeliveryReportView(runtime) {
                 className="h-full w-full min-w-0 appearance-none border-0 bg-transparent p-0 text-center text-sm font-semibold leading-tight text-cyan-700 shadow-none outline-none placeholder:text-slate-300 focus:ring-0"
               />
             </label>
-            <label className="flex h-11 min-w-0 items-center justify-center rounded-2xl border border-rose-200 bg-white px-3 text-center">
+            <label className="flex h-11 min-w-0 items-center justify-center rounded-2xl border border-rose-200 bg-white px-3 text-center hd-delivery-labelled-field">
+              <span className="hd-delivery-field-caption">Ghi chú gửi xe</span>
               <input
                 value={shippingNote}
                 onChange={(event) => setShippingNote(capitalizeFirst(event.target.value))}
@@ -2808,7 +2876,7 @@ export function createDeliveryReportView(runtime) {
           </div>
         )}
 
-        <div className={`grid gap-3 ${editingReportId ? (canDeleteDeliveryReport ? 'grid-cols-[0.8fr_0.8fr_1.4fr]' : 'grid-cols-[0.9fr_1.4fr]') : 'grid-cols-1'}`}>
+        <div className={`hd-delivery-composer-actions grid gap-3 ${editingReportId ? (canDeleteDeliveryReport ? 'grid-cols-[0.8fr_0.8fr_1.4fr]' : 'grid-cols-[0.9fr_1.4fr]') : 'grid-cols-1'}`}>
           {editingReportId && canDeleteDeliveryReport && (
             <button
               type="button"
@@ -2839,44 +2907,10 @@ export function createDeliveryReportView(runtime) {
         </div>
       </form>
 
-      <section className="rounded-3xl border border-emerald-100 bg-white p-3 shadow-sm space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="min-w-0 text-sm font-black uppercase tracking-wide text-slate-800">Báo cáo giao hàng</h3>
-          <div className="flex shrink-0 items-center gap-2">
-            <label className="relative overflow-hidden rounded-full bg-emerald-50 px-3 py-1.5 text-center">
-              <input
-                type="date"
-                value={workingDate}
-                onChange={(event) => setWorkingDate(event.target.value || getTodayString())}
-                aria-label="Chọn ngày báo cáo giao hàng"
-                className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-              />
-              <span className="block text-[11px] font-black text-emerald-700">{formatCompactDateLabel(workingDate)} • {reportCustomerGroups.length}</span>
-            </label>
-            <button
-              type="button"
-              onClick={handleShareDeliveryReportTable}
-              className="flex h-9 w-9 items-center justify-center rounded-full bg-cyan-50 text-cyan-600"
-              aria-label="Chia sẻ bảng báo cáo giao hàng"
-            >
-              <Send size={16} />
-            </button>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-2 text-center">
-          <div className="rounded-2xl bg-emerald-50 px-2 py-3">
-            <p className="text-[10px] font-black uppercase tracking-wide text-emerald-700">Thu</p>
-            <p className="mt-1 text-sm font-black text-emerald-700">{formatCurrency(groupedDeliveryCollectedTotal)} đ</p>
-          </div>
-          <div className="rounded-2xl bg-orange-50 px-2 py-3">
-            <p className="text-[10px] font-black uppercase tracking-wide text-orange-700">Chi</p>
-            <p className="mt-1 text-sm font-black text-orange-700">{formatCurrency(groupedDeliveryExpenseTotal)} đ</p>
-          </div>
-        </div>
-
+      <section aria-label="Báo cáo trong ngày" className="hd-delivery-day-reports rounded-3xl border border-emerald-100 bg-white p-3 shadow-sm space-y-3">
+        <h3 className="font-bold text-slate-900">{workingDate === getTodayString() ? 'Báo cáo hôm nay' : 'Báo cáo trong ngày'}</h3>
         {reportCustomerGroups.length === 0 && dayStandaloneDeliveryExpenses.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 px-4 py-6 text-center">
+          <div className="hd-delivery-reports-empty rounded-2xl border border-dashed border-slate-200 bg-slate-50 px-4 py-6 text-center">
             <ClipboardList size={24} className="mx-auto text-slate-300" />
             <p className="mt-2 text-xs font-bold text-slate-400">Chưa có báo cáo giao hàng trong ngày.</p>
           </div>
@@ -2969,6 +3003,12 @@ export function createDeliveryReportView(runtime) {
           </div>
         )}
       </section>
+      {deliveryReconciliationSection}
+      {canCreateDeliveryReport && !deliveryComposerOpen && (
+        <button type="button" className="hd-delivery-new-report hd-sheet-done" onClick={scrollToDeliveryReportForm}>
+          Tạo báo cáo mới
+        </button>
+      )}
 
     </div>
   );

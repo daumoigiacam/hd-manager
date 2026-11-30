@@ -257,13 +257,15 @@ export default function BusinessReportWorkspace({ snapshot, dateSource=null,prod
   if (!snapshot) return <div className="business-report-workspace"><div className="business-report-skeleton" aria-label="Đang tải báo cáo"><i /><i /><i /><i /></div></div>;
   if (!snapshot.finance) return <div className="business-report-workspace"><div className="business-report-error"><AlertCircle size={22} /><strong>Không thể tải báo cáo</strong><button type="button" onClick={() => window.location.reload()}>Thử lại</button></div></div>;
 
-  return <div className="business-report-workspace">
+  return <div className="business-report-workspace" data-business-report-route={route}>
     <ReportHeader route={route} accountName={accountName || companyName || employee?.name} companyName={companyName} companyLogoUrl={companyLogoUrl} notificationUnreadCount={notificationUnreadCount} onBack={goBack} onNotifications={() => setActiveTab?.('messages')} onProfile={() => setActiveTab?.('profile')} />
     {workingHomeProps&&<WorkingHome {...workingHomeProps}/>}
     <div className="business-report-content">
-      {!(route === 'employee' && revenueView === 'annual') && <ReportDateFilter finance={finance} report={report} period={period} setPeriod={setPeriod} customRange={customRange} setCustomRange={setCustomRange} />}
-      <div className="business-report-freshness" role="status" aria-live="polite" title={`${sourcePending?(workingHomeProps&&!workingHomeProps.reportRequested?'Dữ liệu đã lưu, chưa xác minh mới nhất. ':'Đang đối chiếu; đang giữ kết quả trước. '):''}${freshnessLabel}`}>
-        {sourcePending?(workingHomeProps&&!workingHomeProps.reportRequested?'Dữ liệu đã lưu, chưa xác minh mới nhất · ':'Đang đối chiếu · '):''}{freshnessLabel}
+      <div className="business-report-period-hero">
+        {!(route === 'employee' && revenueView === 'annual') && <ReportDateFilter finance={finance} report={report} period={period} setPeriod={setPeriod} customRange={customRange} setCustomRange={setCustomRange} />}
+        <div className="business-report-freshness" role="status" aria-live="polite" title={`${sourcePending?(workingHomeProps&&!workingHomeProps.reportRequested?'Dữ liệu đã lưu, chưa xác minh mới nhất. ':'Đang đối chiếu; đang giữ kết quả trước. '):''}${freshnessLabel}`}>
+          {sourcePending?(workingHomeProps&&!workingHomeProps.reportRequested?'Dữ liệu đã lưu, chưa xác minh mới nhất · ':'Đang đối chiếu · '):''}{freshnessLabel}
+        </div>
       </div>
       {route === 'home' && <>
         <KpiGrid report={report} period={period} finance={finance} onNavigate={openReportSection} />
@@ -322,8 +324,28 @@ function CostReport({ report, finance, costGroups, expenseItems, salaryEmployees
   const payrollTotal = salaryEmployees.reduce((total, row) => total + Number(row.value || 0), 0);
   const costOfGoods = costGroups.find((row) => row.category === (finance.expenseBasis === 'cash-vouchers' ? 'Chi mua hàng' : 'Giá vốn'))?.value || 0;
   const operatingCosts = Math.max(0, report.expense - payrollTotal - costOfGoods);
-  return <><div className="business-report-cost-hero"><span>Tổng chi {report.label.toLowerCase()}</span><strong>{formatVnd(report.expense)}</strong><Change value={getChangePercent(report.expense, report.previous?.expense)} inverse /></div>
-    <div className="business-report-mini-grid"><div><span>{finance.expenseBasis === 'cash-vouchers' ? 'Chi lương' : 'Chi phí lương'}</span><strong>{formatVnd(payrollTotal)}</strong></div><div><span>{finance.expenseBasis === 'cash-vouchers' ? 'Chi mua hàng' : 'Giá vốn đã dùng'}</span><strong>{formatVnd(costOfGoods)}</strong></div><button type="button" className="business-report-operating-toggle" aria-expanded={showOperating} aria-controls={operatingId} onClick={() => setShowOperating(value => !value)}><span>Chi phí vận hành khác <ChevronDown size={16} aria-hidden="true" /></span><strong>{formatVnd(operatingCosts)}</strong></button><div><span>Chi phí / doanh thu</span><strong>{formatPercent(costRatio)}</strong></div></div>
+  const costBreakdown = [
+    { key: 'goods', label: finance.expenseBasis === 'cash-vouchers' ? 'Mua hàng' : 'Giá vốn', value: costOfGoods },
+    { key: 'payroll', label: 'Lương', value: payrollTotal },
+    { key: 'operating', label: 'Khác', value: operatingCosts },
+  ].filter(item => item.value > 0);
+  const positiveCost = costBreakdown.reduce((sum, item) => sum + item.value, 0);
+  return <><div className="business-report-cost-hero">
+    <span>Tổng chi {report.label.toLowerCase()}</span>
+    <strong>{formatVnd(report.expense)}</strong>
+    <Change value={getChangePercent(report.expense, report.previous?.expense)} inverse />
+    {positiveCost > 0 && (
+      <div className="business-report-cost-allocation" aria-label="Phân bổ chi phí">
+        <div className="business-report-cost-track" aria-hidden="true">
+          {costBreakdown.map(item => <span key={item.key} data-cost-group={item.key} style={{ flexBasis: (item.value / positiveCost * 100) + '%' }} />)}
+        </div>
+        <ul className="business-report-cost-legend">
+          {costBreakdown.map(item => <li key={item.key} data-cost-group={item.key}>{item.label} {formatPercent(item.value / positiveCost * 100)}</li>)}
+        </ul>
+      </div>
+    )}
+  </div>
+    <div className="business-report-mini-grid business-report-cost-metrics"><div><span>{finance.expenseBasis === 'cash-vouchers' ? 'Chi lương' : 'Chi phí lương'}</span><strong>{formatVnd(payrollTotal)}</strong></div><div><span>{finance.expenseBasis === 'cash-vouchers' ? 'Chi mua hàng' : 'Giá vốn đã dùng'}</span><strong>{formatVnd(costOfGoods)}</strong></div><button type="button" className="business-report-operating-toggle" aria-expanded={showOperating} aria-controls={operatingId} onClick={() => setShowOperating(value => !value)}><span>Chi phí vận hành khác <ChevronDown size={16} aria-hidden="true" /></span><strong>{formatVnd(operatingCosts)}</strong></button><div><span>Chi phí / doanh thu</span><strong>{formatPercent(costRatio)}</strong></div></div>
     {showOperating && <OperatingExpenseDetails key={`${report.startDate}-${report.endDate}`} id={operatingId} rows={finance.expenseDetailRows || []} report={report} total={operatingCosts} onOpenExpense={onOpenExpense} />}
     <Section title="Chi phí theo thời gian" className="business-report-panel"><Chart rows={report.chartRows} fields={['expense']} type="bars" title={`Chi phí theo thời gian • ${report.label}`} /></Section>
     <DonutBreakdown title={`Cơ cấu chi phí • ${report.label}`} rows={costGroups} center={report.expense} caption="Tổng chi kỳ" />
@@ -366,7 +388,7 @@ function DebtReport({ report, customers, customerCount, onOpenDebt }) {
   const overdue = Math.min(report.receivables, Math.max(0, report.overdueReceivables));
   const current = Math.max(0, report.receivables - overdue);
   const overdueShare = report.receivables > 0 ? overdue / report.receivables * 100 : 0;
-  return <><div className="business-report-mini-grid"><div><span>Tổng phải thu • Sổ nợ hiện tại</span><strong>{formatVnd(report.receivables)}</strong></div><div><span>Quá hạn theo đơn</span><strong>{formatVnd(overdue)}</strong></div><div><span>Chưa quá hạn / chưa có ngày hạn</span><strong>{formatVnd(current)}</strong></div><div><span>Khách còn dư nợ</span><strong>{customerCount.toLocaleString('vi-VN')} khách</strong></div></div>
+  return <><div className="business-report-mini-grid business-report-debt-summary"><div><span>Tổng phải thu • Sổ nợ hiện tại</span><strong>{formatVnd(report.receivables)}</strong></div><div><span>Quá hạn theo đơn</span><strong>{formatVnd(overdue)}</strong></div><div><span>Chưa quá hạn / chưa có ngày hạn</span><strong>{formatVnd(current)}</strong></div><div><span>Khách còn dư nợ</span><strong>{customerCount.toLocaleString('vi-VN')} khách</strong></div></div>
     <DonutBreakdown title="Cơ cấu dư nợ hiện tại" rows={[{ name: 'Quá hạn theo đơn', value: overdue }, { name: 'Chưa quá hạn / chưa có ngày hạn', value: current }]} center={report.receivables} caption={`${formatPercent(overdueShare)} quá hạn theo đơn`} />
     <Section title={`Khách hàng còn công nợ • ${customerCount} khách`} className="business-report-panel" action={<span className="business-report-scope">Số dư hiện tại, không phụ thuộc kỳ doanh thu</span>}><CustomerRows rows={customers} valueField="debt" limit={30} onSelect={onOpenDebt} /></Section>
     <button type="button" className="business-report-primary-action" onClick={onOpenDebt}>Mở sổ nợ <ArrowRight size={17} /></button>

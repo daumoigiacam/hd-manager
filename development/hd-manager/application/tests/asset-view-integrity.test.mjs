@@ -126,6 +126,7 @@ test('maintenance rejects negative kilometres before mutation and retains correc
 
 test('cost rows enforce edit permission and delivery/finance ownership in the actual component',()=>{
   const frame=hooks(),env={...frame,Plus:icons.Plus,formatDate:String};
+  env.readDisplayedAssetCost=compile(workspace,'readDisplayedAssetCost','',env);
   const View=compile(workspace,'CostsTab','',env),logs=[{id:'a',assetId:asset.id,amount:100,type:'fuel'},
     {id:'b',assetId:asset.id,amount:200,type:'fuel',relatedDeliveryReportId:'dr'},
     {id:'c',assetId:asset.id,amount:300,financeProjection:true}];
