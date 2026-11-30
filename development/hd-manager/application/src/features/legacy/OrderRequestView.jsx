@@ -3430,7 +3430,7 @@ export function createOrderRequestView(runtime) {
       <div className="hd-request-search">
         <Search size={18} aria-hidden="true" />
         <input type="search" aria-label="Tìm khách hàng, mã hàng" placeholder="Tìm khách hàng, mã hàng"
-          value={requestSearch} onChange={event => changeRequestSearch(event.target.value)} />
+          data-hd-search-input="true" value={requestSearch} onChange={event => changeRequestSearch(event.target.value)} />
         {requestSearch && (
           <button type="button" aria-label="Xóa tìm kiếm đơn đặt" onClick={() => changeRequestSearch('')}>
             <X size={16} aria-hidden="true" />

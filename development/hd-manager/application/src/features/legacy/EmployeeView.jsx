@@ -1381,7 +1381,7 @@ export function createEmployeeView(runtime) {
               const section = first?.closest('[data-editor-section]')?.dataset.editorSection;
               if (section && section !== selectedSection) {
                 setProfileSection(section);
-                requestAnimationFrame(() => first.focus());
+                window.requestAnimationFrame(() => first.focus());
               }
             }} className={editingEmp ? 'flex min-h-0 flex-1 flex-col' : ''}>
               <div className={editingEmp

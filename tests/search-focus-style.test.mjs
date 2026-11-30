@@ -24,7 +24,7 @@ const unmarkedSearchInputs = searchInputs.filter((tag) => !/data-hd-search-input
 // Home search and the hidden quote recipient search were removed by request.
 assert(searchInputs.length >= 25, `Expected the current search inventory, found only ${searchInputs.length} controls.`);
 assert.doesNotMatch(app, /placeholder="Tìm khách trong danh sách nhận"/);
-assert.match(app, /placeholder="2\. Tìm và tick nhiều khách hàng"/);
+assert.match(app, /placeholder="Tìm tên hoặc số điện thoại"/);
 assert.match(dispatchPicker, /<input\s+data-hd-search-input="true"[\s\S]*?role="combobox"/);
 assert.match(app, /<DispatchSearchPicker/);
 assert.deepEqual(unmarkedSearchInputs, [], 'Every searchable input must opt into the shared no-extra-focus-frame behavior.');

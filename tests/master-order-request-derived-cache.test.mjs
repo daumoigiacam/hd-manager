@@ -210,7 +210,8 @@ const fixture = (overrides = {}) => ({
   customers: [], products: [], orderRequests: [], employees: [],
   isSales: false, canViewAllRequests: true, salesVisibleEmployeeIdSet: new Set(['e1']),
   isOwnerAccount: false, canEdit: false, warehouseDispatches: [],
-  requestWorkingDate: today, requestFilterDate: '', requestFilterSalesEmpId: 'all', requestProjectionAttempt:0, ...overrides,
+  requestWorkingDate: today, requestFilterDate: '', requestFilterSalesEmpId: 'all',
+  requestSearch: '', requestProjectionAttempt:0, ...overrides,
 });
 const item = (productId, quantity = 2, extra = {}) => ({
   productId, description: `Product ${productId}`, quantity, quantityUnit: 'Con',
@@ -245,8 +246,12 @@ function assertParity(input, current = requestHarness('current'), label = 'rows'
   const original = structuredClone(input);
   const expected = requestHarness('git').render(deepFreeze(structuredClone(input)));
   const actual = current.render(deepFreeze(input));
-  assert.deepStrictEqual(actual, expected, `${label}: every raw field, row, group, summary and order`);
-  if (hasFrozenApp) assert.deepStrictEqual(actual,
+  // The pinned revision predates search. Check its existing fields separately
+  // from search metadata and leave the live rows untouched for identity checks.
+  const comparable = structuredClone(actual);
+  for (const row of comparable.editableCurrentDayRows) delete row.searchProductValues;
+  assert.deepStrictEqual(comparable, expected, `${label}: every existing raw field, row, group, summary and order`);
+  if (hasFrozenApp) assert.deepStrictEqual(comparable,
     requestHarness('frozen').render(deepFreeze(structuredClone(input))), `${label}: independent local frozen source`);
   assert.deepStrictEqual(input, original, `${label}: source records must remain unchanged`);
   return actual;
@@ -371,6 +376,18 @@ test('permission, date and sales filters remain outside the cached enrichment', 
   assert.deepStrictEqual(output.filteredRequests.map(row => row.id), ['r2']);
   input = { ...input, canViewAllRequests: false, salesVisibleEmployeeIdSet: new Set(['e2']) };
   assertParity(input, current, 'permission scope replacement');
+});
+
+test('request search matches customer names and product codes inside the selected employee scope', () => {
+  const current = requestHarness('current');
+  const input = populatedFixture({ requestSearch: 'CUSTOMER 2' });
+  input.products[1].sku = 'SKU-V10';
+  const matched = fixture => current.render(fixture).displayRowsBySales.flatMap(group => group.rows);
+  assert.deepEqual(matched(input).map(row => row.requestId), ['r2']);
+  assert.deepEqual(matched({ ...input, requestSearch: 'sku-v10' }).map(row => row.productId), ['p2']);
+  const scoped = { ...input, requestSearch: 'sku-v10', requestFilterSalesEmpId: 'e2' };
+  assert.deepEqual(matched(scoped), []);
+  assert.deepEqual(matched({ ...scoped, requestSearch: '' }).map(row => row.requestId), ['r2']);
 });
 
 test('published clone/edit/reorder retains warm identities and recalculates one changed request', () => {

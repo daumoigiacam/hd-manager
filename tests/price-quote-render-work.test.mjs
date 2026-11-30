@@ -19,6 +19,7 @@ test('real quote component renders and searches without reading financial histor
     import {configScopeFingerprint} from './src/utils/customerProductAutoSync.js';
     import {admitQuoteShare} from './src/services/quoteWorkspaceReadPlan.js';
     import {createRoot} from 'react-dom/client';
+    import TemplateSheet from './development/hd-manager/application/src/design-system/TemplateSheet.jsx';
     import {Search,X,Loader2,CheckCircle,Send} from 'lucide-react';
     const getSalesDownlineEmployeeIds=()=>[];
     const compareVietnameseText=new Intl.Collator('vi').compare;
@@ -85,7 +86,7 @@ test('real quote component renders and searches without reading financial histor
     await pagination.getByLabel('Chọn trang').selectOption('1');
     assert.equal(await page.getByText('Allowed customer',{exact:true}).count(),0);
     await page.getByRole('button').filter({hasText:'Page customer 15'}).click();
-    const search = page.getByPlaceholder('2. Tìm và tick nhiều khách hàng');
+    const search = page.getByPlaceholder('Tìm tên hoặc số điện thoại');
     stage='search across pages';
     await search.fill('Page customer 24');
     assert.equal(await page.getByText('Page customer 24',{exact:true}).count(),1,'search includes rows outside the mounted page');
@@ -96,6 +97,10 @@ test('real quote component renders and searches without reading financial histor
     stage='save all selected prices';
     await page.getByPlaceholder('VD: 68.000').fill('68000');
     await page.getByRole('button', { name: 'Áp dụng giá mới', exact: true }).click();
+    const review = page.getByRole('dialog', { name: 'Xác nhận đổi giá', exact: true });
+    await review.waitFor();
+    assert.deepEqual(await page.evaluate(() => window.saved), [], 'opening the review must not save prices');
+    await review.getByRole('button', { name: 'Xác nhận', exact: true }).click();
     await page.waitForFunction(() => window.saved.length === 26);
     await page.getByRole('status').filter({ hasText: 'Đã áp giá' }).waitFor();
     const writes = await page.evaluate(() => window.saved);

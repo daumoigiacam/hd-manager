@@ -151,7 +151,7 @@ test('the dispatch table uses grouped cells with rowSpan for driver and customer
   assert.match(appSource, /<DispatchTableBody visibleDispatchGroups=\{visibleDispatchGroups\}/);
   const tableSource = await readFile(new URL('../src/features/warehouse/DispatchTableBody.jsx', import.meta.url), 'utf8');
   assert.match(tableSource, /<td rowSpan=\{groupRowSpan\} className="hd-dispatch-table__cell hd-dispatch-table__cell--driver"/);
-  assert.match(tableSource, /<td rowSpan=\{groupRowSpan\} className="hd-dispatch-table__cell"/);
+  assert.match(tableSource, /<td rowSpan=\{groupRowSpan\} className="hd-dispatch-table__cell hd-dispatch-table__cell--customer"/);
   const driverCellStart = tableSource.indexOf('<td rowSpan={groupRowSpan} className="hd-dispatch-table__cell hd-dispatch-table__cell--driver"');
   const driverCell = tableSource.slice(driverCellStart, tableSource.indexOf('</td>', driverCellStart));
   assert.doesNotMatch(driverCell, />Giao hàng</, 'Do not repeat the delivery label in every driver cell');

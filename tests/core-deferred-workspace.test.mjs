@@ -24,8 +24,8 @@ test('extracted workspace receives exactly its declared local bindings, with dir
     traverse(bindingsRoot,{CallExpression(p){if(p.node.callee.name===view.factory){const object=p.node.arguments[0]?.arguments?.[0];assert.equal(object?.type,'ObjectExpression');supplied.push(...object.properties.map(property=>property.key.name))}}});
     assert.deepEqual(supplied.sort(),expected);
     const missing=[];
-    component.traverse({ReferencedIdentifier(p){if(!p.scope.getBinding(p.node.name)&&![...view.browserGlobals,'String','globalThis','JSON','navigator','crypto'].includes(p.node.name))missing.push(p.node.name)}});
-    assert.deepEqual(missing,[],'no invisible App closure dependency may become undefined in the split bundle');
+    component.traverse({ReferencedIdentifier(p){if(!p.scope.getBinding(p.node.name)&&![...view.browserGlobals,'String','globalThis','JSON','navigator','crypto','undefined'].includes(p.node.name))missing.push(p.node.name)}});
+    assert.deepEqual(missing,[],view.name + ' must explicitly receive all of its closure dependencies');
   }
 });
 

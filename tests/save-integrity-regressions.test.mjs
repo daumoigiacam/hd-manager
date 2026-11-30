@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {isTodayPriceCellField} from '../development/hd-manager/application/src/features/pricing/todayPriceCellOverrides.js';
 import test from 'node:test';
 import { appFunction } from './helpers/app-source-function.mjs';
 import { isFuelExpenseCategory } from '../src/features/assets/expenseCategory.js';
@@ -287,6 +288,7 @@ test('pricing save publishes through the persistence boundary and preserves pend
   let queued = true, failure = false;
   const save = appFunction('handleSavePricingRules', {
     assertPricingLossStandards,
+    isTodayPriceCellField,
     firebaseUser: { uid: 'u' }, myCompanyId: 'a', employeeInfo: { id: 'e' }, currentUser: { id: 'u' },
     setRawPricingRules() { assert.fail('Do not publish an extra optimistic update before persistence'); },
     rememberRecentLocalWrite() { assert.fail('The persistence boundary owns cache updates'); },

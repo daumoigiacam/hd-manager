@@ -32153,7 +32153,7 @@ function RolePermissionView({ isSuperAdmin, currentCompany, employees = [], onUp
                               </div>
                             )}
                           </div>
-                          <input type="search" aria-label="Tìm quyền nhỏ" placeholder="Tìm quyền" value={actionSearch}
+                          <input type="search" aria-label="Tìm quyền nhỏ" placeholder="Tìm quyền" data-hd-search-input="true" value={actionSearch}
                             onChange={event => setActionSearch(event.target.value)} className="hd-sheet-search" />
                           <div className="hd-role-sheet-results mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
                             {actionItems.filter(action => normalizeLookupText(action.label).includes(normalizeLookupText(actionSearch))).map(action => {
