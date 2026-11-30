@@ -242,14 +242,19 @@ function populatedFixture(overrides = {}) {
   });
 }
 
+function withoutRequestSearchMetadata(result) {
+  const comparable = structuredClone(result);
+  for (const row of comparable.editableCurrentDayRows) delete row.searchProductValues;
+  return comparable;
+}
+
 function assertParity(input, current = requestHarness('current'), label = 'rows') {
   const original = structuredClone(input);
   const expected = requestHarness('git').render(deepFreeze(structuredClone(input)));
   const actual = current.render(deepFreeze(input));
   // The pinned revision predates search. Check its existing fields separately
   // from search metadata and leave the live rows untouched for identity checks.
-  const comparable = structuredClone(actual);
-  for (const row of comparable.editableCurrentDayRows) delete row.searchProductValues;
+  const comparable = withoutRequestSearchMetadata(actual);
   assert.deepStrictEqual(comparable, expected, `${label}: every existing raw field, row, group, summary and order`);
   if (hasFrozenApp) assert.deepStrictEqual(comparable,
     requestHarness('frozen').render(deepFreeze(structuredClone(input))), `${label}: independent local frozen source`);
@@ -572,7 +577,7 @@ test('actual request projections preserve sorting while reusing repeated short c
   const actual = requestHarness('current').render({ ...input, vietnamNumericCollator: {
     compare: (a, b) => { cachedCalls += 1; return collator.compare(a, b); },
   } });
-  assert.deepStrictEqual(actual, expected);
+  assert.deepStrictEqual(withoutRequestSearchMetadata(actual), expected);
   assert.ok(cachedCalls < directCalls / 2, `Repeated labels: ${cachedCalls} collations vs ${directCalls}`);
 });
 
