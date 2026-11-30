@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {isTodayPriceCellField} from '../../development/hd-manager/application/src/features/pricing/todayPriceCellOverrides.js';
 import {appExpression,appFunction} from './app-source-function.mjs';
 import {normalizePricingMarginByProduct} from '../../src/utils/pricingProductMargins.js';
 import {assertPricingLossStandards} from '../../src/utils/pricingLossValidation.js';
@@ -17,8 +18,8 @@ const pricingNames=['parseLooseQuantityValue','parseLooseMoneyValue','viNumberFo
  'normalizePricingProductFormulaChildren','normalizePricingProductFormulas','normalizePricingMarginByGroup',
  'normalizeTodayInputPriceOverrides','normalizePricingRuleDraft','applyPricingInputWeightToLossStages',
  'pricingLossStageDraftsToRules','pricingCutPartDraftsToRules'];
-export const pricingHelpers=Function('normalizePricingMarginByProduct',pricingNames.map(name=>`const ${name}=(${appExpression(name)});`).join('\n')
- +`\nreturn {${pricingNames.join(',')}};`)(normalizePricingMarginByProduct);
+export const pricingHelpers=Function('normalizePricingMarginByProduct','isTodayPriceCellField',pricingNames.map(name=>`const ${name}=(${appExpression(name)});`).join('\n')
+ +`\nreturn {${pricingNames.join(',')}};`)(normalizePricingMarginByProduct,isTodayPriceCellField);
 
 export function pricingDraftContext(savedRules={targetMargin:60}){
  const guard={current:null},rulesDraftRef={current:pricingHelpers.normalizePricingRuleDraft(savedRules)};

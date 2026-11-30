@@ -1,0 +1,122 @@
+@media (max-width: 767px) {
+  [data-mobile-template] > .hd-app-content {
+    --pdf24-body-above-nav: calc(100dvh - var(--hd-footer-height, 72px) - var(--hd-safe-top, 0px));
+  }
+
+  [data-mobile-template] .hd-asset-list-heading {
+    margin-block: 6px 0;
+    padding-inline: 3px;
+  }
+  [data-mobile-template] .hd-asset-list-filters > div { gap: 5px; }
+  [data-mobile-template] .hd-asset-list-filters button { padding-inline: 9px; }
+
+  [data-mobile-template] [data-asset-detail-screen] .hd-asset-overview-warning {
+    border-inline-start: 3px solid #e4a8a9;
+  }
+  [data-mobile-template] [data-asset-detail-screen] .hd-asset-overview-fields dl { column-gap: 12px; }
+
+  [data-mobile-template] [data-asset-detail-screen] > div:has(> .hd-asset-cost-actions) {
+    min-block-size: max(0px, calc(var(--pdf24-body-above-nav) - 218px));
+  }
+  [data-mobile-template] [data-asset-detail-screen] .hd-asset-cost-actions {
+    padding-block: 8px 0;
+  }
+
+  [data-mobile-template] .hd-asset-maintenance-warning .hd-asset-maintenance-record {
+    border: 1px solid #efc8c5;
+  }
+  [data-mobile-template] .hd-asset-maintenance-schedule > div:nth-child(2) > div + div {
+    border-top: 1px solid #e9f0ec;
+  }
+
+  [data-mobile-template] [data-asset-inspection] > button.hd-asset-inspection-edit {
+    border: 0;
+    background: var(--template-banner) !important;
+    color: #fff !important;
+  }
+  [data-mobile-template] [data-asset-inspection] > button.hd-asset-inspection-edit svg {
+    color: inherit !important;
+  }
+  [data-mobile-template] .hd-asset-history > section { margin-top: 9px; }
+  [data-mobile-template] .hd-asset-history > section > ol { margin-top: 4px; }
+  [data-mobile-template] .hd-asset-history li { gap: 8px; }
+
+  [data-mobile-template] .hd-settings-directory button[data-panel] > span:nth-child(2) > span:first-child {
+    overflow-wrap: normal;
+  }
+  [data-mobile-template] [data-settings-page="security"] .hd-identity-security-device > p:first-child {
+    margin-bottom: 3px;
+  }
+  [data-mobile-template] [data-settings-page="security"] .hd-identity-security-device > button {
+    min-height: 40px;
+  }
+
+  [data-mobile-template] [data-bank-accounts="list"] {
+    min-block-size: max(0px, calc(var(--pdf24-body-above-nav) - 80px));
+  }
+
+  [data-mobile-template] [data-settings-page]:is([data-settings-page="loyalty"], [data-settings-page="salary_advance"]) .hd-settings-save {
+    box-shadow: 0 -6px 0 2px #fff, 0 4px 0 2px #fff;
+  }
+
+  [data-mobile-template] .hd-customer-care-list [data-care-rule] {
+    gap: 8px;
+    border-color: #e4ede8;
+  }
+
+  [data-mobile-template] [data-settings-page="warehouse"] .hd-settings-warehouse:has(> .hd-settings-warehouse-body) {
+    min-block-size: max(0px, calc(var(--pdf24-body-above-nav) - 81px));
+  }
+  [data-mobile-template] .hd-settings-warehouse-body {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+  [data-mobile-template] .hd-settings-warehouse-body > :not([hidden]) ~ :not([hidden]) {
+    margin-block: 0;
+  }
+  [data-mobile-template] [data-settings-page="warehouse"] .hd-settings-warehouse-body > button.hd-settings-save {
+    margin-block-start: auto;
+  }
+  [data-mobile-template] .hd-settings-warehouse-status-label {
+    flex: none;
+    white-space: nowrap;
+  }
+
+  [data-mobile-template] [data-settings-page="data"] .hd-settings-backup-actions > button {
+    justify-content: center;
+    box-shadow: none;
+  }
+  [data-mobile-template] [data-settings-page="data"] .hd-settings-reset-submit {
+    box-shadow: 0 -4px 0 1px #fff6f5;
+  }
+
+  [data-mobile-template] .hd-profile-banner :is(h2, p),
+  [data-mobile-template] .hd-profile-editor--personal .hd-profile-bank > strong {
+    color: #fff !important;
+  }
+  [data-mobile-template] .hd-profile-editor--personal > button[type="submit"] {
+    box-shadow: 0 -5px 0 2px #fff, 0 3px 0 2px #fff;
+  }
+
+  [data-mobile-template] .hd-profile-editor--company:not([hidden]) {
+    display: flex;
+    flex-direction: column;
+    min-block-size: max(0px, calc(var(--pdf24-body-above-nav) - 83px));
+  }
+  [data-mobile-template] .hd-profile-workspace:has(> .hd-profile-banner) .hd-profile-editor--company:not([hidden]) {
+    min-block-size: max(0px, calc(var(--pdf24-body-above-nav) - 238px));
+  }
+  [data-mobile-template] .hd-profile-editor--company:not([hidden]) > button[type="submit"] {
+    margin-block-start: auto;
+    margin-block-end: 0;
+  }
+
+  [data-mobile-template] .hd-profile-salary-sheet > div:last-child > button {
+    min-height: 44px;
+  }
+  [data-mobile-template] .hd-profile-salary-sheet .hd-template-field > :is(select, input):focus-visible {
+    outline: 2px solid #43865a;
+    outline-offset: 1px;
+  }
+}

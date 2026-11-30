@@ -616,6 +616,11 @@ export async function runInteractionActionCases({ page, navigate, measure, failu
   await run('delivery_reports', async () => {
     await navigate('delivery_reports');
     const main = page.locator('main[data-hd-module="delivery_reports"]');
+    const composer = main.getByPlaceholder('Chọn hoặc tìm khách hàng');
+    const openComposer = main.getByRole('button', { name: 'Tạo báo cáo mới', exact: true });
+    await main.locator('[data-delivery-screen]').waitFor({ state: 'visible' });
+    if (await openComposer.isVisible()) await openComposer.click();
+    await composer.waitFor({ state: "visible" });
     const form = main.locator('form').filter({ has: page.getByPlaceholder('Chọn hoặc tìm khách hàng') });
     const masterFixtures = process.env.HD_AUDIT_MASTER_FIXTURES === '1';
     if (masterFixtures) assert.equal(deliveryFixtures.length, 3, 'Master delivery cases require three dedicated linked fixtures');

@@ -38,7 +38,7 @@ test('actual editor does not read financial history while displaying/selecting/s
  const forbidden=new Proxy([],{get(){throw Error('Unexpected financial history read');}}),f=fixture({orders:forbidden,payments:forbidden});
  let view=f.render();assert(renderToStaticMarkup(view).includes('Customer A'));
  f.button(view,'Chọn tất cả').props.onClick();view=f.render();
- const search=f.nodes(view,n=>n.type==='input'&&n.props.placeholder==='2. Tìm và tick nhiều khách hàng')[0];
+ const search=f.nodes(view,n=>n.type==='input'&&n.props.placeholder==='Tìm tên hoặc số điện thoại')[0];
  search.props.onChange({target:{value:'Customer A'}});view=f.render();
  assert(renderToStaticMarkup(view).includes('Đã chọn 1 khách'));assert.equal(f.built.length,0);assert.equal(f.writes.length,0);
 });

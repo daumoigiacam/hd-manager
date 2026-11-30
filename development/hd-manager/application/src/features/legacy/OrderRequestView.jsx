@@ -1,4 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from "react";
+import OrderRequestWeek from '../orders/OrderRequestWeek.jsx';
+import OrderRequestDateSheet from '../orders/OrderRequestDateSheet.jsx';
 import { useModalScrollLock } from "../../layout/index.js";
 import { useCallback } from "react";
 import { getProductCatalogUnitSuggestions, normalizeProductPricingUnit, resolveProductUnitPrice } from "../../services/productPricingUnits.js";
@@ -28,7 +30,7 @@ import {renderSharePagesSequentially} from '../../utils/sharePagePipeline.js';
 import { hasCompleteOrderRequestShareBlobSet } from "../../utils/orderRequestShare.js";
 import { createPerformanceSpan, recordPerformanceEvent } from "../../services/performanceMonitor.js";
 import {createShareArchive} from "../../utils/shareDelivery.js";
-import { Plus, Check, X, ChevronDown, ChevronUp, Edit3, Search, Send, Loader2 } from "lucide-react";
+import { Plus, Check, X, ChevronDown, ChevronUp, ChevronRight, Edit3, Search, Send, Loader2 } from "lucide-react";
 import OrderRequestTableRows from "../orders/OrderRequestTableRows.jsx";
 import CoreRowPager from "../orders/CoreRowPager.jsx";
 // Transitional bundle boundary. Only stable local module bindings are injected;
@@ -159,7 +161,7 @@ export function createOrderRequestView(runtime) {
   const orderVoiceMediaRecorderRef = useRef(null);
   const orderVoiceMediaStreamRef = useRef(null);
   const orderVoiceChunksRef = useRef([]);
-  const requestDateInputRef = useRef(null);
+  const [showRequestDateSheet, setShowRequestDateSheet] = useState(false);
   const quickProductSelectionLocksRef = useRef(new Set());
   const quickProductSelectionTimersRef = useRef(new Map());
   const quickProductSelectActionRef = useRef(null);
@@ -185,19 +187,6 @@ export function createOrderRequestView(runtime) {
     quickProductSelectionTimersRef.current.clear();
     quickProductSelectionLocksRef.current.clear();
   }, []);
-  const openRequestDatePicker = (event) => {
-    const input = requestDateInputRef.current;
-    if (!input || typeof input.showPicker !== 'function') return;
-    try {
-      input.showPicker();
-      // The native default can toggle the picker again after showPicker().
-      event?.preventDefault();
-    } catch {
-      // Preserve the native click if the browser refuses programmatic opening.
-      input.focus();
-    }
-  };
-
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
     const handleScreenBack = (event) => {
@@ -555,6 +544,8 @@ export function createOrderRequestView(runtime) {
   const [requestFilterDate, setRequestFilterDate] = useState(requestWorkingDate);
   const [requestFilterDateTouched, setRequestFilterDateTouched] = useState(false);
   const [requestFilterSalesEmpId, setRequestFilterSalesEmpId] = useState('all');
+  const [requestSearch, setRequestSearch] = useState('');
+  const requestSearchKeyword = normalizeLookupText(requestSearch);
   const setRequestFilterDateFromUser = (value) => {
     setRequestFilterDate(value || requestWorkingDate);
     setRequestFilterDateTouched(true);
@@ -562,6 +553,7 @@ export function createOrderRequestView(runtime) {
   const resetOrderRequestFilters = () => {
     setRequestFilterDate(requestWorkingDate);
     setRequestFilterSalesEmpId('all');
+    setRequestSearch('');
     setRequestFilterDateTouched(false);
   };
   useEffect(() => {
@@ -571,11 +563,7 @@ export function createOrderRequestView(runtime) {
     }
   }, [requestFilterDate, requestFilterDateTouched, requestWorkingDate]);
   useEffect(() => {
-    if (canViewAllRequests && requestFilterSalesEmpId !== 'all') {
-      setRequestFilterSalesEmpId('all');
-      return;
-    }
-    if (!isSales || requestFilterSalesEmpId === 'all') return;
+    if (canViewAllRequests || !isSales || requestFilterSalesEmpId === 'all') return;
     if (!salesVisibleEmployeeIdSet.has(requestFilterSalesEmpId)) {
       setRequestFilterSalesEmpId('all');
     }
@@ -1110,6 +1098,12 @@ export function createOrderRequestView(runtime) {
         rowKey: `${request.id}_${itemIndex}`,
         requestId: request.id,
         itemIndex,
+        searchProductValues: [
+          item.productCode, item.sku, item.barcode, item.productNameSnapshot, item.productName, item.description,
+          ...getProductSearchFields(productLookup.get(item.productId))
+            .filter(field => field.key === 'primary' || field.key === 'code')
+            .flatMap(field => field.values),
+        ],
         customerId: request.customerId || '',
         customerName: requestCustomer?.name || 'Khach hang',
         branchId: branchRef.branchId,
@@ -1173,9 +1167,15 @@ export function createOrderRequestView(runtime) {
       };
     });
   }))), [requestTableEntry,requestRowsReady,requestProjectionReady,sortEditableRequestRows, getEditableRequestBaseRows, filteredRequests, orderRequestWarehouseStatusMaps, canEdit, canViewAllRequests, customerLookup, customers, employee?.id, employee?.name, isOwnerAccount, salesEmployeeLookup, salesVisibleEmployeeIdSet]);
+  const requestListRows = useMemo(() => {
+    if (!requestSearchKeyword) return editableCurrentDayRows;
+    return editableCurrentDayRows.filter(row => [
+      row.customerName, row.branchName, ...row.searchProductValues,
+    ].some(value => normalizeLookupText(String(value ?? '')).includes(requestSearchKeyword)));
+  }, [editableCurrentDayRows, requestSearchKeyword]);
   const editableRowsBySales = useMemo(() => {
     const grouped = new Map();
-    editableCurrentDayRows.forEach((row, index) => {
+    requestListRows.forEach((row, index) => {
       const groupKey = isOwnerAccount ? (row.salesEmpId || 'unknown-sales') : 'all';
       if (!grouped.has(groupKey)) {
         grouped.set(groupKey, {
@@ -1204,7 +1204,7 @@ export function createOrderRequestView(runtime) {
         totalCustomers: group.customerIds.size,
         totalLines: group.rows.length
       }));
-  }, [editableCurrentDayRows, isOwnerAccount]);
+  }, [requestListRows, isOwnerAccount]);
 
   const displayRowsBySales = useMemo(() => editableRowsBySales.map((salesGroup) => {
     const customerGroups = [];
@@ -1238,7 +1238,11 @@ export function createOrderRequestView(runtime) {
   // Match the existing low-power list policy. Resolve once, so keyboard/viewport
   // changes cannot shift rows while editing. Business totals use ALL rows.
   const [requestTablePageSize]=useState(()=>getDefaultListPageSize()===15?15:50);
-  const requestDisplayScope = `${requestFilterDate}|${requestFilterSalesEmpId}`;
+  const requestDisplayScope = JSON.stringify([requestFilterDate, requestFilterSalesEmpId, requestSearchKeyword]);
+  const changeRequestSearch = (value) => {
+    setRequestSearch(value);
+    setRequestDisplayPage({ scope: '', offset: 0 });
+  };
   const requestDisplayOffset = requestDisplayPage.scope === requestDisplayScope ? requestDisplayPage.offset : 0;
   const requestRowPage = useMemo(() => getGroupedRowPage(displayRowsBySales.flatMap(salesGroup =>
     salesGroup.customerGroups.map(group => ({ ...group, salesGroup }))), requestDisplayOffset, requestTablePageSize), [displayRowsBySales, requestDisplayOffset,requestTablePageSize]);
@@ -3391,21 +3395,22 @@ export function createOrderRequestView(runtime) {
         </div>
       )}
 
-      <div className="hd-request-toolbar">
-        <label
-          className="hd-request-toolbar__date relative inline-flex items-center justify-center"
-        >
-          <span>{formatDateLabel(requestFilterDate)}</span>
-          <input
-            ref={requestDateInputRef}
-            type="date"
-            value={requestFilterDate}
-            onClick={openRequestDatePicker}
-            onChange={(e) => setRequestFilterDateFromUser(e.target.value)}
-            className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-            aria-label="Chọn ngày xem đơn đặt hàng"
-          />
-        </label>
+      <div className="hd-request-week-hero">
+        <OrderRequestWeek value={requestFilterDate} today={requestWorkingDate} onChange={setRequestFilterDateFromUser} />
+        {requestRowsReady && currentDayGroupQuantitySummary.length > 0 && (
+          <div className="hd-request-summary-mobile" aria-label="Tổng số lượng theo nhóm">
+            {currentDayGroupQuantitySummary.map(group => (
+              <span key={group.groupName} className="rounded-full border px-2.5 py-1 text-xs font-semibold">
+                {group.unitParts.join(' • ')} {group.groupName}
+              </span>
+            ))}
+          </div>
+        )}
+        <div className="hd-request-toolbar">
+        <button type="button" className="hd-request-toolbar__date" aria-label="Chọn ngày xem đơn đặt hàng"
+          aria-haspopup="dialog" onClick={() => setShowRequestDateSheet(true)}>
+          {formatDateLabel(requestFilterDate)}
+        </button>
         {canCreate && (
           <button type="button" onClick={openOrderRequestForm} className="hd-request-toolbar__create">
             Lên đơn
@@ -3419,7 +3424,32 @@ export function createOrderRequestView(runtime) {
             Chia sẻ
           </button>
         )}
+        </div>
       </div>
+
+      <div className="hd-request-search">
+        <Search size={18} aria-hidden="true" />
+        <input type="search" aria-label="Tìm khách hàng, mã hàng" placeholder="Tìm khách hàng, mã hàng"
+          data-hd-search-input="true" value={requestSearch} onChange={event => changeRequestSearch(event.target.value)} />
+        {requestSearch && (
+          <button type="button" aria-label="Xóa tìm kiếm đơn đặt" onClick={() => changeRequestSearch('')}>
+            <X size={16} aria-hidden="true" />
+          </button>
+        )}
+      </div>
+      <label className="hd-template-field hd-request-sales-filter">
+        <span>Nhân viên kinh doanh</span>
+          <select
+            value={requestFilterSalesEmpId}
+            onChange={(e) => setRequestFilterSalesEmpId(e.target.value)}
+            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-emerald-500"
+          >
+            <option value="all">Tất cả nhân viên</option>
+            {salesFilterOptions.map((salesEmployee) => (
+              <option key={salesEmployee.id} value={salesEmployee.id}>{salesEmployee.name}</option>
+            ))}
+          </select>
+        </label>
 
       <div className="hd-request-list bg-white">
         {!requestRowsReady ? (
@@ -3444,19 +3474,6 @@ export function createOrderRequestView(runtime) {
                     className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-emerald-500"
                   />
                 </div>
-                <div>
-                  <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Nhân viên kinh doanh</label>
-                  <select
-                    value={requestFilterSalesEmpId}
-                    onChange={(e) => setRequestFilterSalesEmpId(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-emerald-500"
-                  >
-                    <option value="all">Tất cả nhân viên</option>
-                    {salesFilterOptions.map((salesEmployee) => (
-                      <option key={salesEmployee.id} value={salesEmployee.id}>{salesEmployee.name}</option>
-                    ))}
-                  </select>
-                </div>
                 <div className="flex items-end">
                   <button
                     type="button"
@@ -3470,8 +3487,8 @@ export function createOrderRequestView(runtime) {
             </div>
           )}
 
-          <div className="mt-4 overflow-x-auto overflow-y-visible rounded-2xl border-2 border-slate-800">
-            <table className="order-request-summary-table w-full table-fixed text-center text-[10px] sm:text-[11px] md:text-[13px] text-slate-900">
+          <div className="hd-request-card-list mt-4 overflow-x-auto overflow-y-visible rounded-2xl border-2 border-slate-800">
+            <table role="table" className="order-request-summary-table w-full table-fixed text-center text-[10px] sm:text-[11px] md:text-[13px] text-slate-900">
               <colgroup>
                 <col style={{ width: '24%' }} />
                 <col style={{ width: '24%' }} />
@@ -3489,7 +3506,7 @@ export function createOrderRequestView(runtime) {
                 </tr>
               </thead>
               <tbody>
-                <tr className="bg-gradient-to-r from-amber-50 via-white to-emerald-50">
+                <tr data-request-summary-row className="bg-gradient-to-r from-amber-50 via-white to-emerald-50">
                   <td colSpan={5} className="border border-slate-800 px-2 py-2">
                     <div className="flex flex-nowrap items-center gap-2 overflow-x-auto pb-0.5">
                       {currentDayGroupQuantitySummary.length > 0 ? (
@@ -3523,7 +3540,7 @@ export function createOrderRequestView(runtime) {
             <p className="mt-3 text-[11px] text-slate-400">Bấm đúng ô cần sửa. Nút xóa nằm trong bảng sửa của ô đã chọn.</p>
           )}
           <CoreRowPager page={requestRowPage} onChange={offset => setRequestDisplayPage({ scope: requestDisplayScope, offset })} />
-          {filteredRequests.length === 0 && (
+          {(requestSearchKeyword ? requestListRows.length === 0 : filteredRequests.length === 0) && (
             <div className="mt-4 rounded-2xl border border-dashed border-slate-200 px-4 py-6 text-center text-sm text-slate-400">
               Không có đơn đặt hàng nào khớp bộ lọc hiện tại.
             </div>
@@ -3554,12 +3571,18 @@ export function createOrderRequestView(runtime) {
         />
       )}
 
+      {showRequestDateSheet && <OrderRequestDateSheet
+        value={requestFilterDate} today={requestWorkingDate}
+        onClose={() => setShowRequestDateSheet(false)}
+        onSelect={value => { setRequestFilterDateFromUser(value); setShowRequestDateSheet(false); }}
+      />}
+
       {showForm && (
         <div className="hd-order-request-modal-layer hd-modal-layer fixed inset-0 z-[120] isolate bg-black/60 flex items-start justify-center px-2 pt-[calc(env(safe-area-inset-top)+0.25rem)] pb-[calc(env(safe-area-inset-bottom)+0.5rem)] sm:p-4" data-hd-modal-root="true">
-          <div className="hd-order-request-modal-panel hd-modal-surface relative z-[121] flex min-h-0 w-full max-w-5xl flex-col bg-white rounded-[28px] shadow-2xl overflow-hidden" role="dialog" aria-modal="true" aria-label={isEditingRequest ? 'Chỉnh sửa đơn đặt hàng' : 'Lên đơn đặt hàng'}>
-            <div className={`shrink-0 border-b border-gray-100 flex items-start justify-between gap-4 ${(isCompactManualDetailStage || isManualSetupStage) ? 'px-4 py-2.5' : 'px-5 py-4'}`}>
+          <div className="hd-order-request-modal-panel hd-modal-surface relative z-[121] flex min-h-0 w-full max-w-5xl flex-col bg-white rounded-[28px] shadow-2xl overflow-hidden" role="dialog" aria-modal="true" data-manual-order-step={isManualSetupStage ? 'products' : isCompactManualDetailStage ? 'review' : undefined} aria-label={isEditingRequest ? 'Chỉnh sửa đơn đặt hàng' : 'Lên đơn đặt hàng'}>
+            <div className={`hd-pdf-request-entry-title shrink-0 border-b border-gray-100 flex items-start justify-between gap-4 ${(isCompactManualDetailStage || isManualSetupStage) ? 'px-4 py-2.5' : 'px-5 py-4'}`}>
               <div className="min-w-0">
-                <p className="text-[11px] uppercase tracking-[0.16em] font-bold text-emerald-600">{isEditingRequest ? 'Chỉnh sửa đơn đặt hàng' : 'Lên Đơn Đặt'}</p>
+                <p className="text-[11px] uppercase tracking-[0.16em] font-bold text-emerald-600">{isEditingRequest ? 'Chỉnh sửa đơn đặt hàng' : 'Lên đơn đặt'}</p>
                 {(isEditingRequest || isModeSelectionStage || orderEntryMode === 'voice') && (
                   <p className="text-xs text-slate-500 mt-2">
                     {isEditingRequest
@@ -3570,11 +3593,17 @@ export function createOrderRequestView(runtime) {
                   </p>
                 )}
               </div>
-              <button type="button" onClick={closeOrderRequestForm} className={`${isCompactManualDetailStage ? 'h-8 w-8' : 'h-9 w-9'} rounded-full bg-slate-100 text-slate-500 flex items-center justify-center hover:bg-slate-200`}>
+              <button type="button" onClick={closeOrderRequestForm} aria-label="Đóng biểu mẫu lên đơn" className={`${isCompactManualDetailStage ? 'h-8 w-8' : 'h-9 w-9'} rounded-full bg-slate-100 text-slate-500 flex items-center justify-center hover:bg-slate-200`}>
                 <X size={16} />
               </button>
             </div>
 
+            {!isEditingRequest && (isManualSetupStage || isCompactManualDetailStage) && (
+              <ol className="hd-request-steps" aria-label="Các bước lên đơn">
+                <li aria-current={isManualSetupStage ? 'step' : undefined}><span aria-hidden="true">1</span> Sản phẩm</li>
+                <li aria-current={isCompactManualDetailStage ? 'step' : undefined}><span aria-hidden="true">2</span> Xác nhận</li>
+              </ol>
+            )}
             <form onSubmit={handleSubmitOrderRequests} className="flex min-h-0 flex-1 flex-col overflow-hidden">
               {isModeSelectionStage && (
                 <div className="hd-modal-body min-h-0 flex-1 overflow-y-auto p-5 bg-slate-50">
@@ -3611,11 +3640,12 @@ export function createOrderRequestView(runtime) {
               {isManualSetupStage && primaryDraft && primaryDraftItem && (
                 <div className="hd-modal-body min-h-0 flex-1 overflow-y-auto space-y-2 bg-slate-50 px-2 pb-2 pt-1.5 sm:px-3 sm:pb-3 sm:pt-2">
                   <div className="space-y-3 rounded-2xl bg-white px-2 py-2 shadow-sm sm:px-3">
-                    <div className="relative space-y-1.5">
-                      <label className="block text-[11px] font-bold uppercase text-gray-500">Họ tên khách hàng</label>
+                    <div className="hd-order-request-setup-customer relative space-y-1.5">
+                      <label htmlFor="order-request-manual-customer" className="block text-[11px] font-bold uppercase text-gray-500">Họ tên khách hàng</label>
                       <div className={`hd-order-request-customer-search flex h-11 w-full items-center gap-2 rounded-xl border px-3 text-sm font-semibold transition-colors duration-200 focus-within:border-emerald-500 ${primaryDraft.customerId ? 'border-emerald-300 bg-emerald-50/40' : 'border-gray-200 bg-white'}`}>
-                        <Search size={15} className="shrink-0 text-emerald-600" />
+                        {primaryDraft.customerId ? <span className="hd-request-customer-mark" aria-hidden="true">{(primaryDraft.customerSearch || "").trim().split(/\s+/).slice(-2).map(word => word[0]).join("").toLocaleUpperCase("vi-VN")}</span> : <Search size={15} className="shrink-0 text-emerald-600" />}
                         <input
+                          id="order-request-manual-customer"
                           data-hd-search-input="true"
                           type="text"
                           value={primaryDraft.customerSearch || ''}
@@ -3639,10 +3669,10 @@ export function createOrderRequestView(runtime) {
                               updateDraft(primaryDraft.localId, { customerId: '', customerSearch: '' });
                               setOpenDraftPicker(manualCustomerPickerKey);
                             }}
-                            className="shrink-0 rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
-                            aria-label="Xóa tên khách đang tìm"
+                            className="hd-order-request-customer-change shrink-0 rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                            aria-label={primaryDraft.customerId ? "Đổi khách hàng" : "Xóa tên khách đang tìm"}
                           >
-                            <X size={15} />
+                            {primaryDraft.customerId ? "Đổi" : <X size={15} />}
                           </button>
                         )}
                         {isManualCustomerPickerOpen ? <ChevronUp size={16} className="text-gray-400 shrink-0" /> : <ChevronDown size={16} className="text-gray-400 shrink-0" />}
@@ -3703,30 +3733,17 @@ export function createOrderRequestView(runtime) {
                             </select>
                           </label>
                         )}
-                        <div className="flex items-center justify-between gap-3">
-                          <div>
+                        <div className="hd-order-request-product-title flex flex-wrap items-center justify-between gap-1.5">
                             <label className="block text-[11px] font-bold uppercase text-gray-500">SP khách lấy</label>
-                            <p aria-live="polite" className="mt-1 text-[11px] font-semibold text-slate-400">
+                            <p aria-live="polite" className="text-[11px] font-semibold text-slate-500">
                               {pendingQuickProductSelectionKeys.size > 0
                                 ? 'Đang cập nhật sản phẩm đã chọn...'
                                 : `${selectedQuickVariantKeys.size} sản phẩm đã chọn`}
                             </p>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setQuickProductSearch('');
-                              setOpenDraftPicker(prev => prev === manualExtraProductPickerKey ? null : manualExtraProductPickerKey);
-                            }}
-                            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full border text-white shadow-sm transition ${isManualExtraProductPickerOpen ? 'border-red-200 bg-red-500' : 'border-emerald-200 bg-emerald-500 hover:bg-emerald-600'}`}
-                            aria-label="Thêm sản phẩm khác"
-                          >
-                            {isManualExtraProductPickerOpen ? <X size={18} /> : <Plus size={20} strokeWidth={3} />}
-                          </button>
                         </div>
 
                         {manualFixedProductVariantOptions.length > 0 ? (
-                          <div className="grid gap-2 sm:grid-cols-2">
+                          <div className="hd-order-request-setup-products grid gap-2 sm:grid-cols-2">
                             {manualFixedProductGroups.map(({ product, variants }) => (
                               <OrderRequestSelectableProductGroup
                                 key={product.id}
@@ -3745,6 +3762,19 @@ export function createOrderRequestView(runtime) {
                             Chưa có sản phẩm từ đơn trước.
                           </div>
                         )}
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setQuickProductSearch('');
+                            setOpenDraftPicker(prev => prev === manualExtraProductPickerKey ? null : manualExtraProductPickerKey);
+                          }}
+                          className="hd-template-secondary flex w-full items-center justify-center gap-2"
+                          aria-label="Thêm sản phẩm khác" aria-expanded={isManualExtraProductPickerOpen}
+                        >
+                          {isManualExtraProductPickerOpen ? <X size={18} /> : <Plus size={20} strokeWidth={3} />}
+                          Thêm sản phẩm khác
+                        </button>
 
                         {isManualExtraProductPickerOpen && (
                           <div className="rounded-2xl border border-emerald-100 bg-white shadow-sm overflow-hidden">
@@ -3846,9 +3876,14 @@ export function createOrderRequestView(runtime) {
                     return (
                       <div key={draft.localId} className={`rounded-3xl border border-emerald-100 bg-white shadow-sm ${isCompactManualDetailStage ? 'overflow-hidden' : 'p-4 space-y-4'}`}>
                         {isCompactManualDetailStage ? (
-                          <div className="border-b border-emerald-100 bg-emerald-50/70 px-3 py-2.5">
-                            <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-emerald-600">Họ tên khách</p>
-                            <p className="mt-0.5 text-base font-black text-slate-900">{selectedCustomer?.name || 'Chưa chọn khách hàng'}</p>
+                          <div className="hd-order-request-confirm-customer border-b border-emerald-100 bg-emerald-50/70 px-3 py-2.5">
+                            <span className="hd-request-customer-mark" aria-hidden="true">
+                              {String(selectedCustomer?.name || "").trim().split(/\s+/).slice(-2).map(word => word[0]).join("").toLocaleUpperCase("vi-VN")}
+                            </span>
+                            <div className="min-w-0">
+                              <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-emerald-600">Họ tên khách</p>
+                              <p className="mt-0.5 text-base font-black text-slate-900">{selectedCustomer?.name || 'Chưa chọn khách hàng'}</p>
+                            </div>
                             {customerBranches.length > 0 && (
                               <select
                                 value={draft.branchId || ''}
@@ -3979,7 +4014,13 @@ export function createOrderRequestView(runtime) {
                           </>
                         )}
 
-                        <div className={isCompactManualDetailStage ? 'bg-white overflow-hidden' : 'rounded-2xl border border-slate-300 bg-white overflow-hidden'}>
+                        <div className={isCompactManualDetailStage ? 'hd-order-request-confirm-items bg-white overflow-hidden' : 'rounded-2xl border border-slate-300 bg-white overflow-hidden'}>
+                          {isCompactManualDetailStage && (
+                            <div className="hd-order-review-caption">
+                              <h3>Hàng đặt</h3>
+                              <span>{draft.items?.length || 0} mặt hàng</span>
+                            </div>
+                          )}
                           {!isCompactManualDetailStage && (
                           <div className="border-b border-slate-300 bg-slate-50 px-4 py-3 text-center">
                             <p className="text-lg font-black text-slate-900">
@@ -3990,7 +4031,7 @@ export function createOrderRequestView(runtime) {
 
                           <div className={isCompactManualDetailStage ? 'overflow-visible' : 'overflow-x-auto'}>
                             <div className={isCompactManualDetailStage ? 'w-full min-w-0' : 'min-w-[780px]'}>
-                              <div className={`grid ${isCompactManualDetailStage ? 'grid-cols-[minmax(0,1.75fr)_minmax(66px,0.6fr)_minmax(68px,0.62fr)] text-[10.5px]' : 'grid-cols-[minmax(260px,2.25fr)_minmax(120px,1fr)_minmax(120px,1fr)_minmax(140px,1fr)_minmax(160px,1fr)] text-[13px]'} bg-slate-100 text-center font-black text-slate-900`}>
+                              <div className={`grid ${isCompactManualDetailStage ? 'hd-order-review-columns grid-cols-[minmax(0,1.75fr)_minmax(66px,0.6fr)_minmax(68px,0.62fr)] text-[10.5px]' : 'grid-cols-[minmax(260px,2.25fr)_minmax(120px,1fr)_minmax(120px,1fr)_minmax(140px,1fr)_minmax(160px,1fr)] text-[13px]'} bg-slate-100 text-center font-black text-slate-900`}>
                                 <div className={isCompactManualDetailStage ? 'border-r border-slate-300 px-1.5 py-2 leading-tight' : 'border-r border-slate-300 px-3 py-3'}>Loại hàng đặt</div>
                                 <div className={isCompactManualDetailStage ? 'border-r border-slate-300 px-1.5 py-2 leading-tight' : 'border-r border-slate-300 px-3 py-3'}>Số lượng</div>
                                 <div className={isCompactManualDetailStage ? 'px-1.5 py-2 leading-tight' : 'border-r border-slate-300 px-3 py-3'}>
@@ -4078,21 +4119,25 @@ export function createOrderRequestView(runtime) {
                             );
 
                             return (
-                              <div key={item.localItemId} className="border-t border-slate-300 bg-white">
-                                <div className={`grid ${isCompactManualDetailStage ? 'grid-cols-[minmax(0,1.75fr)_minmax(66px,0.6fr)_minmax(68px,0.62fr)]' : 'grid-cols-[minmax(260px,2.25fr)_minmax(120px,1fr)_minmax(120px,1fr)_minmax(140px,1fr)_minmax(160px,1fr)]'}`}>
-                                  <div className={isCompactManualDetailStage ? 'relative min-w-0 border-r border-slate-200 p-1' : 'relative border-r border-slate-200 p-2'}>
+                              <div key={item.localItemId} className={`border-t border-slate-300 bg-white ${isCompactManualDetailStage ? "hd-order-request-confirm-item" : ""}`}>
+                                <div className={`grid ${isCompactManualDetailStage ? 'hd-order-review-line grid-cols-[minmax(0,1.75fr)_minmax(66px,0.6fr)_minmax(68px,0.62fr)]' : 'grid-cols-[minmax(260px,2.25fr)_minmax(120px,1fr)_minmax(120px,1fr)_minmax(140px,1fr)_minmax(160px,1fr)]'}`}>
+                                  <div className={isCompactManualDetailStage ? 'hd-order-review-product relative min-w-0 border-r border-slate-200 p-1' : 'relative border-r border-slate-200 p-2'}>
                                     <div className={(hasFixedAttribute || hasAttributeSelection) ? `grid items-stretch ${isCompactManualDetailStage ? 'grid-cols-[minmax(0,1fr)_minmax(62px,0.62fr)] gap-1.5' : 'grid-cols-[minmax(0,1fr)_minmax(118px,0.72fr)] gap-2'}` : ''}>
                                       <button
                                         type="button"
                                         onClick={() => setOpenDraftPicker(prev => prev === productPickerKey ? null : productPickerKey)}
-                                        className={`flex w-full min-w-0 items-center justify-between rounded-xl border border-gray-200 bg-white text-left font-semibold outline-none focus:ring-2 focus:ring-emerald-500 ${isCompactManualDetailStage ? 'min-h-[42px] gap-1 px-2 py-1.5 text-xs' : 'min-h-[52px] gap-3 px-3 py-3 text-sm'}`}
+                                        className={`flex w-full min-w-0 items-center justify-between rounded-xl border border-gray-200 bg-white text-left font-semibold outline-none focus:ring-2 focus:ring-emerald-500 ${isCompactManualDetailStage ? 'hd-order-review-product-button min-h-[42px] gap-1 px-2 py-1.5 text-xs' : 'min-h-[52px] gap-3 px-3 py-3 text-sm'}`}
                                       >
                                         <span className={`${selectedProduct ? 'text-slate-900' : 'text-gray-400'} min-w-0 truncate`}>
                                           {selectedProduct
                                             ? getCompactProductName(selectedProduct, selectedProduct.name)
                                             : '-- Chọn sp --'}
                                         </span>
-                                        {isProductPickerOpen ? <ChevronUp size={16} className="text-gray-400 shrink-0" /> : <ChevronDown size={16} className="text-gray-400 shrink-0" />}
+                                        {isProductPickerOpen
+                                          ? <ChevronUp size={16} className="text-gray-400 shrink-0" aria-hidden="true" />
+                                          : isCompactManualDetailStage && selectedProduct
+                                            ? <Edit3 size={13} className="text-emerald-700 shrink-0" aria-hidden="true" />
+                                            : <ChevronDown size={16} className="text-gray-400 shrink-0" aria-hidden="true" />}
                                       </button>
                                     {(hasFixedAttribute || hasAttributeSelection) && (
                                       <button
@@ -4200,18 +4245,19 @@ export function createOrderRequestView(runtime) {
                                     )}
                                   </div>
 
-                                  <div className={isCompactManualDetailStage ? 'border-r border-slate-200 p-1' : 'border-r border-slate-200 p-2'}>
+                                  <div className={isCompactManualDetailStage ? 'hd-order-review-quantity border-r border-slate-200 p-1' : 'border-r border-slate-200 p-2'}>
                                     <input
                                       type="text"
                                       inputMode="decimal"
                                       value={item.quantity}
+                                      aria-label={isCompactManualDetailStage && selectedProduct ? 'Số lượng ' + selectedProduct.name : undefined}
                                       onChange={(e) => updateDraftItem(draft.localId, item.localItemId, { quantity: e.target.value })}
                                       className={`w-full rounded-xl border border-gray-200 bg-white text-center outline-none focus:ring-2 focus:ring-emerald-500 ${isCompactManualDetailStage ? 'h-[42px] px-1.5 text-xs' : 'h-[52px] px-3 text-sm'}`}
                                       placeholder="Số lượng"
                                     />
                                   </div>
 
-                                  <div className={isCompactManualDetailStage ? 'p-1' : 'border-r border-slate-200 p-2'}>
+                                  <div className={isCompactManualDetailStage ? 'hd-order-review-unit p-1' : 'border-r border-slate-200 p-2'}>
                                     <button
                                       type="button"
                                       onClick={() => openDraftItemUnitEditor(draft, item)}
@@ -4251,7 +4297,7 @@ export function createOrderRequestView(runtime) {
                                 </div>
 
                                 {shouldShowCompactPriceInput && (
-                                  <div className="border-t border-amber-100 bg-amber-50/70 px-2 py-2">
+                                  <div className="hd-order-review-price-note border-t border-amber-100 bg-amber-50/70 px-2 py-2">
                                     <p className="mt-1 text-[10px] font-semibold text-amber-700">
                                       Chưa cấu hình đơn giá. Hãy cập nhật sản phẩm cố định trong hồ sơ khách hàng.
                                     </p>
@@ -4314,7 +4360,7 @@ export function createOrderRequestView(runtime) {
                           )}
                         </div>
 
-                        <div className={isCompactManualDetailStage ? 'grid grid-cols-[minmax(0,1fr)_minmax(118px,0.72fr)] gap-2 border-t border-slate-200 bg-white px-3 py-2.5' : 'grid grid-cols-[minmax(0,1fr)_minmax(150px,0.35fr)] gap-3'}>
+                        <div className={isCompactManualDetailStage ? 'hd-order-request-confirm-meta grid grid-cols-[minmax(0,1fr)_minmax(118px,0.72fr)] gap-2 border-t border-slate-200 bg-white px-3 py-2.5' : 'grid grid-cols-[minmax(0,1fr)_minmax(150px,0.35fr)] gap-3'}>
                           <div className="space-y-2">
                             <label className="block text-[11px] font-bold uppercase text-gray-500">{isCompactManualDetailStage ? 'Ghi chú' : 'Ghi chú chung'}</label>
                             <input
@@ -4381,11 +4427,12 @@ export function createOrderRequestView(runtime) {
                   </div>
                 )}
 
-                <div className="flex gap-3">
+                <div className="hd-pdf-request-entry-actions flex gap-3">
                   <button type="button" onClick={closeOrderRequestForm} disabled={isRequestSubmitting} className={`flex-1 rounded-xl bg-gray-100 px-4 font-bold text-gray-700 disabled:cursor-not-allowed disabled:opacity-60 ${isCompactManualDetailStage ? 'py-2.5' : 'py-3'}`}>Hủy</button>
                   <button type="submit" disabled={isRequestSubmitting} aria-busy={isRequestSubmitting} className={`flex-1 rounded-xl bg-emerald-500 px-4 font-bold text-white shadow-lg shadow-emerald-500/25 hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-60 ${isCompactManualDetailStage ? 'py-2.5' : 'py-3'}`}>
                     <span className="inline-flex items-center justify-center gap-2">
                       {isRequestSubmitting && <Loader2 size={16} className="animate-spin" aria-hidden="true" />}
+                      {!isRequestSubmitting && isCompactManualDetailStage && <Check size={16} aria-hidden="true" />}
                       {isRequestSubmitting
                         ? 'Đang lưu...'
                         : (isCompactManualDetailStage ? 'Lưu đơn' : isEditingRequest ? 'Lưu thay đổi' : `Lưu ${requestPreview.totalCustomers || requestDrafts.length} đơn`)}
@@ -4398,12 +4445,15 @@ export function createOrderRequestView(runtime) {
 
               {!isOrderDetailStage && (
                 <div className={`hd-order-request-modal-actions hd-modal-actions relative z-[122] shrink-0 border-t border-slate-200 bg-white ${isManualSetupStage ? 'px-3 pb-2 pt-2' : 'p-4 space-y-3 pb-4'}`}>
-                  <div className="flex gap-3">
+                  <div className={isManualSetupStage ? "hd-manual-order-actions flex gap-3" : "flex gap-3"}>
                     <button type="button" onClick={closeOrderRequestForm} disabled={isRequestSubmitting} className="flex-1 rounded-xl bg-gray-100 px-4 py-3 font-bold text-gray-700 disabled:cursor-not-allowed disabled:opacity-60">Hủy</button>
                     {isManualSetupStage && (
+                      <>
+                      {primarySelectedCustomer && <span className="hd-manual-order-selected">{selectedQuickVariantKeys.size} sản phẩm<br />đã chọn</span>}
                       <button type="button" onClick={continueManualOrderEntry} disabled={isRequestSubmitting} className="flex-1 rounded-xl bg-emerald-500 px-4 py-2.5 font-bold text-white shadow-lg shadow-emerald-500/25 hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-60">
-                        Tiếp tục
+                        <span className="inline-flex items-center justify-center gap-1.5">Tiếp tục <ChevronRight size={16} aria-hidden="true" /></span>
                       </button>
+                      </>
                     )}
                   </div>
                 </div>

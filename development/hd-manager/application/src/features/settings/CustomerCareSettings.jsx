@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronRight } from 'lucide-react';
+import { Bell, ChevronRight } from 'lucide-react';
 import {settingsInteger} from '../../utils/settingsFormValidation.js';
 
 export const CARE_RULES = [
@@ -51,10 +51,12 @@ export default function CustomerCareSettings({ company, selected, onSelect, onSa
     } catch (error) { if (isCurrent(submittedScope)) setStatus(error?.code === 'firestore/sync-pending' ? 'Máy chủ chưa xác nhận. Cài đặt đang chờ đồng bộ.' : error.message || 'Không thể lưu.'); }
     finally { lock.current = false; if (isCurrent(submittedScope)) setBusy(false); }
   };
-  if (!rule || !draft) return <div className="divide-y divide-gray-200">
-    {CARE_RULES.map(([id, title, message]) => <button key={id} type="button" onClick={() => open(id, message)} className="flex w-full items-center gap-3 py-4 text-left">
-      <input type="checkbox" checked={company?.customerCareRules?.[id]?.enabled === true} readOnly tabIndex={-1} aria-label={`${title}: trạng thái đã lưu`} className="pointer-events-none h-4 w-4" />
-      <span className="min-w-0 flex-1 text-sm font-semibold">{title}</span><ChevronRight size={18} />
+  if (!rule || !draft) return <div className="hd-customer-care-list divide-y divide-gray-200">
+    {CARE_RULES.map(([id, title, message]) => <button key={id} type="button" data-care-rule={id} onClick={() => open(id, message)} className="flex w-full items-center gap-3 py-4 text-left">
+      <Bell className="hd-customer-care-icon" size={16} aria-hidden="true" />
+      <span className="min-w-0 flex-1 text-sm font-semibold">{title}</span>
+      <input type="checkbox" checked={company?.customerCareRules?.[id]?.enabled === true} readOnly tabIndex={-1} aria-label={`${title}: trạng thái đã lưu`} className="hd-customer-care-status pointer-events-none h-4 w-4" />
+      <ChevronRight size={16} aria-hidden="true" />
     </button>)}
   </div>;
   return <form onSubmit={save} className="space-y-5">

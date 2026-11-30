@@ -10,7 +10,9 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  CalendarDays,
   FileText,
+  Fuel,
   Gauge,
   History,
   Monitor,
@@ -81,13 +83,6 @@ const getMaintenanceStatusMeta = (status) => ({
   scheduled: { label: 'Đã lên lịch', className: 'border-sky-100 bg-sky-50 text-sky-700' }
 }[status] || { label: 'Đã lên lịch', className: 'border-slate-200 bg-slate-100 text-slate-600' });
 
-const statusIconClass = {
-  danger: 'bg-rose-500',
-  cost: 'bg-sky-500',
-  good: 'bg-emerald-500',
-  neutral: 'bg-slate-400'
-};
-
 const AssetImage = ({ asset, className = '' }) => {
   const imageUrl = getAssetImage(asset);
   const AssetIcon = getAssetIcon(asset);
@@ -149,13 +144,13 @@ const AssetKpiCard = ({ label, value, icon: Icon, tone, onClick }) => (
     className={`min-h-[5.75rem] rounded-2xl border p-3 text-left shadow-sm transition active:scale-[0.99] ${tone}`}
   >
     <Icon size={20} aria-hidden="true" />
-    <p className="mt-1.5 text-[11px] font-semibold text-slate-600">{label}</p>
-    <p className="mt-0.5 text-xl font-black tabular-nums text-slate-900">{value}</p>
+    <p className="hd-asset-kpi-label mt-1.5 text-[11px] font-semibold text-slate-600">{label}</p>
+    <p className="hd-asset-kpi-value mt-0.5 text-xl font-black tabular-nums text-slate-900">{value}</p>
   </button>
 );
 
 function AssetCard({ asset, assigneeName, metrics, onOpen }) {
-  const status = getAssetStatusMeta(asset.status);
+  const attentionRequired = isAssetAttentionRequired(asset, metrics);
   return (
     <button
       type="button"
@@ -164,20 +159,22 @@ function AssetCard({ asset, assigneeName, metrics, onOpen }) {
       data-asset-card="true"
     >
       <AssetImage asset={asset} className="h-[78px] w-[78px] rounded-xl border border-slate-100" />
-      <div className="min-w-0 self-stretch py-0.5">
-        <p className="text-xs font-semibold text-slate-500">{getAssetTypeLabel(asset)}</p>
-        <h3 className="mt-0.5 truncate text-[16px] font-bold text-slate-900">{getAssetName(asset)}</h3>
-        <p className="mt-0.5 truncate text-[13px] font-medium text-slate-500">{getAssetCode(asset)}</p>
-        <p className="mt-2 truncate text-[12px] text-slate-500">{assigneeName || 'Chưa gán người phụ trách'}</p>
-        <p className="mt-0.5 text-[11px] text-slate-400">{getAssetUpdatedLabel(asset)}</p>
+      <div className="hd-asset-card-identity min-w-0 self-stretch py-0.5">
+        <div className="hd-asset-card-title">
+          <h3 className="min-w-0 text-[16px] font-bold text-slate-900">{getAssetName(asset)}</h3>
+          <p className="hd-asset-code text-[13px] font-medium text-slate-500">{getAssetCode(asset)}</p>
+        </div>
+        <p className="hd-asset-card-metadata mt-1 text-[12px] text-slate-500">
+          <span>{assigneeName || 'Chưa gán người phụ trách'}</span>
+          <span>{getAssetUpdatedLabel(asset)}</span>
+        </p>
       </div>
-      <div className="flex h-full flex-col items-end justify-between gap-2 py-0.5">
-        <span className={`inline-flex min-h-6 items-center rounded-full border px-2 py-1 text-[10px] font-bold ${status.className}`}>
-          {status.label}
-        </span>
-        {isAssetAttentionRequired(asset, metrics) && <span className="text-[10px] font-bold text-rose-600">Cần chú ý</span>}
-        <ChevronRight size={20} className="text-slate-300 transition group-hover:text-blue-600" aria-hidden="true" />
+      <ChevronRight size={20} className="hd-asset-card-chevron self-center text-slate-400 transition group-hover:text-blue-600" aria-hidden="true" />
+      <div className="hd-asset-card-tags">
+        <StatusBadge status={asset.status} />
+        <span className="rounded-full bg-slate-100 px-2 py-1 text-[11px] font-semibold text-slate-700">{getAssetTypeLabel(asset)}</span>
       </div>
+      {attentionRequired && <span className="hd-asset-card-attention text-xs font-bold text-rose-700"><ShieldCheck size={15} aria-hidden="true" /> Cần chú ý</span>}
     </button>
   );
 }
@@ -232,7 +229,12 @@ function AssetListScreen({
 
   return (
     <section className="space-y-4" data-asset-list-screen="true">
-      <div className="flex items-center gap-2">
+      <div className="hd-asset-kpis grid grid-cols-3 gap-2" aria-label="Tổng quan tài sản">
+        <AssetKpiCard label="Tổng tài sản" value={summary.total} icon={Package} tone="border-blue-100 bg-blue-50" onClick={() => setActiveFilter('all')} />
+        <AssetKpiCard label="Đang hoạt động" value={summary.active} icon={CheckCircle2} tone="border-emerald-100 bg-emerald-50" onClick={() => setActiveFilter('all')} />
+        <AssetKpiCard label="Cần chú ý" value={summary.attention} icon={ShieldCheck} tone="border-amber-100 bg-amber-50" onClick={() => setActiveFilter('attention')} />
+      </div>
+      <div className="hd-asset-search-actions flex items-center gap-2">
         <label className="flex min-h-12 flex-1 items-center gap-2 rounded-2xl bg-slate-100 px-3 text-slate-500 focus-within:ring-2 focus-within:ring-blue-200">
           <Search size={19} aria-hidden="true" />
           <input
@@ -254,13 +256,7 @@ function AssetListScreen({
         </button>
       </div>
 
-      <div className="grid grid-cols-3 gap-2" aria-label="Tổng quan tài sản">
-        <AssetKpiCard label="Tổng tài sản" value={summary.total} icon={Package} tone="border-blue-100 bg-blue-50" onClick={() => setActiveFilter('all')} />
-        <AssetKpiCard label="Cần chú ý" value={summary.attention} icon={ShieldCheck} tone="border-amber-100 bg-amber-50" onClick={() => setActiveFilter('attention')} />
-        <AssetKpiCard label="Đang hoạt động" value={summary.active} icon={CheckCircle2} tone="border-emerald-100 bg-emerald-50" onClick={() => setActiveFilter('all')} />
-      </div>
-
-      <div className="-mx-4 overflow-x-auto px-4 sm:-mx-5 sm:px-5" aria-label="Lọc loại tài sản">
+      <div className="hd-asset-list-filters -mx-4 overflow-x-auto px-4 sm:-mx-5 sm:px-5" aria-label="Lọc loại tài sản">
         <div className="flex min-w-max gap-2 pb-1">
           {visibleFilters.map(filter => {
             const active = activeFilter === filter.id;
@@ -269,6 +265,7 @@ function AssetListScreen({
                 key={filter.id}
                 type="button"
                 onClick={() => setActiveFilter(filter.id)}
+                aria-pressed={active}
                 className={`min-h-10 shrink-0 whitespace-nowrap rounded-xl border px-3 text-[13px] font-semibold transition ${active ? 'border-blue-600 bg-blue-600 text-white' : 'border-slate-200 bg-white text-slate-600 hover:border-blue-200 hover:text-blue-700'}`}
               >
                 {filter.label}
@@ -281,7 +278,7 @@ function AssetListScreen({
         </div>
       </div>
 
-      <div className="flex items-center justify-between gap-3">
+      <div className="hd-asset-list-heading flex items-center justify-between gap-3">
         <p className="text-sm font-bold text-slate-900">Danh sách tài sản</p>
         {canCreateAsset && (
           <button type="button" onClick={onCreateAsset} className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-blue-600 px-3 text-sm font-bold text-white shadow-sm shadow-blue-200 hover:bg-blue-700">
@@ -327,12 +324,37 @@ function AssetListScreen({
   );
 }
 
-function OverviewTab({ asset, metrics, assigneeName, canEditAsset, onEditAsset }) {
+function OverviewTab({ asset, metrics, assigneeName, canEditAsset, canViewAssetWarnings, onEditAsset }) {
   const fields = getAssetDetailFields(asset, assigneeName);
   const operationalMetrics = getAssetOperationalMetrics(asset, metrics);
+  const warnings = canViewAssetWarnings ? [
+    ...(metrics.warnings || []).filter(warning => warning.level !== 'green').map(warning => warning.text),
+    ...getAssetMaintenanceRows(asset)
+      .filter(row => row.status === 'overdue' || row.status === 'soon')
+      .map(row => row.title + ' · ' + getMaintenanceStatusMeta(row.status).label),
+  ] : [];
   return (
     <div className="space-y-3">
-      <section className="rounded-2xl border border-slate-100 bg-white p-4 shadow-sm">
+      {warnings.length > 0 && (
+        <section className="hd-asset-overview-warning rounded-2xl border border-amber-100 bg-amber-50 px-4 py-3" aria-label="Cảnh báo tài sản">
+          <h3 className="text-sm font-bold text-amber-950">{warnings.length} việc cần xử lý</h3>
+          <ul className="hd-asset-warning-list mt-1 list-disc space-y-1 pl-4 text-xs text-amber-900">
+            {warnings.map((warning, index) => <li key={warning + index}>{warning}</li>)}
+          </ul>
+        </section>
+      )}
+      <section className="hd-asset-overview-metrics rounded-2xl border border-slate-100 bg-white p-4 shadow-sm">
+        <div className="flex items-center gap-2 text-slate-900"><Gauge size={19} className="text-emerald-600" /><h3 className="text-[17px] font-bold">Chỉ số vận hành</h3></div>
+        <div className="mt-3 grid grid-cols-3 gap-2">
+          {operationalMetrics.map(([label, value]) => (
+            <div key={label} className="rounded-xl bg-slate-50 p-3 text-center">
+              <p className="text-[11px] font-semibold text-slate-500">{label}</p>
+              <p className="mt-1 truncate text-[15px] font-bold tabular-nums text-slate-900">{value}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+      <section className="hd-asset-overview-fields rounded-2xl border border-slate-100 bg-white p-4 shadow-sm">
         <div className="flex items-center justify-between gap-3">
           <h3 className="text-[17px] font-bold text-slate-900">Thông tin chung</h3>
           {canEditAsset && <button type="button" onClick={onEditAsset} className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-600" aria-label="Chỉnh sửa tài sản"><Pencil size={18} /></button>}
@@ -346,49 +368,52 @@ function OverviewTab({ asset, metrics, assigneeName, canEditAsset, onEditAsset }
           ))}
         </dl>
       </section>
-      <section className="rounded-2xl border border-slate-100 bg-white p-4 shadow-sm">
-        <div className="flex items-center gap-2 text-slate-900"><Gauge size={19} className="text-emerald-600" /><h3 className="text-[17px] font-bold">Chỉ số vận hành</h3></div>
-        <div className="mt-3 grid grid-cols-3 gap-2">
-          {operationalMetrics.map(([label, value]) => (
-            <div key={label} className="rounded-xl bg-slate-50 p-3 text-center">
-              <p className="text-[11px] font-semibold text-slate-500">{label}</p>
-              <p className="mt-1 truncate text-[15px] font-bold tabular-nums text-slate-900">{value}</p>
-            </div>
-          ))}
-        </div>
-      </section>
     </div>
   );
 }
+
+const readDisplayedAssetCost = amount => Number(String(amount || 0).replace(/[^\d.-]/g, ''));
 
 function CostsTab({ asset, assetCostLogs, formatCurrency, getCostTypeLabel, canViewAssetCostLogs, canCreateAssetCostLog, canEditAssetCostLog, onAddCost, onEditCost }) {
   const logs = useMemo(() => assetCostLogs
     .filter(log => `${log.assetId || ''}` === `${asset.id || ''}` && !log.isArchived)
     .sort((left, right) => new Date(right.createdAt || right.date || 0) - new Date(left.createdAt || left.date || 0)), [asset.id, assetCostLogs]);
-  const total = logs.reduce((sum, log) => sum + Number(`${log.amount || 0}`.replace(/[^\d.-]/g, '')), 0);
+  const total = logs.reduce((sum, log) => sum + readDisplayedAssetCost(log.amount), 0);
   const groups = useMemo(() => logs.reduce((result, log) => {
     const name = getCostTypeLabel(log.type === 'fuel' ? 'fuel' : log.costType || log.type);
-    result.set(name, (result.get(name) || 0) + Number(`${log.amount || 0}`.replace(/[^\d.-]/g, '')));
+    result.set(name, (result.get(name) || 0) + readDisplayedAssetCost(log.amount));
     return result;
   }, new Map()), [getCostTypeLabel, logs]);
+  const positiveGroups = [...groups.entries()].filter(([, value]) => value > 0);
+  const groupedTotal = positiveGroups.reduce((sum, [, value]) => sum + value, 0);
   return (
     <div className="space-y-3">
-      <section className="rounded-2xl border border-blue-100 bg-blue-50 p-4">
+      <section className="hd-asset-cost-summary rounded-2xl border border-blue-100 bg-blue-50 p-4">
         <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-blue-700">Tổng chi phí</p>
         <p className="mt-1 text-2xl font-black tabular-nums text-slate-900">{formatCurrency(total)} đ</p>
+        {groupedTotal > 0 && (
+          <div className="hd-asset-cost-bar" aria-hidden="true">
+            {positiveGroups.map(([label, value]) => <span key={label} style={{ flexBasis: (value / groupedTotal * 100) + '%' }} />)}
+          </div>
+        )}
       </section>
-      <section className="rounded-2xl border border-slate-100 bg-white p-4 shadow-sm">
+      <section className="hd-asset-group-costs rounded-2xl border border-slate-100 bg-white p-4 shadow-sm">
         <h3 className="text-[17px] font-bold text-slate-900">Chi phí theo nhóm</h3>
         {groups.size === 0 ? <p className="mt-3 text-sm text-slate-500">Chưa có chi phí đã ghi nhận.</p> : <div className="mt-3 space-y-2">
           {[...groups.entries()].map(([label, value]) => <div key={label} className="flex items-center justify-between gap-3 rounded-xl bg-slate-50 px-3 py-2.5"><span className="text-sm font-semibold text-slate-600">{label}</span><span className="text-sm font-bold tabular-nums text-slate-900">{formatCurrency(value)} đ</span></div>)}
         </div>}
       </section>
-      <section className="rounded-2xl border border-slate-100 bg-white p-4 shadow-sm">
-        <div className="flex items-center justify-between gap-3"><h3 className="text-[17px] font-bold text-slate-900">Lịch sử chi phí</h3>{canCreateAssetCostLog && <button type="button" onClick={onAddCost} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-blue-200 px-2.5 text-sm font-bold text-blue-700"><Plus size={16} /> Thêm</button>}</div>
+      <section className="hd-asset-recent-costs rounded-2xl border border-slate-100 bg-white p-4 shadow-sm">
+        <h3 className="text-[17px] font-bold text-slate-900">Lịch sử chi phí</h3>
         {!canViewAssetCostLogs ? <p className="mt-3 text-sm text-slate-500">Tài khoản chưa có quyền xem chi phí tài sản.</p> : logs.length === 0 ? <p className="mt-3 text-sm text-slate-500">Chưa có nhật ký chi phí.</p> : <div className="mt-3 space-y-2">
-{logs.map(log => <button key={log.id} type="button" disabled={!canEditAssetCostLog || log.financeProjection || !!log.relatedDeliveryReportId || !!log.sourceDeliveryReportId} title={log.financeProjection ? 'Khoản chi từ Thu chi' : undefined} onClick={() => onEditCost(log)} className="w-full rounded-xl border border-slate-100 p-3 text-left transition hover:border-blue-100"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="truncate text-sm font-bold text-slate-900">{getCostTypeLabel(log.type === 'fuel' ? 'fuel' : log.costType || log.type)}</p><p className="mt-0.5 text-xs text-slate-500">{log.financeProjection ? 'Thu chi • ' : ''}{formatDate(log.date || log.createdAt)}{log.note ? ` • ${log.note}` : ''}</p></div><p className="shrink-0 text-sm font-bold tabular-nums text-slate-900">{formatCurrency(Number(`${log.amount || 0}`.replace(/[^\d.-]/g, '')))} đ</p></div></button>)}
+{logs.map(log => <button key={log.id} type="button" disabled={!canEditAssetCostLog || log.financeProjection || !!log.relatedDeliveryReportId || !!log.sourceDeliveryReportId} title={log.financeProjection ? 'Khoản chi từ Thu chi' : undefined} onClick={() => onEditCost(log)} className="w-full rounded-xl border border-slate-100 p-3 text-left transition hover:border-blue-100"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="truncate text-sm font-bold text-slate-900">{getCostTypeLabel(log.type === 'fuel' ? 'fuel' : log.costType || log.type)}</p><p className="mt-0.5 text-xs text-slate-500">{log.financeProjection ? 'Thu chi • ' : ''}{formatDate(log.date || log.createdAt)}{log.note ? ` • ${log.note}` : ''}</p></div><p className="shrink-0 text-sm font-bold tabular-nums text-slate-900">{formatCurrency(readDisplayedAssetCost(log.amount))} đ</p></div></button>)}
         </div>}
       </section>
+      {canCreateAssetCostLog && (
+        <div className="hd-asset-cost-actions hd-template-sticky-actions">
+          <button type="button" onClick={onAddCost} className="hd-sheet-done inline-flex items-center justify-center gap-2"><Plus size={16} /> Thêm chi phí</button>
+        </div>
+      )}
     </div>
   );
 }
@@ -398,6 +423,11 @@ function MaintenanceTab({ asset, assetCostLogs, metrics, canEditAsset, canCreate
   const logs = assetCostLogs.filter(log => `${log.assetId || ''}` === `${asset.id || ''}` && log.type !== 'fuel' && ['maintenance', 'repair', 'oil', 'tire'].includes(log.costType || log.type));
   const overdue = schedules.find(row => row.status === 'overdue');
   const inspectionWarning = metrics.inspectionWarning;
+  const recordMaintenance = canCreateAssetCostLog && (
+    <button type="button" onClick={onAddCost} className="hd-asset-maintenance-record inline-flex min-h-9 items-center justify-center gap-1 rounded-lg border border-blue-200 px-2.5 text-sm font-bold text-blue-700">
+      <Plus size={16} /> Ghi nhận
+    </button>
+  );
   const warning = overdue
     ? { title: overdue.title, detail: overdue.dueDate ? `Đã quá hạn từ ${formatDate(overdue.dueDate)}` : 'Cần xử lý bảo trì ngay.' }
     : inspectionWarning && inspectionWarning.level !== 'green'
@@ -405,37 +435,119 @@ function MaintenanceTab({ asset, assetCostLogs, metrics, canEditAsset, canCreate
       : null;
   return (
     <div className="space-y-3">
-      {warning && <section className="rounded-2xl border border-rose-100 bg-rose-50 p-4"><div className="flex gap-3"><Wrench size={22} className="shrink-0 text-rose-600" /><div><p className="text-sm font-bold text-rose-800">{warning.title}</p><p className="mt-1 text-xs text-rose-700">{warning.detail}</p></div></div></section>}
-      <section className="rounded-2xl border border-slate-100 bg-white p-4 shadow-sm">
+      {warning && <section className="hd-asset-maintenance-warning rounded-2xl border border-rose-100 bg-rose-50 p-4"><div className="flex gap-3"><Wrench size={22} className="shrink-0 text-rose-600" /><div><p className="text-sm font-bold text-rose-800">{warning.title}</p><p className="mt-1 text-xs text-rose-700">{warning.detail}</p></div></div>{recordMaintenance}</section>}
+      <section className="hd-asset-maintenance-schedule rounded-2xl border border-slate-100 bg-white p-4 shadow-sm">
         <div className="flex items-center justify-between gap-3"><h3 className="text-[17px] font-bold text-slate-900">Lịch bảo trì</h3>{canEditAsset && <button type="button" onClick={onSaveSchedule} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-blue-200 px-2.5 text-sm font-bold text-blue-700"><Plus size={16} /> Thêm</button>}</div>
         {schedules.length === 0 ? <p className="mt-3 text-sm text-slate-500">Chưa có lịch bảo trì. Thêm lịch để app tự cảnh báo theo hạn.</p> : <div className="mt-3 space-y-2">
-          {schedules.map(row => { const meta = getMaintenanceStatusMeta(row.status); return <div key={row.id} className="rounded-xl border border-slate-100 p-3"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="text-sm font-bold text-slate-900">{row.title}</p><p className="mt-0.5 text-xs text-slate-500">{row.dueDate ? `Hạn: ${formatDate(row.dueDate)}` : 'Chưa có hạn ngày'}{row.dueKm ? ` • ${row.dueKm} km` : ''}</p>{row.note && <p className="mt-1 text-xs text-slate-500">{row.note}</p>}</div><span className={`shrink-0 rounded-full border px-2 py-1 text-[10px] font-bold ${meta.className}`}>{meta.label}</span></div></div>; })}
+          {schedules.map(row => { const meta = getMaintenanceStatusMeta(row.status); return <div key={row.id} className="hd-asset-schedule-row rounded-xl border border-slate-100 p-3"><CalendarDays size={18} aria-hidden="true" /><div className="flex min-w-0 items-start justify-between gap-3"><div className="min-w-0"><p className="text-sm font-bold text-slate-900">{row.title}</p><p className="mt-0.5 text-xs text-slate-500">{row.dueDate ? `Hạn: ${formatDate(row.dueDate)}` : 'Chưa có hạn ngày'}{row.dueKm ? ` • ${row.dueKm} km` : ''}</p>{row.note && <p className="mt-1 text-xs text-slate-500">{row.note}</p>}</div><span className={`shrink-0 rounded-full border px-2 py-1 text-[10px] font-bold ${meta.className}`}>{meta.label}</span></div></div>; })}
         </div>}
       </section>
-      <section className="rounded-2xl border border-slate-100 bg-white p-4 shadow-sm"><div className="flex items-center justify-between gap-3"><h3 className="text-[17px] font-bold text-slate-900">Lịch sử bảo trì</h3>{canCreateAssetCostLog && <button type="button" onClick={onAddCost} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-blue-200 px-2.5 text-sm font-bold text-blue-700"><Plus size={16} /> Ghi nhận</button>}</div>{logs.length === 0 ? <p className="mt-3 text-sm text-slate-500">Chưa có lần bảo trì nào được ghi nhận trong chi phí tài sản.</p> : <div className="mt-3 space-y-2">{logs.slice(0, 10).map(log => <div key={log.id} className="rounded-xl bg-slate-50 px-3 py-2.5"><p className="text-sm font-bold text-slate-800">{log.costType || 'Bảo trì'}</p><p className="mt-0.5 text-xs text-slate-500">{formatDate(log.date || log.createdAt)}{log.note ? ` • ${log.note}` : ''}</p></div>)}</div>}</section>
+      <section className="hd-asset-maintenance-history rounded-2xl border border-slate-100 bg-white p-4 shadow-sm"><div className="flex items-center justify-between gap-3"><h3 className="text-[17px] font-bold text-slate-900">Lịch sử bảo trì</h3>{!warning && recordMaintenance}</div>{logs.length === 0 ? <p className="hd-asset-maintenance-empty mt-3 text-sm text-slate-500"><History size={22} aria-hidden="true" /> Chưa có lần bảo trì nào được ghi nhận trong chi phí tài sản.</p> : <div className="mt-3 space-y-2">{logs.slice(0, 10).map(log => <div key={log.id} className="rounded-xl bg-slate-50 px-3 py-2.5"><p className="text-sm font-bold text-slate-800">{log.costType || 'Bảo trì'}</p><p className="mt-0.5 text-xs text-slate-500">{formatDate(log.date || log.createdAt)}{log.note ? ` • ${log.note}` : ''}</p></div>)}</div>}</section>
     </div>
   );
 }
 
-function DocumentsTab({ asset, canEditAsset, onSaveDocument }) {
-  const documents = getAssetDocumentRows(asset);
+function DocumentsTab({ documents, canEditAsset, onSaveDocument, onEditAsset }) {
   return (
     <div className="space-y-3">
-      <section className="rounded-2xl border border-slate-100 bg-white p-4 shadow-sm">
-        <div className="flex items-center justify-between gap-3"><h3 className="text-[17px] font-bold text-slate-900">Giấy tờ</h3>{canEditAsset && <button type="button" onClick={onSaveDocument} className="inline-flex min-h-9 items-center gap-1 rounded-lg bg-blue-600 px-3 text-sm font-bold text-white"><Plus size={16} /> Thêm giấy tờ</button>}</div>
-        {documents.length === 0 ? <p className="mt-3 text-sm text-slate-500">Chưa có giấy tờ nào. Thêm đăng kiểm, bảo hiểm, phù hiệu hoặc chứng nhận liên quan.</p> : <div className="mt-3 space-y-2">{documents.map(document => { const DocumentIcon = getDocumentIcon(document); return <div key={document.id} className="grid grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-3 rounded-xl border border-slate-100 p-3"><div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-600"><DocumentIcon size={20} /></div><div className="min-w-0"><p className="truncate text-sm font-bold text-slate-900">{document.type}</p><p className={`mt-0.5 text-xs font-medium ${document.expiry.key === 'overdue' ? 'text-rose-600' : document.expiry.key === 'soon' ? 'text-amber-600' : 'text-slate-500'}`}>{document.expiry.detail}</p>{document.reference && <p className="mt-0.5 truncate text-[11px] text-slate-400">{document.reference}</p>}</div><span className={`shrink-0 rounded-full border px-2 py-1 text-[10px] font-bold ${document.expiry.className}`}>{document.expiry.label}</span></div>; })}</div>}
+      <section className="hd-asset-document-section rounded-2xl border border-slate-100 bg-white p-4 shadow-sm">
+        <h3 className="text-[17px] font-bold text-slate-900">Giấy tờ</h3>
+        {documents.length === 0 ? (
+          <p className="mt-3 text-sm text-slate-500">Chưa có giấy tờ nào. Thêm đăng kiểm, bảo hiểm, phù hiệu hoặc chứng nhận liên quan.</p>
+        ) : (
+          <div className="hd-asset-documents mt-3 space-y-2">
+            {documents.map(document => {
+              const DocumentIcon = getDocumentIcon(document);
+              const isInspection = document.id === 'inspection';
+              const { key, detail, label, className } = document.expiry;
+              return (
+                <div key={document.id} data-document-urgency={key} data-asset-inspection={isInspection || undefined}
+                  className="grid grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-3 rounded-xl border border-slate-100 p-3">
+                  <div className="hd-asset-document-icon flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+                    <DocumentIcon size={20} aria-hidden="true" />
+                  </div>
+                  <div className="hd-asset-document-name min-w-0">
+                    <p className="text-sm font-bold text-slate-900">{document.type}</p>
+                    <p className={'mt-0.5 text-xs font-medium ' + (key === 'overdue' ? 'text-rose-600' : key === 'soon' ? 'text-amber-600' : 'text-slate-500')}>{detail}</p>
+                    {document.reference && <p className="mt-0.5 break-all text-[11px] text-slate-500">{document.reference}</p>}
+                  </div>
+                  <span className={'hd-asset-document-status shrink-0 rounded-full border px-2 py-1 text-[10px] font-bold ' + className}>{label}</span>
+                  {isInspection && onEditAsset && (
+                    <button type="button" onClick={onEditAsset} className="hd-asset-inspection-edit col-span-full inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-emerald-100 bg-emerald-50 px-3 text-xs font-bold text-emerald-800">
+                      <Pencil size={15} aria-hidden="true" /> Chỉnh sửa tài sản
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
       </section>
+      {canEditAsset && (
+        <section className="hd-asset-document-actions rounded-2xl border border-slate-100 bg-white p-4 shadow-sm">
+          <h3 className="text-xs font-bold uppercase text-slate-600">Thêm giấy tờ khác</h3>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            {['Bảo hiểm', 'Đăng ký xe', 'Phù hiệu', 'Khác'].map(type => (
+              <button key={type} type="button" onClick={() => onSaveDocument(type === 'Khác' ? '' : type)}
+                className="flex min-h-11 items-center justify-center gap-1 rounded-lg border border-blue-100 bg-blue-50 px-2 text-sm font-semibold text-blue-700">
+                <Plus size={15} aria-hidden="true" /> {type}
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }
 
-function HistoryTab({ asset, assetCostLogs, getCostTypeLabel }) {
+function HistoryTab({ asset, assetCostLogs, canViewAssetCostLogs, getCostTypeLabel, formatCurrency }) {
   const rows = createAssetTimelineRows({ asset, assetCostLogs, getCostTypeLabel });
-  return <section className="rounded-2xl border border-slate-100 bg-white p-4 shadow-sm"><div className="flex items-center gap-2"><History size={19} className="text-blue-600" /><h3 className="text-[17px] font-bold text-slate-900">Lịch sử</h3></div>{rows.length === 0 ? <p className="mt-3 text-sm text-slate-500">Chưa có lịch sử được ghi nhận cho tài sản này.</p> : <ol className="mt-4 space-y-0">{rows.map((row, index) => <li key={row.id} className="grid grid-cols-[20px_minmax(0,1fr)] gap-3"><div className="relative flex justify-center">{index < rows.length - 1 && <span className="absolute top-5 h-[calc(100%+10px)] w-px bg-slate-100" />}<span className={`relative mt-1.5 h-2.5 w-2.5 rounded-full ${statusIconClass[row.tone] || statusIconClass.neutral}`} /></div><div className="pb-4"><p className="text-sm font-bold text-slate-900">{row.title}</p><p className="mt-0.5 text-xs text-slate-500">{row.detail}</p><p className="mt-1 text-[11px] font-medium text-slate-400">{formatDate(row.date)}</p></div></li>)}</ol>}</section>;
+  const costAmounts = new Map(canViewAssetCostLogs ? assetCostLogs.map(log => ['cost-' + log.id, readDisplayedAssetCost(log.amount)]) : []);
+  const months = new Map();
+  for (const row of rows) {
+    const date = new Date(row.time);
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const key = row.time ? 'Tháng ' + month + '/' + date.getFullYear() : 'Chưa rõ tháng';
+    if (!months.has(key)) months.set(key, []);
+    months.get(key).push(row);
+  }
+  return (
+    <section className="hd-asset-history rounded-2xl border border-slate-100 bg-white p-4 shadow-sm">
+      <div className="flex items-center gap-2">
+        <History size={19} className="text-blue-600" />
+        <h3 className="text-[17px] font-bold text-slate-900">Lịch sử</h3>
+      </div>
+      {rows.length === 0 && <p className="mt-3 text-sm text-slate-500">Chưa có lịch sử được ghi nhận cho tài sản này.</p>}
+      {[...months].map(([month, entries]) => (
+        <section key={month} className="mt-4">
+          <h4 className="hd-template-section-caption">{month}</h4>
+          <ol className="mt-2 divide-y divide-slate-100 rounded-xl border border-slate-100" role="list">
+            {entries.map(row => {
+              const EntryIcon = row.tone === 'cost' ? Fuel : row.tone === 'good' ? CheckCircle2 : Pencil;
+              return (
+              <li key={row.id} className="flex items-start gap-3 px-3 py-2.5">
+                <span className="hd-asset-history-icon" data-tone={row.tone} aria-hidden="true"><EntryIcon size={16} /></span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-bold text-slate-900">{row.title}</p>
+                  <p className="mt-0.5 text-xs text-slate-500">{row.detail}</p>
+                  <p className="mt-1 text-[11px] font-medium text-slate-500">{formatDate(row.date)}</p>
+                </div>
+                {Number.isFinite(costAmounts.get(row.id)) && (
+                  <strong className="shrink-0 text-right text-sm tabular-nums">{formatCurrency(costAmounts.get(row.id))} đ</strong>
+                )}
+              </li>
+            ); })}
+          </ol>
+        </section>
+      ))}
+    </section>
+  );
 }
 
-function AssetDetailScreen({ asset, metrics, assetCostLogs, canEditAsset, canViewAssetCostLogs, canCreateAssetCostLog, canEditAssetCostLog, onBack, onEditAsset, onAddCost, onEditCost, onUpdateAsset, getAssigneeName, getCostTypeLabel, formatCurrency }) {
+function AssetDetailScreen({ asset, metrics, assetCostLogs, canEditAsset, canViewAssetWarnings, canViewAssetCostLogs, canCreateAssetCostLog, canEditAssetCostLog, onBack, onEditAsset, onAddCost, onEditCost, onUpdateAsset, getAssigneeName, getCostTypeLabel, formatCurrency }) {
   const [activeTab, setActiveTab] = useState('overview');
+  const documentRows = activeTab === 'documents' ? getAssetDocumentRows(asset) : [];
+  const editInInspection = canEditAsset && documentRows.some(document => document.id === 'inspection');
   const [maintenanceDraft, setMaintenanceDraft] = useState(null);
   const [documentDraft, setDocumentDraft] = useState(null);
   const [isSavingDraft, setIsSavingDraft] = useState(false);
@@ -443,13 +555,13 @@ function AssetDetailScreen({ asset, metrics, assetCostLogs, canEditAsset, canVie
   const savingRef = useRef(false);
   const mountedRef = useRef(true);
   useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
-  const openDraft = (kind) => {
+  const openDraft = (kind, documentType = '') => {
     if (!canEditAsset || savingRef.current) return;
     const draft = {...(kind === 'maintenance' ? buildMaintenanceDraft() : buildDocumentDraft()),
       clientCommandId: `cmd_${crypto.randomUUID()}`, clientMutationAt: new Date().toISOString(),
       expectedAssetUpdatedAt: asset.updatedAt || ''};
     setDraftError('');
-    if (kind === 'maintenance') setMaintenanceDraft(draft); else setDocumentDraft(draft);
+    if (kind === 'maintenance') setMaintenanceDraft(draft); else setDocumentDraft({ ...draft, type: documentType });
   };
   const closeDraft = () => {
     if (savingRef.current) return;
@@ -486,24 +598,34 @@ function AssetDetailScreen({ asset, metrics, assetCostLogs, canEditAsset, canVie
     closeDraft(); return true;
   });
   return (
-    <section className="space-y-4" data-asset-detail-screen="true">
-      <header className="flex min-h-11 items-center justify-between gap-3">
-        <button type="button" onClick={onBack} className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-700 hover:bg-slate-100" aria-label="Quay lại danh sách tài sản"><ChevronLeft size={23} /></button>
-        <h2 className="flex-1 text-center text-[17px] font-bold text-slate-900">Chi tiết tài sản</h2>
-        {canEditAsset ? <button type="button" onClick={onEditAsset} className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-700 hover:bg-slate-100" aria-label="Chỉnh sửa tài sản"><MoreHorizontal size={22} /></button> : <span className="h-11 w-11" />}
-      </header>
+    <section className="space-y-4" data-asset-detail-screen="true" data-asset-inline-edit={editInInspection || undefined}>
+      <div className="hd-pdf-asset-top hd-pdf-hero">
+        <header className="hd-pdf-asset-header flex min-h-11 items-center justify-between gap-3">
+          <button type="button" onClick={onBack} className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-700 hover:bg-slate-100" aria-label="Quay lại danh sách tài sản"><ChevronLeft size={23} /></button>
+          <h2 className="flex-1 text-center text-[17px] font-bold text-slate-900">Chi tiết tài sản</h2>
+          {canEditAsset && !editInInspection ? <button type="button" onClick={onEditAsset} className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-700 hover:bg-slate-100" aria-label="Chỉnh sửa tài sản"><MoreHorizontal size={22} /></button> : <span className="h-11 w-11" />}
+        </header>
 
-      <section className="grid grid-cols-[104px_minmax(0,1fr)] gap-4 rounded-2xl bg-white p-4 shadow-sm">
-        <AssetImage asset={asset} className="h-[104px] w-[104px] rounded-xl border border-slate-100" />
-        <div className="min-w-0 py-1"><StatusBadge status={asset.status} /><h1 className="mt-2 truncate text-xl font-black text-slate-900">{getAssetName(asset)}</h1><p className="mt-0.5 truncate text-sm font-semibold text-slate-500">{getAssetCode(asset)}</p><div className="mt-3 flex flex-wrap gap-1.5"><span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-1 text-[11px] font-semibold text-slate-600"><AssetIcon size={13} /> {getAssetTypeLabel(asset)}</span>{asset.group && <span className="rounded-full bg-slate-100 px-2 py-1 text-[11px] font-semibold text-slate-600">{asset.group}</span>}</div></div>
-      </section>
+        <section className="hd-pdf-asset-identity grid grid-cols-[104px_minmax(0,1fr)] gap-4 rounded-2xl bg-white p-4 shadow-sm">
+          <AssetImage asset={asset} className="h-[104px] w-[104px] rounded-xl border border-slate-100" />
+          <div className="min-w-0 py-1">
+            <h1 className="min-w-0 text-xl font-black text-slate-900">{getAssetName(asset)}</h1>
+            <div className="hd-asset-identity-tags mt-1 flex flex-wrap items-center gap-1.5">
+              <p className="hd-asset-code text-sm font-semibold text-slate-700">{getAssetCode(asset)}</p>
+              <StatusBadge status={asset.status} />
+              <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-1 text-[11px] font-semibold text-slate-600"><AssetIcon size={13} /> {getAssetTypeLabel(asset)}</span>
+              {asset.group && <span className="rounded-full bg-slate-100 px-2 py-1 text-[11px] font-semibold text-slate-600">{asset.group}</span>}
+            </div>
+          </div>
+        </section>
+      </div>
 
       <DetailTabs activeTab={activeTab} onChange={setActiveTab} />
-      {activeTab === 'overview' && <OverviewTab asset={asset} metrics={metrics} assigneeName={getAssigneeName(asset)} canEditAsset={canEditAsset} onEditAsset={onEditAsset} />}
+      {activeTab === 'overview' && <OverviewTab asset={asset} metrics={metrics} assigneeName={getAssigneeName(asset)} canEditAsset={canEditAsset} canViewAssetWarnings={canViewAssetWarnings} onEditAsset={onEditAsset} />}
       {activeTab === 'costs' && <CostsTab asset={asset} assetCostLogs={assetCostLogs} formatCurrency={formatCurrency} getCostTypeLabel={getCostTypeLabel} canViewAssetCostLogs={canViewAssetCostLogs} canCreateAssetCostLog={canCreateAssetCostLog} canEditAssetCostLog={canEditAssetCostLog} onAddCost={onAddCost} onEditCost={onEditCost} />}
       {activeTab === 'maintenance' && <MaintenanceTab asset={asset} assetCostLogs={assetCostLogs} metrics={metrics} canEditAsset={canEditAsset} canCreateAssetCostLog={canCreateAssetCostLog} onAddCost={onAddCost} onSaveSchedule={() => openDraft('maintenance')} />}
-      {activeTab === 'documents' && <DocumentsTab asset={asset} canEditAsset={canEditAsset} onSaveDocument={() => openDraft('documents')} />}
-      {activeTab === 'history' && <HistoryTab asset={asset} assetCostLogs={assetCostLogs} getCostTypeLabel={getCostTypeLabel} />}
+      {activeTab === 'documents' && <DocumentsTab documents={documentRows} canEditAsset={canEditAsset} onSaveDocument={type => openDraft('documents', type)} onEditAsset={editInInspection ? onEditAsset : null} />}
+      {activeTab === 'history' && <HistoryTab asset={asset} assetCostLogs={assetCostLogs} canViewAssetCostLogs={canViewAssetCostLogs} getCostTypeLabel={getCostTypeLabel} formatCurrency={formatCurrency} />}
 
       {maintenanceDraft && <div className="fixed inset-0 z-[100] flex items-end bg-slate-950/35 p-3 sm:items-center sm:justify-center" onClick={closeDraft}><form onSubmit={event => { event.preventDefault(); saveMaintenance(); }} onClick={event => event.stopPropagation()} className="w-full max-w-md rounded-2xl bg-white p-4 shadow-xl"><div className="flex items-center justify-between gap-3"><h3 className="text-[17px] font-bold text-slate-900">Thêm lịch bảo trì</h3><button type="button" onClick={closeDraft} className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 text-slate-600" aria-label="Đóng"><X size={18} /></button></div><div className="mt-4 space-y-3"><input required autoFocus value={maintenanceDraft.title} onChange={event => setMaintenanceDraft(draft => ({ ...draft, title: event.target.value }))} className="h-12 w-full rounded-xl border border-slate-200 px-3 text-sm font-semibold text-slate-900 outline-none focus:border-blue-400" placeholder="Tên công việc bảo trì" /><div className="grid grid-cols-2 gap-2"><input type="date" value={maintenanceDraft.dueDate} onChange={event => setMaintenanceDraft(draft => ({ ...draft, dueDate: event.target.value }))} className="h-12 rounded-xl border border-slate-200 px-3 text-sm text-slate-700 outline-none" /><input value={maintenanceDraft.dueKm} onChange={event => setMaintenanceDraft(draft => ({ ...draft, dueKm: event.target.value }))} className="h-12 rounded-xl border border-slate-200 px-3 text-sm text-slate-700 outline-none" placeholder="Mốc km (nếu có)" /></div><textarea value={maintenanceDraft.note} onChange={event => setMaintenanceDraft(draft => ({ ...draft, note: event.target.value }))} className="min-h-20 w-full rounded-xl border border-slate-200 p-3 text-sm text-slate-700 outline-none" placeholder="Ghi chú" /></div>{draftError && <p role="alert" className="mt-3 text-sm text-red-700">{draftError}</p>}<button disabled={isSavingDraft} type="submit" className="mt-4 min-h-12 w-full rounded-xl bg-blue-600 text-sm font-bold text-white">{isSavingDraft ? 'Đang lưu...' : 'Lưu lịch bảo trì'}</button></form></div>}
       {documentDraft && <div className="fixed inset-0 z-[100] flex items-end bg-slate-950/35 p-3 sm:items-center sm:justify-center" onClick={closeDraft}><form onSubmit={event => { event.preventDefault(); saveDocument(); }} onClick={event => event.stopPropagation()} className="w-full max-w-md rounded-2xl bg-white p-4 shadow-xl"><div className="flex items-center justify-between gap-3"><h3 className="text-[17px] font-bold text-slate-900">Thêm giấy tờ</h3><button type="button" onClick={closeDraft} className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 text-slate-600" aria-label="Đóng"><X size={18} /></button></div><div className="mt-4 space-y-3"><input required autoFocus value={documentDraft.type} onChange={event => setDocumentDraft(draft => ({ ...draft, type: event.target.value }))} className="h-12 w-full rounded-xl border border-slate-200 px-3 text-sm font-semibold text-slate-900 outline-none focus:border-blue-400" placeholder="Ví dụ: Bảo hiểm, chứng nhận" /><div className="grid grid-cols-2 gap-2"><input value={documentDraft.reference} onChange={event => setDocumentDraft(draft => ({ ...draft, reference: event.target.value }))} className="h-12 rounded-xl border border-slate-200 px-3 text-sm text-slate-700 outline-none" placeholder="Số giấy tờ" /><input type="date" value={documentDraft.expiryDate} disabled={documentDraft.noExpiry} onChange={event => setDocumentDraft(draft => ({ ...draft, expiryDate: event.target.value }))} className="h-12 rounded-xl border border-slate-200 px-3 text-sm text-slate-700 outline-none disabled:bg-slate-50" /></div><label className="flex min-h-10 items-center gap-2 text-sm font-medium text-slate-600"><input type="checkbox" checked={documentDraft.noExpiry} onChange={event => setDocumentDraft(draft => ({ ...draft, noExpiry: event.target.checked, expiryDate: event.target.checked ? '' : draft.expiryDate }))} className="h-4 w-4 rounded border-slate-300 text-blue-600" /> Không có ngày hết hạn</label><textarea value={documentDraft.note} onChange={event => setDocumentDraft(draft => ({ ...draft, note: event.target.value }))} className="min-h-20 w-full rounded-xl border border-slate-200 p-3 text-sm text-slate-700 outline-none" placeholder="Ghi chú" /></div>{draftError && <p role="alert" className="mt-3 text-sm text-red-700">{draftError}</p>}<button disabled={isSavingDraft} type="submit" className="mt-4 min-h-12 w-full rounded-xl bg-blue-600 text-sm font-bold text-white">{isSavingDraft ? 'Đang lưu...' : 'Lưu giấy tờ'}</button></form></div>}
@@ -517,6 +639,7 @@ export default function AssetManagementWorkspace({
   assetCostLogs = [],
   metricsByAsset = {},
   canViewAssets = true,
+  canViewAssetWarnings = false,
   canCreateAsset = false,
   canEditAsset = false,
   canViewAssetCostLogs = true,
@@ -553,7 +676,7 @@ export default function AssetManagementWorkspace({
   });
 
   if (selectedAsset) {
-    return <AssetDetailScreen asset={selectedAsset} metrics={metricsByAsset[selectedAsset.id] || {}} assetCostLogs={assetCostLogs} canEditAsset={canEditAsset} canViewAssetCostLogs={canViewAssetCostLogs} canCreateAssetCostLog={canCreateAssetCostLog} canEditAssetCostLog={canEditAssetCostLog} onBack={closeAsset} onEditAsset={() => onEditAsset(selectedAsset)} onAddCost={() => onAddCost(selectedAsset)} onEditCost={onEditCost} onUpdateAsset={onUpdateAsset} getAssigneeName={getAssigneeName} getCostTypeLabel={getCostTypeLabel} formatCurrency={formatCurrency} />;
+    return <AssetDetailScreen asset={selectedAsset} metrics={metricsByAsset[selectedAsset.id] || {}} assetCostLogs={assetCostLogs} canEditAsset={canEditAsset} canViewAssetWarnings={canViewAssetWarnings} canViewAssetCostLogs={canViewAssetCostLogs} canCreateAssetCostLog={canCreateAssetCostLog} canEditAssetCostLog={canEditAssetCostLog} onBack={closeAsset} onEditAsset={() => onEditAsset(selectedAsset)} onAddCost={() => onAddCost(selectedAsset)} onEditCost={onEditCost} onUpdateAsset={onUpdateAsset} getAssigneeName={getAssigneeName} getCostTypeLabel={getCostTypeLabel} formatCurrency={formatCurrency} />;
   }
   return <AssetListScreen assets={assets} metricsByAsset={metricsByAsset} getAssigneeName={getAssigneeName} canViewAssets={canViewAssets} canCreateAsset={canCreateAsset} onCreateAsset={onCreateAsset} onOpenAsset={openAsset} />;
 }

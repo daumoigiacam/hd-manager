@@ -57,16 +57,38 @@ test('delivery scroll requests coalesce and release their timer after firing', (
   const timers = new Map();
   let id = 0;
   let scrolls = 0;
+  const opened = [];
+  let mobile = false;
+  let mobileScrolls = 0;
   const deliveryFormScrollTimerRef = { current: null };
   const scroll = appFunction('scrollToDeliveryReportForm', {
-    window: { setTimeout: callback => { timers.set(++id, callback); return id; }, clearTimeout: key => timers.delete(key) },
+    window: {
+      setTimeout: callback => { timers.set(++id, callback); return id; },
+      clearTimeout: key => timers.delete(key),
+      matchMedia: () => ({ matches: mobile }),
+    },
+    setDeliveryComposerOpen: value => opened.push(value),
     deliveryFormScrollTimerRef,
     deliveryReportFormRef: { current: { scrollIntoView: () => scrolls++ } },
+    deliveryOverviewRef: { current: { scrollIntoView: () => mobileScrolls++ } },
   });
   scroll(); scroll(); scroll();
   assert.equal(timers.size, 1);
-  [...timers.values()][0]();
+  const fireTimer = () => {
+    const [key, callback] = timers.entries().next().value;
+    timers.delete(key);
+    callback();
+  };
+  fireTimer();
+  assert.deepEqual(opened, [true, true, true]);
   assert.equal(scrolls, 1);
+  assert.equal(mobileScrolls, 0);
+  assert.equal(deliveryFormScrollTimerRef.current, null);
+  mobile = true;
+  scroll();
+  fireTimer();
+  assert.equal(scrolls, 1);
+  assert.equal(mobileScrolls, 1);
   assert.equal(deliveryFormScrollTimerRef.current, null);
   const source = readApplicationSource();
   assert.match(source, /useEffect\(\(\) => \(\) => \{[^]*?window\.clearTimeout\(deliveryFormScrollTimerRef\.current\);\s*\}, \[\]\)/);

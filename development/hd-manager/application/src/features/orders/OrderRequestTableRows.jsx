@@ -6,7 +6,7 @@ export default React.memo(function OrderRequestTableRows({ mutationsReady = true
 {visibleRequestSalesGroups.map((salesGroup) => (
                   <React.Fragment key={salesGroup.key}>
                     {isOwnerAccount && (
-                      <tr className="bg-emerald-50">
+                      <tr role="row" data-request-staff-row className="bg-emerald-50">
                         <td colSpan={5} className="border border-slate-700 px-3 py-2 text-left">
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <p className="text-sm font-black text-emerald-800">
@@ -28,10 +28,12 @@ export default React.memo(function OrderRequestTableRows({ mutationsReady = true
                   return (
                     <React.Fragment key={row.rowKey}>
                     <tr
+                      role="row" data-request-item-row data-first-customer-item={shouldRenderCustomerCell || undefined}
                       className={`h-12 transition ${rowWasDispatched ? 'bg-emerald-50/35' : rowWasPartlyDispatched ? 'bg-amber-50/30' : ''} ${isSelectedEditorRow ? 'bg-emerald-50/70' : ''}`}
                     >
                       {shouldRenderCustomerCell && (
                         <td
+                          data-request-customer-cell role="cell"
                           {...(mergedCustomerRowSpan && mergedCustomerRowSpan > 1 ? { rowSpan: mergedCustomerRowSpan } : {})}
                           className={`max-w-[170px] border border-slate-700 px-2 py-2 font-semibold break-words whitespace-normal ${mergedCustomerRowSpan && mergedCustomerRowSpan > 1 ? 'align-middle text-center bg-white text-[12px] leading-snug' : 'align-top'}`}
                         >
@@ -52,7 +54,7 @@ export default React.memo(function OrderRequestTableRows({ mutationsReady = true
                           </button>
                         </td>
                       )}
-                      <td className="max-w-[170px] border border-slate-700 px-2 py-2 text-center font-semibold align-top break-words whitespace-normal">
+                      <td data-request-product-cell role="cell" className="max-w-[170px] border border-slate-700 px-2 py-2 text-center font-semibold align-top break-words whitespace-normal">
                           <div className="space-y-1 text-center">
                             <button
                               type="button"
@@ -122,7 +124,8 @@ export default React.memo(function OrderRequestTableRows({ mutationsReady = true
                             )}
                           </div>
                       </td>
-                      <td className="w-px border border-slate-700 px-1 py-2 font-semibold align-top whitespace-nowrap">
+                      <td role="cell" data-request-value-cell className="w-px border border-slate-700 px-1 py-2 font-semibold align-top whitespace-nowrap">
+                        <span className="hd-request-cell-caption">Số lượng</span>
                         <button
                           type="button"
                           onClick={(event) => openOrderCellEditor(row, 'quantity', event)}
@@ -133,7 +136,8 @@ export default React.memo(function OrderRequestTableRows({ mutationsReady = true
                           {formatSheetQuantity(row.quantity, row.quantityUnit)}
                         </button>
                       </td>
-                      <td className="w-px border border-slate-700 px-1 py-2 font-semibold align-top whitespace-nowrap">
+                      <td role="cell" data-request-value-cell className="w-px border border-slate-700 px-1 py-2 font-semibold align-top whitespace-nowrap">
+                        <span className="hd-request-cell-caption">Size</span>
                         <button
                           type="button"
                           onClick={(event) => openOrderCellEditor(row, 'sizeLabel', event)}
@@ -144,7 +148,8 @@ export default React.memo(function OrderRequestTableRows({ mutationsReady = true
                           {formatOrderRequestSizeCell(row) || '--'}
                         </button>
                       </td>
-                      <td className="w-px border border-slate-700 px-1 py-2 font-semibold align-top whitespace-nowrap">
+                      <td role="cell" data-request-value-cell className="w-px border border-slate-700 px-1 py-2 font-semibold align-top whitespace-nowrap">
+                        <span className="hd-request-cell-caption">Đơn giá</span>
                         <button
                           type="button"
                           onClick={(event) => openOrderCellEditor(row, 'unitPrice', event)}

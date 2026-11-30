@@ -362,12 +362,12 @@ assert.match(
 );
 assert.match(loginViewSource, /<form onSubmit=\{handleAuthFormSubmit\}/);
 assert.match(loginViewSource, /void warmIdentityLoginService\(\)/);
-assert.match(loginViewSource, /if \(!showForgotPassword\) return handleLoginSubmit\(event\)/);
+assert.match(loginViewSource, /if \(!showForgotPassword\) \{\s*if \(loginIdentityConfirmed\) return handleLoginSubmit\(event\)/);
 assert.match(loginViewSource, /if \(!recoveryToken\) return handleForgotPasswordSubmit\(event\)/);
 assert.match(loginViewSource, /setRequestOwnerReset\(false\)/);
-assert.match(loginViewSource, /checked=\{requestOwnerReset\}/);
+assert.match(loginViewSource, /value=\{requestOwnerReset \? 'owner' : 'device'\}/);
 assert.match(loginViewSource, /onRequestOwnerReset/);
-assert.match(loginViewSource, /Xin lại mật khẩu/);
+assert.match(appSource, /value: 'owner', label: 'Xin lại mật khẩu'/);
 assert.match(loginViewSource, /setLoginPhone\(nextLoginIdentifier\)/);
 assert.match(loginViewSource, /setLoginPassword\(nextLoginPassword\)/);
 assert.match(loginViewSource, /setShowForgotPassword\(false\)/);

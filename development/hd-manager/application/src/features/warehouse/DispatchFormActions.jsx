@@ -17,6 +17,7 @@ import './dispatch-form-actions.css';
 export default function DispatchFormActions({ canAssignDriver, driverId, drivers, onDriverChange,
   onReset, saving, preparing = false, suggestion = '', error = '' }) {
   return <>
+    {canAssignDriver && <span className="hd-dispatch-field-caption">Người giao</span>}
     <div className="hd-dispatch-driver-actions hd-dispatch-form-actions">
       {canAssignDriver && <select value={driverId}
         onChange={event => onDriverChange(event.target.value)}

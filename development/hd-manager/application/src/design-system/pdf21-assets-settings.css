@@ -1,0 +1,176 @@
+.hd-settings-reset-scope-details { display: none; }
+
+@media (max-width: 767px) {
+  .hd-shell--staff[data-mobile-template] > header.hd-app-header:has(+ main [data-asset-detail-screen]) {
+    min-height: calc(44px + var(--hd-safe-top, 0px));
+    padding-top: var(--hd-safe-top, 0px);
+    padding-bottom: 0;
+    background: var(--template-banner) !important;
+  }
+  .hd-shell--staff[data-mobile-template] > header.hd-app-header:has(+ main [data-asset-detail-screen]) .hd-header-title {
+    color: #effaf4;
+    font-size: 13px;
+    font-weight: 650;
+  }
+  .hd-shell--staff[data-mobile-template] > header.hd-app-header:has(+ main [data-asset-detail-screen]) button:not(:disabled) {
+    min-width: 40px;
+    min-height: 40px;
+  }
+  [data-mobile-template] [data-asset-detail-screen] .hd-pdf-asset-top {
+    border-radius: 0 0 20px 20px;
+    padding-block: 4px 11px;
+    background: var(--template-banner);
+  }
+  [data-mobile-template] [data-asset-inline-edit] .hd-pdf-asset-top { grid-template-columns: 44px minmax(0, 1fr); }
+  [data-mobile-template] [data-asset-inline-edit] .hd-pdf-asset-header > span:last-child { display: none; }
+  [data-mobile-template] [data-asset-detail-screen] .hd-asset-identity-tags { gap: 3px 5px; }
+  [data-mobile-template] [data-asset-detail-screen] .hd-asset-identity-tags > span {
+    min-height: 19px;
+    padding: 2px 6px;
+    font-size: 10px;
+    line-height: 1.2;
+  }
+  [data-mobile-template] [data-asset-detail-screen] .hd-asset-overview-warning {
+    padding: 8px 10px;
+    border: 1px solid #f4dadd;
+    border-radius: 14px;
+  }
+  [data-mobile-template] .hd-asset-warning-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 4px 10px;
+    padding-inline-start: 15px;
+  }
+  [data-mobile-template] .hd-asset-warning-list li { margin-block: 0; }
+  [data-mobile-template] [data-asset-detail-screen] .hd-asset-overview-fields dl { margin-top: 7px; row-gap: 7px; }
+
+  [data-mobile-template] [data-asset-detail-screen] .hd-asset-document-section {
+    padding: 3px 0;
+    border: 0;
+    box-shadow: none;
+  }
+  [data-mobile-template] .hd-asset-document-section > h3 {
+    font-size: 13px;
+    font-weight: 750;
+    color: #435d4e;
+  }
+  [data-mobile-template] .hd-asset-documents {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+    gap: 6px;
+    margin-top: 5px;
+  }
+  [data-mobile-template] .hd-asset-documents > div {
+    min-width: 0;
+    grid-template-columns: 26px minmax(0, 1fr);
+    align-items: start;
+    padding: 6px;
+    margin: 0;
+    border-radius: 12px;
+  }
+  [data-mobile-template] .hd-asset-documents > div > .hd-asset-document-icon {
+    width: 26px;
+    height: 26px;
+    border-radius: 8px;
+  }
+  [data-mobile-template] .hd-asset-document-icon > svg { width: 16px; height: 16px; }
+  [data-mobile-template] .hd-asset-documents .hd-asset-document-name { overflow-wrap: anywhere; }
+  [data-mobile-template] .hd-asset-documents .hd-asset-document-name > p:first-child { font-size: 12px; }
+  [data-mobile-template] .hd-asset-documents .hd-asset-document-status {
+    grid-column: 2;
+    justify-self: start;
+    padding: 2px 5px;
+  }
+  [data-mobile-template] .hd-asset-documents > [data-asset-inspection] {
+    grid-column: 1 / -1;
+    grid-template-columns: 34px minmax(0, 1fr) auto;
+    align-items: center;
+    padding: 8px 9px;
+  }
+  [data-mobile-template] .hd-asset-documents > [data-asset-inspection] > .hd-asset-document-status { grid-column: 3; }
+  [data-mobile-template] .hd-asset-documents > [data-asset-inspection] > .hd-asset-document-icon { width: 34px; height: 34px; }
+  [data-mobile-template] .hd-asset-documents > [data-asset-inspection] .hd-asset-document-name > p:first-child { font-size: 14px; }
+  [data-mobile-template] .hd-asset-inspection-edit {
+    min-height: 42px;
+    background: var(--template-banner);
+    color: #fff;
+  }
+  [data-mobile-template] [data-asset-detail-screen] .hd-asset-document-actions { padding-block: 4px 9px; }
+  [data-mobile-template] .hd-asset-document-actions > div { margin-top: 6px; gap: 6px; }
+  [data-mobile-template] .hd-asset-document-actions > div > button { min-height: 38px; }
+
+  [data-mobile-template] .hd-asset-maintenance-warning .hd-asset-maintenance-record { min-height: 40px; }
+  [data-mobile-template] [data-asset-detail-screen] .hd-asset-maintenance-schedule > div:nth-child(2) { margin-top: 5px; }
+  [data-mobile-template] [data-asset-detail-screen] .hd-asset-recent-costs > div > button { min-height: 44px; }
+  [data-mobile-template] [data-asset-detail-screen] > div:has(> .hd-asset-cost-actions) {
+    display: flex;
+    min-height: min(52dvh, 460px);
+    flex-direction: column;
+  }
+  [data-mobile-template] [data-asset-detail-screen] > div > .hd-asset-cost-actions { margin-top: auto; }
+
+  [data-settings-page="data"] .hd-settings-backup-card > div > div:last-child > p {
+    font-size: 11px;
+    line-height: 1.35;
+  }
+  [data-settings-page="data"] .hd-settings-backup-status { padding: 5px 7px; margin-top: 6px; }
+  [data-settings-page="data"] .hd-settings-reset-card > div > div:last-child > p {
+    font-size: 11px;
+    line-height: 1.35;
+  }
+  .hd-settings-reset-card .hd-settings-reset-count {
+    display: inline-block;
+    padding: 2px 5px;
+    border-radius: 8px;
+    background: #fee3e1;
+    color: #93262d;
+    font-size: 10px;
+    white-space: nowrap;
+  }
+  .hd-settings-reset-card .hd-settings-reset-options {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .hd-settings-reset-card .hd-settings-reset-options > button {
+    min-height: 34px;
+    border-radius: 12px;
+    padding: 4px 6px;
+  }
+  .hd-settings-reset-card .hd-settings-reset-options > button > span { align-items: center; }
+  .hd-settings-reset-card .hd-settings-reset-options > button span { line-height: 1.15; }
+  .hd-settings-reset-card .hd-settings-reset-options > button[aria-pressed="false"] { color: #8d3c40; }
+  .hd-settings-reset-card .hd-settings-reset-option-description { display: none; }
+  .hd-settings-reset-card .hd-settings-reset-scope-details {
+    display: block;
+    padding: 4px 6px;
+    margin-top: 4px;
+    color: #922b33;
+    font-size: 11px;
+  }
+  .hd-settings-reset-card details > summary {
+    padding-block: 3px;
+    font-weight: 700;
+  }
+  .hd-settings-reset-card details dl > div {
+    padding-block: 5px;
+    border-bottom: 1px solid #f6d7d8;
+  }
+  .hd-settings-reset-card details dt { font-weight: 750; }
+  .hd-settings-reset-card details dd { margin: 2px 0 0; }
+  .hd-settings-reset-card .hd-settings-reset-dates > div:nth-child(2) { margin-top: 5px; }
+  .hd-settings-reset-card .hd-settings-reset-dates > p {
+    margin-top: 5px;
+    color: #945158;
+    line-height: 1.25;
+  }
+  .hd-settings-reset-card .hd-settings-reset-submit {
+    position: sticky;
+    z-index: 3;
+    bottom: 4px;
+    min-height: 44px;
+    padding-block: 7px;
+  }
+}
+

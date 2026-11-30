@@ -40,6 +40,9 @@ export const getChatCategory = (conversation = {}) => {
   return 'other';
 };
 
+export const isPaymentNotice = (conversation = {}) => conversation.type === 'notice'
+  && (conversation.sourceItem?.type === 'payment_received' || Boolean(conversation.sourceItem?.sourcePayment));
+
 export const filterChatConversations = (conversations = [], tab = 'all') => (
   tab === 'all' ? conversations : conversations.filter((item) => getChatCategory(item) === tab)
 );

@@ -423,6 +423,7 @@ const customerCardNodes = useMemo(() => customerPage.items.map((cus, slot) => {
               className="hd-customer-card hd-render-contained bg-white rounded-2xl shadow-sm border border-gray-100 p-4 cursor-pointer hover:bg-gray-50 transition"
             >
               <div className="hd-customer-card__identity-row">
+                <span className="hd-customer-card__avatar" aria-hidden="true">{displayName.trim().split(/\s+/u).slice(-2).map(word => word.charAt(0)).join('').toLocaleUpperCase('vi')}</span>
                 <h3 className="hd-customer-card__name font-bold text-gray-800 text-sm">{displayName}</h3>
                 <span className="hd-customer-card__manager text-[11px] bg-gray-100 text-gray-600 px-2 py-1 rounded-full font-medium">NVKD: {cus.managerName || 'Chưa phân công'}</span>
                 <ChevronRight size={16} className="hd-customer-card__chevron text-gray-300 shrink-0" />
@@ -481,10 +482,6 @@ return (<div className="premium-data-module premium-customer-module space-y-4 an
         Danh bạ đã sẵn sàng. Công nợ, thống kê và lịch sử chưa được xác minh đầy đủ.
         {onRequestSupplements&&<button type="button" onClick={onRequestSupplements} disabled={supplementsRequested} className="ml-2 font-semibold text-blue-700 underline">{supplementsRequested?'Đang tải dữ liệu liên quan…':'Mở công nợ và lịch sử'}</button>}
       </div>}
-      <div className="hd-customer-directory-tabs" role="tablist" aria-label="Danh bạ đối tác">
-        <button type="button" role="tab" aria-selected={customerListMode === 'customers'} onClick={() => { setCustomerListMode('customers'); setShowFilterPanel(false); }}>Khách hàng</button>
-        <button type="button" role="tab" aria-selected={customerListMode === 'suppliers'} onClick={() => { setCustomerListMode('suppliers'); setShowFilterPanel(false); }}>Nhà cung cấp</button>
-      </div>
       {customerListMode === 'customers' && !showFilterPanel && (canSeeCustomerStats || canSeeCustomerDebt) && (
       <div
         data-customer-summary="true"
@@ -508,6 +505,10 @@ return (<div className="premium-data-module premium-customer-module space-y-4 an
       </div>
       )}
 
+      <div className="hd-customer-directory-tabs" role="tablist" aria-label="Danh bạ đối tác">
+        <button type="button" role="tab" aria-selected={customerListMode === 'customers'} onClick={() => { setCustomerListMode('customers'); setShowFilterPanel(false); }}>Khách hàng</button>
+        <button type="button" role="tab" aria-selected={customerListMode === 'suppliers'} onClick={() => { setCustomerListMode('suppliers'); setShowFilterPanel(false); }}>Nhà cung cấp</button>
+      </div>
       {((!searchInHeader && (showSearchBox || customerSearch)) || showFilterPanel) && (
         <div className={`premium-data-toolbar bg-white rounded-2xl shadow-sm border border-gray-100 p-4 space-y-3 ${showFilterPanel && searchInHeader ? 'hidden' : ''}`}>
           {!searchInHeader && (showSearchBox || customerSearch) && (

@@ -24,3 +24,26 @@ test('cut-part allocation conserves total carcass cost before sales-price roundi
   close(rows.reduce((sum,row)=>sum+row.allocatedCostPerKg*row.usableRatioPercent/100,0),50000);
   assert.deepEqual(rows.map(row=>row.suggestedPrice),[58000,69000]);assert.deepEqual(input,before);
 });
+
+test('a manual table price and hidden cell affect only the corresponding group and product', async () => {
+  const { applyTodayPriceCellOverrides, todayPriceCellKey } = await import('../src/features/pricing/todayPriceCellOverrides.js');
+  const columns = [{ key: 'live' }, { key: 'hooked' }];
+  const groups = [
+    { groupKey: 'duck', cells: [{ price: 42000 }, { price: 65000 }] },
+    { groupKey: 'chicken', cells: [{ price: 52000 }, { price: 72000 }] },
+  ];
+  const live = todayPriceCellKey('duck', 'live');
+  const hooked = todayPriceCellKey('duck', 'hooked');
+  const result = applyTodayPriceCellOverrides(groups, columns, {
+    [live]: { price: 46000, hidden: false },
+    [hooked]: { price: 70000, hidden: true },
+  });
+  assert.deepEqual(result[0].cells.map(cell => cell.price), [46000, 0]);
+  assert.equal(result[0].cells[0].automaticPrice, 42000);
+  assert.equal(result[0].cells[1].overridePrice, 70000);
+  assert.deepEqual(result[1], groups[1]);
+  assert.equal(groups[0].cells[1].price, 65000);
+  const restored = applyTodayPriceCellOverrides(groups, columns, { [live]: { price: null, hidden: false } });
+  assert.equal(restored[0].cells[0].price, 42000);
+  assert.match(todayPriceCellKey('vịt/nhóm 2', 'live'), /^[A-Za-z0-9_]+$/);
+});

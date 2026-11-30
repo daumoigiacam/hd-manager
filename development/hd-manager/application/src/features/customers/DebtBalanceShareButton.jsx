@@ -23,8 +23,8 @@ export default function DebtBalanceShareButton({ customer, shareText }) {
     }
   };
   return <>
-    <button type="button" aria-label="Chia sẻ công nợ" aria-busy={busy} disabled={busy} onClick={share} className="flex min-h-12 min-w-0 items-center justify-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm font-bold text-blue-700 disabled:opacity-60">
-      <Share2 size={18} className="shrink-0" aria-hidden="true" />{busy ? 'Đang mở...' : 'Chia sẻ'}
+    <button type="button" aria-label="Chia sẻ công nợ" aria-busy={busy} disabled={busy} onClick={share} className="hd-debt-share-trigger flex min-h-12 min-w-0 items-center justify-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm font-bold text-blue-700 disabled:opacity-60">
+      <Share2 size={18} className="shrink-0" aria-hidden="true" /><span className="hd-debt-share-trigger-label">{busy ? 'Đang mở...' : 'Chia sẻ'}</span>
     </button>
     {status && <p role="status" className="col-span-full text-sm text-slate-600">{status}</p>}
   </>;

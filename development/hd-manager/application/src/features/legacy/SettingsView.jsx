@@ -295,24 +295,31 @@ export function createSettingsView(runtime) {
   );
   const settingsPanels = [
     { id: 'security', label: 'Bảo mật tài khoản', description: 'Mật khẩu, PIN và thiết bị tin cậy', icon: Lock, enabled: Boolean(currentUser) },
-    { id: 'employee_reviews', label: 'Đánh giá nhân sự', description: isEmployeeReviewEnabled(currentCompany) ? 'Đang bật' : 'Đang tắt', icon: Star, enabled: canManageEmployeeReviewSettings },
     { id: 'account', label: 'Tài khoản', description: bankAccountDescription, icon: CreditCard, enabled: canManageBankTransferSettings },
     { id: 'bank_payments', label: 'Ngân hàng', description: 'SePay, giao dịch, đối soát', icon: Wallet, enabled: canOpenBankPaymentCenter },
     { id: 'loyalty', label: 'Tích điểm', description: loyaltyForm.customerLoyaltyEnabled ? 'Đang bật' : 'Đang tắt', icon: Gift, enabled: canManageLoyaltySettings },
     { id: 'care', label: 'Nhắc khách hàng', description: 'Tin nhắn tự động', icon: Bell, enabled: canManageCustomerCareSettings },
     { id: 'warehouse', label: 'Xu\u1ea5t kho', description: warehouseAutoCancelDaysPreview > 0 ? `T\u1ef1 \u1ea9n sau ${warehouseAutoCancelDaysPreview} ng\u00e0y` : 'Kh\u00f4ng t\u1ef1 \u1ea9n \u0111\u01a1n \u0111\u1eb7t', icon: Archive, enabled: canManageWarehouseSettings },
     { id: 'salary_advance', label: 'Ứng lương', description: advanceLimitPreview, icon: Banknote, enabled: canManageSalaryAdvanceSettings },
+    { id: 'employee_reviews', label: 'Đánh giá nhân sự', description: isEmployeeReviewEnabled(currentCompany) ? 'Đang bật' : 'Đang tắt', icon: Star, enabled: canManageEmployeeReviewSettings },
     { id: 'bubble', label: 'Bong bóng +', description: bubbleForm.floatingQuickActionEnabled ? 'Đang bật' : 'Đang tắt', icon: PlusCircle, enabled: canManageQuickActionDefaults },
-    { id: 'backup', label: 'Sao lưu/khôi phục', description: 'Xuất file hoặc nhập lại dữ liệu', icon: ArchiveRestore, enabled: canBackupData || canRestoreData },
-    { id: 'reset', label: 'Reset dữ liệu', description: 'Xóa riêng từng phạm vi', icon: Database, enabled: canResetCompanyData }
+    { id: 'data', label: 'Sao lưu và dữ liệu', description: 'Sao lưu, khôi phục và quản lý dữ liệu', icon: ArchiveRestore, enabled: canBackupData || canRestoreData || canResetCompanyData }
   ].filter(panel => panel.enabled);
   const safeActiveSettingsPanel = settingsPanels.some(panel => panel.id === activeSettingsPanel)
     ? activeSettingsPanel
     : '';
+  const settingsPanelRef = useRef(null);
+  const editingBankAccount = Boolean(bankAccountDraft);
+  useEffect(() => {
+    const scrollArea = settingsPanelRef.current?.closest("main");
+    if (scrollArea) scrollArea.scrollTop = 0;
+  }, [safeActiveSettingsPanel, careRuleId, editingBankAccount]);
   const settingsPageTitle = safeActiveSettingsPanel === 'care' && careRuleId
     ? CARE_RULES.find(([id]) => id === careRuleId)?.[1] || 'Nhắc khách hàng'
     : safeActiveSettingsPanel === 'account' && bankAccountDraft
     ? (bankAccountDraft.bankName || 'Tài khoản mới')
+    : safeActiveSettingsPanel === 'account'
+    ? 'Tài khoản nhận tiền'
     : settingsPanels.find(panel => panel.id === safeActiveSettingsPanel)?.label || 'Cài đặt';
   useEffect(() => {
     window.dispatchEvent(new CustomEvent('hd-settings-title', { detail: settingsPageTitle }));
@@ -589,12 +596,29 @@ export function createSettingsView(runtime) {
   }
 
   if (!safeActiveSettingsPanel) return (
-    <div data-settings-page="menu" className="divide-y divide-gray-200 bg-white pb-20">
-          {settingsPanels.map((panel) => {
+    <div data-settings-page="menu" className="hd-settings-directory bg-white pb-20">
+      {(employee?.name || currentUser?.name) && <div className="hd-settings-identity">
+        <span className="hd-settings-identity-mark" aria-hidden="true">{(employee?.name || currentUser.name).trim().split(/\s+/).slice(-2).map(word => word[0]).join("").toLocaleUpperCase("vi-VN")}</span>
+        <div><strong>{employee?.name || currentUser.name}</strong>
+          {employee?.position && <span>{employee.position}</span>}
+        </div>
+      </div>}
+      {[
+        ['Tài khoản', ['security', 'account', 'bank_payments']],
+        ['Vận hành', ['loyalty', 'care', 'warehouse', 'salary_advance', 'employee_reviews', 'bubble']],
+        ['Dữ liệu', ['data']],
+      ].map(([heading, ids]) => {
+        const visiblePanels = settingsPanels.filter(panel => ids.includes(panel.id));
+        if (!visiblePanels.length) return null;
+        return <section key={heading} aria-label={heading}>
+          <h2>{heading}</h2>
+          <div className="hd-settings-tiles">
+          {visiblePanels.map((panel) => {
             const PanelIcon = panel.icon;
             return (
               <button
                 key={panel.id}
+                data-panel={panel.id}
                 type="button"
                 onClick={() => {
                   if (panel.id === 'bank_payments') {
@@ -624,6 +648,9 @@ export function createSettingsView(runtime) {
               </button>
             );
           })}
+          </div>
+        </section>;
+      })}
           {onLogout && <button type="button" onClick={() => onLogout()} className="flex w-full items-center gap-3 px-3 py-4 text-left font-bold text-red-600 hover:bg-red-50">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center"><LogOut size={18} /></span>
             <span className="flex-1 text-sm">Đăng xuất</span>
@@ -632,7 +659,7 @@ export function createSettingsView(runtime) {
   );
 
   return (
-    <div data-settings-page={safeActiveSettingsPanel} className="space-y-4 pb-20 [&>section]:rounded-none [&>section]:border-0 [&>section]:shadow-none">
+    <div ref={settingsPanelRef} data-settings-page={safeActiveSettingsPanel} className="space-y-4 pb-20 [&>section]:rounded-none [&>section]:border-0 [&>section]:shadow-none">
       <fieldset disabled={isSavingPanel} className="contents">
       {safeActiveSettingsPanel === 'employee_reviews' && <EmployeeReviewSettings key={saveScope} company={currentCompany} canManage={canManageEmployeeReviewSettings} onSave={saveScopedSettings} />}
 
@@ -642,24 +669,15 @@ export function createSettingsView(runtime) {
 
       {safeActiveSettingsPanel === 'loyalty' && <section className="rounded-3xl border border-gray-100 bg-white p-4 shadow-sm hd-soft-red-outline">
         <div className="flex min-h-16 items-center justify-between gap-4 border-b border-gray-200 pb-3">
-          <span id="loyalty-status-label" className="text-sm font-bold text-gray-800">Trạng thái</span>
+          <span id="loyalty-status-label" className="text-sm font-bold text-gray-800">Tích điểm cho khách</span>
           <button type="button" role="switch" aria-labelledby="loyalty-status-label" aria-checked={loyaltyForm.customerLoyaltyEnabled} disabled={!canManageLoyaltySettings} onClick={() => setLoyaltyForm(prev => ({ ...prev, customerLoyaltyEnabled: !prev.customerLoyaltyEnabled }))} className="loyalty-power-switch" data-on={loyaltyForm.customerLoyaltyEnabled}>
             <span className="loyalty-power-switch__label" aria-hidden="true">{loyaltyForm.customerLoyaltyEnabled ? 'Bật' : 'Tắt'}</span>
             <span className="loyalty-power-switch__thumb" aria-hidden="true" />
           </button>
         </div>
         {showLoyaltySettings && (
-          <form onSubmit={handleLoyaltySettingSubmit} className="mt-4 space-y-3">
-            <label className="block text-xs font-bold text-gray-700">Kiểu tích điểm
-              <select value={loyaltyForm.loyaltyEarnMode || 'fixed'} onChange={event => setLoyaltyForm(prev => ({ ...prev, loyaltyEarnMode: event.target.value }))} className="mt-1 w-full rounded-lg border border-gray-300 bg-white p-3 text-sm">
-                <option value="fixed">Số tiền đổi điểm</option><option value="revenue_percent">% doanh thu đổi điểm</option>
-              </select>
-            </label>
-            {loyaltyForm.loyaltyEarnMode === 'revenue_percent' && <label className="block text-xs font-bold text-gray-700">Tỷ lệ thưởng trên doanh thu đơn hàng (%)
-              <input aria-label="Tỷ lệ tích điểm theo doanh thu" type="number" min="0" max="100" step="0.01" value={loyaltyForm.loyaltyRevenuePercent} onChange={event => setLoyaltyForm(prev => ({ ...prev, loyaltyRevenuePercent: event.target.value }))} className="mt-1 w-full rounded-lg border border-gray-300 p-3 text-sm" />
-            </label>}
-
-            <div className="grid grid-cols-2 gap-3">
+          <form onSubmit={handleLoyaltySettingSubmit} className="hd-settings-loyalty-form mt-4 space-y-3">
+            <div className="hd-settings-loyalty-values grid grid-cols-2 gap-3">
               <label className="block">
                 <span className="mb-1 block text-xs font-bold text-gray-500">Tiền để được 1 điểm</span>
                 <input
@@ -684,6 +702,15 @@ export function createSettingsView(runtime) {
                 <p className="mt-1 text-[9px] leading-3 font-normal text-gray-500">1 tích điểm đổi số {formatCurrency(loyaltyRedeemPreview)} vnd</p>
               </label>
             </div>
+
+            <label className="hd-settings-loyalty-mode block text-xs font-bold text-gray-700">Kiểu tích điểm
+              <select value={loyaltyForm.loyaltyEarnMode || 'fixed'} onChange={event => setLoyaltyForm(prev => ({ ...prev, loyaltyEarnMode: event.target.value }))} className="mt-1 w-full rounded-lg border border-gray-300 bg-white p-3 text-sm">
+                <option value="fixed">Số tiền đổi điểm</option><option value="revenue_percent">% doanh thu đổi điểm</option>
+              </select>
+            </label>
+            {loyaltyForm.loyaltyEarnMode === 'revenue_percent' && <label className="block text-xs font-bold text-gray-700">Tỷ lệ thưởng trên doanh thu đơn hàng (%)
+              <input aria-label="Tỷ lệ tích điểm theo doanh thu" type="number" min="0" max="100" step="0.01" value={loyaltyForm.loyaltyRevenuePercent} onChange={event => setLoyaltyForm(prev => ({ ...prev, loyaltyRevenuePercent: event.target.value }))} className="mt-1 w-full rounded-lg border border-gray-300 p-3 text-sm" />
+            </label>}
 
             <div className="rounded-2xl border border-amber-100 bg-amber-50/50 p-3">
               <div>
@@ -739,7 +766,7 @@ export function createSettingsView(runtime) {
               </div>
             )}
 
-            <button type="submit" disabled={isSavingLoyalty || !canManageLoyaltySettings} aria-busy={isSavingLoyalty} className="w-full rounded-xl bg-amber-500 py-3.5 text-sm font-black text-white shadow-md shadow-amber-500/20 disabled:opacity-60">
+            <button type="submit" disabled={isSavingLoyalty || !canManageLoyaltySettings} aria-busy={isSavingLoyalty} className="hd-settings-save w-full rounded-xl bg-amber-500 py-3.5 text-sm font-black text-white shadow-md shadow-amber-500/20 disabled:opacity-60">
               {isSavingLoyalty ? 'Đang lưu...' : 'Lưu'}
             </button>
           </form>
@@ -748,7 +775,7 @@ export function createSettingsView(runtime) {
 
 {safeActiveSettingsPanel === 'care' && <CustomerCareSettings key={saveScope} scope={saveScope} company={currentCompany} selected={careRuleId} onSelect={setCareRuleId} onSave={saveScopedSettings} canEdit={canManageCustomerCareSettings} />}
 
-      {safeActiveSettingsPanel === 'warehouse' && <section className="rounded-3xl border border-amber-100 bg-white p-4 shadow-sm hd-soft-red-outline">
+      {safeActiveSettingsPanel === 'warehouse' && <section className="hd-settings-warehouse rounded-3xl border border-amber-100 bg-white p-4 shadow-sm hd-soft-red-outline">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-start gap-3">
             <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-amber-50 text-amber-600">
@@ -778,14 +805,14 @@ export function createSettingsView(runtime) {
               </p>
               <p className="mt-1 text-xs text-gray-500">{'C\u00e0i \u1edf \u0111\u00e2y s\u1ebd \u00e1p d\u1ee5ng cho ph\u1ea7n phi\u1ebfu xu\u1ea5t kho tr\u00ean to\u00e0n h\u1ec7 th\u1ed1ng.'}</p>
             </div>
-            <span className={`rounded-full border px-2.5 py-1 text-[11px] font-black ${warehouseStatusClasses}`}>
+            <span className={`hd-settings-warehouse-status-label rounded-full border px-2.5 py-1 text-[11px] font-black ${warehouseStatusClasses}`}>
               {warehouseAutoCancelDaysPreview > 0 ? `${warehouseAutoCancelDaysPreview} ng\u00e0y` : 'T\u1eaft'}
             </span>
           </div>
         </div>
 
         {showWarehouseSettings && (
-          <form onSubmit={handleWarehouseSettingSubmit} className="mt-4 space-y-3">
+          <form onSubmit={handleWarehouseSettingSubmit} className="hd-settings-warehouse-body mt-4 space-y-3">
             <label className="block">
               <span className="mb-1 block text-xs font-bold text-gray-500">{'T\u1ef1 \u1ea9n sau bao nhi\u00eau ng\u00e0y'}</span>
               <div className="flex items-center overflow-hidden rounded-xl border border-amber-200 bg-amber-50">
@@ -805,6 +832,16 @@ export function createSettingsView(runtime) {
               <span className="mt-2 block text-xs font-bold text-gray-500">{'Nh\u1eadp 0 n\u1ebfu kh\u00f4ng mu\u1ed1n t\u1ef1 \u1ea9n \u0111\u01a1n \u0111\u1eb7t.'}</span>
             </label>
 
+            <div className="hd-warehouse-day-presets" role="group" aria-label="Chọn nhanh số ngày tự ẩn">
+              {[0, 1, 3, 7].map(days => (
+                <button key={days} type="button" disabled={!canManageWarehouseSettings}
+                  aria-pressed={(warehouseForm.warehouseOrderAutoCancelDays.trim() || '0') === String(days)}
+                  onClick={() => setWarehouseForm(previous => ({ ...previous, warehouseOrderAutoCancelDays: String(days) }))}>
+                  {days === 0 ? 'Không ẩn' : days + ' ngày'}
+                </button>
+              ))}
+            </div>
+
             {warehouseSaveStatus && (
               <div className="rounded-xl border border-amber-100 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-700">
                 {warehouseSaveStatus}
@@ -814,7 +851,7 @@ export function createSettingsView(runtime) {
             <button
               type="submit"
               disabled={!canManageWarehouseSettings}
-              className="w-full rounded-xl bg-amber-500 py-3.5 text-sm font-black text-white shadow-md shadow-amber-500/20 disabled:opacity-60"
+              className="hd-settings-save w-full rounded-xl bg-amber-500 py-3.5 text-sm font-black text-white shadow-md shadow-amber-500/20 disabled:opacity-60"
             >
               {'L\u01b0u c\u00e0i \u0111\u1eb7t xu\u1ea5t kho'}
             </button>
@@ -905,7 +942,7 @@ export function createSettingsView(runtime) {
             <button
               type="submit"
               disabled={!canManageSalaryAdvanceSettings}
-              className="w-full rounded-xl bg-orange-500 py-3.5 text-sm font-black text-white shadow-md shadow-orange-500/20 disabled:opacity-60"
+              className="hd-settings-save w-full rounded-xl bg-orange-500 py-3.5 text-sm font-black text-white shadow-md shadow-orange-500/20 disabled:opacity-60"
             >
               Lưu
             </button>
@@ -1055,7 +1092,7 @@ export function createSettingsView(runtime) {
         />
       )}
 
-      {safeActiveSettingsPanel === 'backup' && <section className="rounded-3xl border border-sky-100 bg-white p-4 shadow-sm hd-soft-red-outline">
+      {safeActiveSettingsPanel === 'data' && (canBackupData || canRestoreData) && <section className="hd-settings-backup-card rounded-3xl border border-sky-100 bg-white p-4 shadow-sm hd-soft-red-outline">
         <div className="flex items-start gap-3">
           <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-sky-50 text-sky-600">
             <ArchiveRestore size={21} />
@@ -1065,21 +1102,6 @@ export function createSettingsView(runtime) {
             <p className="mt-1 text-xs leading-5 text-gray-500">
               Tạo file sao lưu toàn bộ dữ liệu công ty để cất riêng. Khi khôi phục, app chỉ thêm hoặc cập nhật dữ liệu trùng ID, không tự xóa dữ liệu hiện có.
             </p>
-            <div className={`mt-3 rounded-xl border px-3 py-2 text-xs font-bold ${
-              todayAutoBackupState?.status === 'saved'
-                ? 'border-emerald-100 bg-emerald-50 text-emerald-700'
-                : todayAutoBackupState?.status === 'failed'
-                  ? 'border-red-100 bg-red-50 text-red-700'
-                  : 'border-amber-100 bg-amber-50 text-amber-700'
-            }`}>
-              {todayAutoBackupState?.status === 'saved'
-                ? `Tự động hằng ngày: đã sao lưu hôm nay (${todayAutoBackupState.recordCount || 0} bản ghi).`
-                : todayAutoBackupState?.status === 'manual_required'
-                  ? 'Tự động hằng ngày: thiết bị này không cho ghi file nền, hãy bấm Sao lưu thủ công.'
-                  : todayAutoBackupState?.status === 'failed'
-                    ? `Tự động hằng ngày: ${todayAutoBackupState.message || 'chưa sao lưu được hôm nay.'}`
-                    : 'Tự động hằng ngày: sẽ chạy sau khi app mở và tải xong dữ liệu.'}
-            </div>
             <input
               ref={backupFileInputRef}
               type="file"
@@ -1092,7 +1114,7 @@ export function createSettingsView(runtime) {
                 {backupStatus}
               </div>
             )}
-            <div className="mt-4 grid grid-cols-2 gap-3">
+            <div className="hd-settings-backup-actions mt-4 grid grid-cols-2 gap-3">
               <button
                 type="button"
                 onClick={handleCreateBackupFile}
@@ -1112,11 +1134,26 @@ export function createSettingsView(runtime) {
                 {isRestoringBackup ? 'Đang khôi phục...' : 'Khôi phục'}
               </button>
             </div>
+            <div className={`hd-settings-backup-status mt-3 rounded-xl border px-3 py-2 text-xs font-bold ${
+              todayAutoBackupState?.status === 'saved'
+                ? 'border-emerald-100 bg-emerald-50 text-emerald-700'
+                : todayAutoBackupState?.status === 'failed'
+                  ? 'border-red-100 bg-red-50 text-red-700'
+                  : 'border-amber-100 bg-amber-50 text-amber-700'
+            }`}>
+              {todayAutoBackupState?.status === 'saved'
+                ? `Tự động hằng ngày: đã sao lưu hôm nay (${todayAutoBackupState.recordCount || 0} bản ghi).`
+                : todayAutoBackupState?.status === 'manual_required'
+                  ? 'Tự động hằng ngày: thiết bị này không cho ghi file nền, hãy bấm Sao lưu thủ công.'
+                  : todayAutoBackupState?.status === 'failed'
+                    ? `Tự động hằng ngày: ${todayAutoBackupState.message || 'chưa sao lưu được hôm nay.'}`
+                    : 'Tự động hằng ngày: sẽ chạy sau khi app mở và tải xong dữ liệu.'}
+            </div>
           </div>
         </div>
       </section>}
 
-      {safeActiveSettingsPanel === 'reset' && <section className="rounded-3xl border border-red-100 bg-white p-4 shadow-sm hd-soft-red-outline">
+      {safeActiveSettingsPanel === 'data' && canResetCompanyData && <section className="hd-settings-reset-card rounded-3xl border border-red-100 bg-white p-4 shadow-sm hd-soft-red-outline">
         <div className="flex items-start gap-3">
           <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-red-50 text-red-600">
             <Database size={21} />
@@ -1126,7 +1163,7 @@ export function createSettingsView(runtime) {
             <p className="mt-1 text-xs text-gray-500">Xóa dữ liệu demo/vận hành để bắt đầu mới hoàn toàn. Tài khoản nhân sự và cài đặt công ty vẫn được giữ lại.</p>
             <div className="mt-4 rounded-2xl border border-red-100 bg-red-50 p-3">
               <div className="flex items-center justify-between gap-3">
-                <p className="text-[11px] font-black uppercase text-red-700">Chọn phạm vi reset</p>
+                <p className="text-[11px] font-black uppercase text-red-700">Chọn phạm vi reset <span className="hd-settings-reset-count">{selectedResetScopes.length} mục</span></p>
                 <button
                   type="button"
                   onClick={() => setSelectedResetScopes(prev => (
@@ -1137,13 +1174,15 @@ export function createSettingsView(runtime) {
                   {selectedResetScopes.length === RESET_DATA_SCOPE_OPTIONS.length ? 'Bỏ chọn' : 'Chọn tất cả'}
                 </button>
               </div>
-              <div className="mt-3 grid grid-cols-2 gap-2">
+              <div className="hd-settings-reset-options mt-3 grid grid-cols-2 gap-2">
                 {RESET_DATA_SCOPE_OPTIONS.map((scope) => {
                   const checked = selectedResetScopes.includes(scope.id);
                   return (
                     <button
                       key={scope.id}
                       type="button"
+                      aria-pressed={checked}
+                      aria-description={scope.description || undefined}
                       onClick={() => toggleResetScope(scope.id)}
                       className={`rounded-2xl border px-3 py-2.5 text-left transition ${checked ? 'border-red-300 bg-white text-red-700 shadow-sm' : 'border-red-100 bg-red-50/50 text-red-400'}`}
                     >
@@ -1154,7 +1193,7 @@ export function createSettingsView(runtime) {
                         <span className="min-w-0">
                           <span className="block text-[12px] font-black leading-4">{scope.label}</span>
                           {scope.description && (
-                            <span className={`mt-1 block text-[10px] font-bold leading-4 ${checked ? 'text-red-500' : 'text-red-300'}`}>
+                            <span aria-hidden="true" className={`hd-settings-reset-option-description mt-1 block text-[10px] font-bold leading-4 ${checked ? 'text-red-500' : 'text-red-300'}`}>
                               {scope.description}
                             </span>
                           )}
@@ -1164,7 +1203,15 @@ export function createSettingsView(runtime) {
                   );
                 })}
               </div>
-              <div className="mt-3 rounded-2xl border border-red-100 bg-white p-3">
+              <details className="hd-settings-reset-scope-details">
+                <summary>Chi tiết từng phạm vi</summary>
+                <dl>
+                  {RESET_DATA_SCOPE_OPTIONS.map(scope => scope.description && (
+                    <div key={scope.id}><dt>{scope.label}</dt><dd>{scope.description}</dd></div>
+                  ))}
+                </dl>
+              </details>
+              <div className="hd-settings-reset-dates mt-3 rounded-2xl border border-red-100 bg-white p-3">
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-[11px] font-black uppercase tracking-[0.14em] text-red-700">Thời gian cần xóa</p>
                   <button
@@ -1218,7 +1265,7 @@ export function createSettingsView(runtime) {
               type="button"
               onClick={handleResetDemoData}
               disabled={isResetting}
-              className="mt-4 w-full rounded-xl bg-red-600 py-3.5 text-sm font-black text-white shadow-md shadow-red-500/20 disabled:cursor-not-allowed disabled:opacity-60"
+              className="hd-settings-reset-submit mt-4 w-full rounded-xl bg-red-600 py-3.5 text-sm font-black text-white shadow-md shadow-red-500/20 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {isResetting ? 'Đang reset dữ liệu...' : 'Reset dữ liệu'}
             </button>

@@ -1,0 +1,184 @@
+.hd-auth-input-with-icon > svg { display: none; }
+
+.hd-chat-payment-day {
+  display: block;
+  width: fit-content;
+  margin: 1px auto 9px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #edf3ee;
+  color: #506a5a;
+  font-size: 11px;
+  font-weight: 650;
+}
+
+@media (max-width: 767px) {
+  .hd-auth-layout .hd-auth-sheet .hd-auth-input-with-icon {
+    position: relative;
+    display: flex;
+    align-items: center;
+    min-width: 0;
+  }
+
+  .hd-auth-input-with-icon > svg {
+    display: block;
+    position: absolute;
+    z-index: 2;
+    inset-inline-start: 13px;
+    color: #48735a;
+    pointer-events: none;
+  }
+
+  .hd-auth-layout .hd-auth-sheet .hd-auth-input-with-icon input:not([readonly]) {
+    padding-inline-start: 38px;
+  }
+
+  .hd-auth-layout .hd-auth-sheet :is(.hd-auth-input-with-icon input, #hd-recovery-identifier) {
+    border: 1px solid #a9cbb4;
+    border-radius: 13px;
+    background: #fbfdfb;
+  }
+
+  .hd-auth-layout .hd-auth-sheet .hd-auth-choices {
+    padding: 4px;
+    background: #f0f6f1;
+  }
+
+  .hd-auth-layout .hd-auth-sheet .hd-auth-choices > button[aria-pressed="true"] {
+    color: #135b35;
+  }
+
+  .hd-auth-layout .hd-auth-sheet :is(.hd-auth-account-links, .hd-auth-register-return) button {
+    min-height: 40px;
+  }
+
+  .hd-auth-layout .hd-auth-sheet .hd-auth-account-links {
+    margin-block-start: 5px;
+    padding-inline: 2px;
+  }
+
+  .hd-auth-layout[data-auth-screen="register"] .hd-auth-sheet > div {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+  }
+
+  .hd-auth-layout[data-auth-screen="register"] .hd-auth-sheet .hd-auth-register-return {
+    margin-block-start: auto;
+    padding-block-start: 10px;
+  }
+
+  .hd-auth-layout[data-auth-screen="recover"] .hd-auth-recovery-card .hd-auth-choices {
+    margin-block-end: 8px;
+  }
+
+  .hd-auth-layout[data-auth-screen="recover"] .hd-auth-sheet .hd-auth-recovery-back {
+    color: #19613a;
+  }
+
+  .hd-auth-layout[data-auth-screen="reset-email"] .hd-auth-sheet form {
+    margin-block-start: 4px;
+  }
+
+  [data-mobile-template] .hd-chat-payment-card {
+    width: min(100%, 334px);
+    margin-inline: auto;
+  }
+
+  [data-mobile-template] .hd-chat-payment-card .hd-chat-payment-facts {
+    padding-block: 9px 7px;
+  }
+
+  [data-mobile-template] .hd-messaging .hd-chat-conversation {
+    min-block-size: 54px;
+    border-bottom-color: #e8f0e9;
+  }
+
+  .hd-order-detail-layer .hd-invoice-detail-sheet {
+    padding-block-start: 15px;
+    border-radius: 19px 19px 0 0;
+    background: #fff;
+  }
+
+  .hd-order-detail-layer .hd-invoice-status {
+    gap: 5px;
+    padding: 8px;
+    background: #f7faf7;
+  }
+
+  .hd-order-detail-layer .hd-invoice-actions > button {
+    min-height: 44px;
+    border-radius: 12px;
+  }
+
+  .hd-order-detail-layer .hd-invoice-actions > .hd-invoice-payment {
+    min-height: 48px;
+    background: var(--template-banner);
+  }
+
+  [data-mobile-template] .business-report-kpi-grid .business-report-kpi {
+    height: auto;
+    min-height: 86px;
+    padding: 9px 10px;
+    border-color: #e1eee5;
+  }
+
+  [data-mobile-template] .business-report-kpi-grid .business-report-kpi__metric-row {
+    flex-wrap: wrap;
+    row-gap: 1px;
+    white-space: normal;
+  }
+
+  [data-mobile-template] .business-report-content .business-report-panel {
+    border-color: #e4eee6;
+    box-shadow: none;
+  }
+
+  [data-mobile-template] .business-report-content :is(.business-report-alert, .business-report-insight) {
+    align-items: center;
+    padding-block: 7px;
+  }
+
+  [data-mobile-template] .hd-price-matrix [data-price-kind] {
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+  }
+
+  [data-mobile-template] .hd-price-matrix [data-price-kind="priced"] {
+    box-shadow: inset 0 0 0 1px #c9e5d1;
+  }
+
+  [data-mobile-template] .hd-quote-editor .hd-quote-customers {
+    padding-block: 3px;
+  }
+
+  [data-mobile-template] .hd-quote-editor .hd-quote-customers > button {
+    min-height: 44px;
+    border: 1px solid #e5efe7;
+  }
+
+  [data-mobile-template] .hd-quote-workspace:has(.hd-quote-actions) {
+    display: flex;
+    flex-direction: column;
+    min-height: 100%;
+    padding-block-end: 6px;
+  }
+
+  [data-mobile-template] .hd-quote-workspace > fieldset:has(.hd-quote-actions),
+  [data-mobile-template] .hd-quote-editor:has(.hd-quote-actions),
+  [data-mobile-template] .hd-quote-editor > div:has(> .hd-quote-actions) {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+  }
+
+  [data-mobile-template] .hd-quote-editor .hd-quote-actions {
+    margin-block-start: auto;
+    border-top: 1px solid #e3eee6;
+  }
+
+  .hd-template-sheet > .hd-quote-review .hd-quote-review-totals {
+    border-bottom: 1px solid #dcebe0;
+    padding-block: 4px 8px;
+  }
+}

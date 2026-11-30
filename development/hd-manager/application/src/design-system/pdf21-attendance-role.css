@@ -1,0 +1,297 @@
+@media (min-width: 768px) {
+  .hd-attendance-date-count,
+  .hd-attendance-summary-date > svg,
+  .hd-attendance-edit-monogram,
+  .hd-attendance-edit-department {
+    display: none;
+  }
+}
+
+@media (max-width: 767px) {
+  .hd-attendance-date-line {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 3px 7px;
+    margin-bottom: 5px;
+  }
+  .hd-attendance-date-count {
+    color: inherit;
+    font-size: 11px;
+    font-weight: 650;
+  }
+  [data-mobile-template] .hd-attendance-summary .hd-attendance-summary-date {
+    gap: 5px;
+    min-height: 35px;
+    margin: 0;
+    padding: 4px 8px;
+  }
+  [data-mobile-template] .hd-attendance-team .hd-attendance-summary > .grid {
+    gap: 5px;
+  }
+  [data-mobile-template] .hd-attendance-team .hd-attendance-summary > .grid > div {
+    min-height: 48px;
+    border-radius: 11px;
+  }
+  [data-mobile-template] .hd-attendance-team .hd-attendance-summary > .grid > div > p:first-child {
+    font-size: 10px;
+  }
+  [data-mobile-template] .hd-attendance-team [data-attendance-self] > h2 {
+    margin-top: 0;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--template-line);
+  }
+  [data-mobile-template] .hd-attendance-team [data-attendance-self] > .flex.flex-col {
+    gap: 6px;
+  }
+  [data-mobile-template] .hd-attendance-self-identity {
+    grid-template-columns: 34px minmax(0, 1fr) auto;
+    grid-template-rows: auto auto auto;
+  }
+  [data-mobile-template] .hd-attendance-self-identity > .hd-attendance-monogram {
+    grid-row: 1 / span 3;
+  }
+  [data-mobile-template] .hd-attendance-self-identity > .hd-attendance-self-name {
+    overflow-wrap: anywhere;
+  }
+  [data-mobile-template] .hd-attendance-self-identity > .hd-attendance-self-department {
+    margin-top: 2px;
+  }
+  [data-mobile-template] .hd-attendance-self-identity > .hd-attendance-status-chip:last-child {
+    grid-area: 1 / 3 / span 2 / 4;
+    align-self: start;
+    max-width: 100px;
+    margin: 0;
+    text-align: center;
+  }
+  [data-mobile-template] .hd-attendance-self-times {
+    gap: 6px;
+  }
+  [data-mobile-template] .hd-attendance-self-actions > button:first-child:not(:only-child) {
+    flex-grow: 1.55;
+  }
+  [data-mobile-template] .hd-attendance-self-actions > button {
+    padding-block: 8px;
+    min-height: 42px;
+  }
+  [data-mobile-template] .hd-attendance-roster {
+    padding: 8px;
+    border: 1px solid var(--template-line);
+    border-radius: 16px;
+    background: var(--template-paper);
+  }
+  [data-mobile-template] .hd-attendance-roster__title {
+    gap: 5px;
+    padding: 2px 0 5px;
+    border-bottom: 1px solid var(--template-line);
+  }
+  [data-mobile-template] .hd-attendance-roster__title > button {
+    min-height: 40px;
+    padding: 4px 7px;
+    border-radius: 999px;
+    background: var(--template-soft);
+    font-size: 11px;
+  }
+  [data-mobile-template] .hd-attendance-department-heading {
+    padding: 6px 4px 0;
+    color: var(--template-muted);
+    font-size: 11px;
+    letter-spacing: .035em;
+    text-transform: uppercase;
+  }
+  [data-mobile-template] .hd-attendance-team .hd-attendance-roster-card {
+    padding: 7px 8px;
+    border-color: var(--template-line);
+    border-radius: 12px;
+  }
+  [data-mobile-template] .hd-attendance-roster-identity {
+    gap: 5px;
+  }
+  [data-mobile-template] .hd-attendance-roster-identity > div:first-child {
+    column-gap: 6px;
+  }
+  [data-mobile-template] .hd-attendance-roster-identity > div:first-child > p {
+    margin-top: 2px;
+    overflow-wrap: anywhere;
+  }
+  [data-mobile-template] .hd-attendance-roster-identity .hd-attendance-status-chip {
+    padding: 2px 7px;
+  }
+  [data-mobile-template] .hd-attendance-roster-identity > button {
+    min-height: 36px;
+    padding: 4px 7px;
+  }
+  [data-mobile-template] .hd-attendance-roster-card[data-empty-times] .hd-attendance-roster-times > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 1px 4px;
+    padding: 4px 7px;
+  }
+  [data-mobile-template] .hd-attendance-roster-card[data-empty-times] .hd-attendance-roster-times > div > p:first-child {
+    margin-bottom: 0;
+  }
+  [data-mobile-template] .hd-attendance-roster-card[data-empty-times] .hd-attendance-roster-times > div > p:last-child {
+    grid-column: 1 / -1;
+    margin-top: 0;
+    font-size: 10px;
+  }
+  [data-mobile-template] .hd-attendance-roster-card-actions > button {
+    min-height: 38px;
+    padding-block: 5px;
+  }
+  [data-mobile-template] .hd-attendance-team .hd-attendance-roster-footer {
+    padding: 5px 0;
+  }
+  [data-mobile-template] .hd-attendance-team .hd-attendance-bulk-actions {
+    grid-template-columns: minmax(0, 1fr) minmax(75px, auto) minmax(75px, auto);
+    align-items: center;
+    gap: 4px;
+    padding: 6px;
+  }
+  [data-mobile-template] .hd-attendance-bulk-actions .hd-attendance-bulk-label {
+    grid-column: auto;
+    line-height: 1.3;
+  }
+  [data-mobile-template] .hd-attendance-bulk-actions > button {
+    min-height: 39px;
+    padding: 4px 6px;
+    font-size: 12px;
+  }
+
+  .hd-attendance-edit-identity {
+    display: grid;
+    grid-template-columns: 33px minmax(0, 1fr);
+    align-items: center;
+    gap: 7px;
+    padding: 7px 9px;
+    border: 1px solid var(--template-line, #dce8df);
+    border-radius: 12px;
+    background: var(--template-soft, #f0f7f1);
+  }
+  .hd-attendance-edit-monogram {
+    display: grid;
+    min-height: 33px;
+    place-items: center;
+    border-radius: 9px;
+    background: #dceee2;
+    color: #175c33;
+    font-weight: 800;
+  }
+  .hd-attendance-edit-department {
+    color: var(--template-ink, #163b26);
+    font-size: 12px;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+  }
+  .hd-attendance-edit-identity .hd-attendance-edit-date {
+    padding: 1px 0 0;
+    background: none;
+    font-size: 11px;
+  }
+  .hd-template-sheet:has(> .hd-attendance-edit-form) .hd-template-sheet__eyebrow {
+    font-size: 12px;
+    letter-spacing: .02em;
+    text-transform: none;
+  }
+  .hd-template-sheet:has(> .hd-attendance-bulk-time) .hd-attendance-bulk-scope {
+    padding: 8px 10px;
+    border-left: 3px solid #83b896;
+  }
+  .hd-attendance-bulk-scope > p:first-child > strong {
+    padding-inline-end: 2px;
+    color: #1a6940;
+    font-size: 17px;
+  }
+  .hd-template-sheet :is(.hd-attendance-sheet-actions.flex, .hd-attendance-sheet-actions.grid) {
+    display: grid;
+    grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr);
+    align-items: stretch;
+  }
+  .hd-template-sheet .hd-attendance-sheet-actions > button {
+    min-width: 0;
+    min-height: 44px;
+    padding-inline: 6px;
+  }
+
+  [data-mobile-template]:has(.hd-role-editor) .hd-header-context:has(h1) {
+    min-width: 0;
+  }
+  [data-mobile-template]:has(.hd-role-editor) .hd-header-context > h1 {
+    font-size: clamp(15px, 5.2vw, 20px);
+    line-height: 1.2;
+  }
+  .hd-role-editor .hd-role-scope-actions .hd-role-scope-copy > p {
+    margin-top: 2px;
+    font-size: 11px;
+  }
+  .hd-role-editor .hd-role-scope-copy .hd-role-scope-tags {
+    gap: 3px;
+    margin-top: 4px;
+  }
+  .hd-role-editor .hd-role-scope-tags > span {
+    padding: 2px 5px;
+    background: var(--template-paper);
+    line-height: 1.3;
+  }
+  .hd-role-groups .hd-role-group-heading {
+    align-items: center;
+    grid-template-columns: 25px minmax(0, 1fr) auto;
+    padding: 4px 5px;
+  }
+  .hd-role-groups .hd-role-group-heading::before {
+    width: 25px;
+  }
+  .hd-role-groups .hd-role-group-heading > div > h4 {
+    scroll-margin-block-start: 112px;
+  }
+  .hd-role-groups .hd-role-group-heading > span {
+    padding: 3px 6px;
+    color: #175e37;
+    background: #def2e5;
+  }
+  .hd-role-groups [data-role-group="system"] .hd-role-group-heading > div > p {
+    color: #884254;
+  }
+  .hd-role-group-card > .space-y-2 {
+    margin-top: 3px;
+  }
+  .hd-role-editor [data-role-module] > div:first-child {
+    column-gap: 5px;
+  }
+  .hd-role-editor [data-role-module] > div:first-child > div > div {
+    gap: 3px;
+  }
+  .hd-role-editor .hd-role-module-count {
+    padding: 1px 4px;
+    background: var(--template-soft);
+  }
+  .hd-role-editor [data-role-granted="true"] .hd-role-module-count {
+    color: #1b603c;
+    background: #e8f6ec;
+  }
+  .hd-role-editor .hd-role-save-actions {
+    gap: 5px;
+  }
+  .hd-role-editor .hd-role-save-actions > p:first-child {
+    padding-inline: 3px;
+  }
+  .hd-role-action-list .hd-role-sheet-toolbar {
+    flex-wrap: wrap;
+    gap: 4px;
+    padding-block: 1px 4px;
+    border-bottom: 1px solid var(--template-line, #dce8df);
+  }
+  .hd-role-action-list .hd-role-sheet-toolbar > div {
+    margin-inline-start: auto;
+  }
+  .hd-role-action-list .hd-role-sheet-toolbar button {
+    min-height: 38px;
+    padding-inline: 8px;
+  }
+  .hd-role-action-list > .hd-role-sheet-results > button {
+    min-height: 40px;
+    font-size: 12px;
+  }
+}
+

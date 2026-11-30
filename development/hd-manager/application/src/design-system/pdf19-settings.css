@@ -1,0 +1,233 @@
+/* Settings directory and profile layouts based on the supplied PDF. */
+.hd-profile-bank-icon { display: none; }
+
+.hd-profile-salary-sheet {
+  display: grid;
+  gap: 12px;
+}
+
+@media (max-width: 767px) {
+  .hd-shell--staff[data-mobile-template] .hd-settings-directory { gap: 8px; }
+  .hd-shell--staff[data-mobile-template] .hd-settings-identity { padding-block: 10px; }
+  .hd-settings-directory section h2 { margin-bottom: 4px; }
+  .hd-settings-directory .hd-settings-tiles { gap: 5px; }
+  .hd-shell--staff[data-mobile-template] .hd-settings-directory button[data-panel] {
+    grid-template-columns: 28px minmax(0, 1fr) 12px;
+    align-content: center;
+    min-height: 48px;
+    padding: 5px 7px;
+    gap: 6px;
+    border-radius: 12px;
+  }
+  .hd-settings-directory button[data-panel] > span:first-child {
+    width: 28px;
+    height: 28px;
+    border-radius: 9px;
+  }
+  .hd-settings-directory button[data-panel] > span:nth-child(2) {
+    grid-area: 1 / 2;
+  }
+  .hd-settings-directory button[data-panel] > span:nth-child(2) > span {
+    margin-top: 0;
+    line-height: 1.3;
+  }
+  .hd-settings-directory button[data-panel] > span:nth-child(2) > span:last-child { font-size: 10px; }
+  .hd-settings-directory button[data-panel] > svg {
+    grid-area: 1 / 3;
+    width: 12px;
+  }
+
+  [data-settings-page="security"] .hd-identity-security-options > :is(button, div) {
+    min-height: 44px;
+    padding: 7px 10px;
+    border-color: #e8edea;
+    background: #fafcfb;
+  }
+  [data-settings-page="security"] .hd-identity-security-options > .hd-identity-security-device {
+    margin-top: 3px;
+    padding: 10px;
+    border-color: #dfece3;
+    background: #f0f7f2;
+  }
+  [data-settings-page="security"] .hd-identity-security-device > button {
+    border-radius: 8px;
+    padding: 5px 8px;
+    background: #fdf0ee;
+  }
+  [data-settings-page="security"] .hd-identity-security-options > button.text-red-600 {
+    border-color: #f3d8d5;
+    background: #fff7f6;
+  }
+
+  [data-bank-accounts="list"] > p:first-child { padding-block: 4px 0; }
+  [data-bank-accounts="list"] .hd-bank-account-list { gap: 8px; }
+  [data-bank-accounts="list"] [data-bank-account-card] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(88px, auto);
+    gap: 7px;
+    align-items: start;
+    min-height: 108px;
+  }
+  [data-bank-accounts="list"] [data-bank-account-card] .hd-bank-account-open {
+    display: grid;
+    grid-template-columns: 14px minmax(0, 1fr) 12px;
+    gap: 5px;
+    min-width: 0;
+    min-height: 84px;
+    align-items: start;
+    padding-block: 0;
+  }
+  .hd-bank-account-open > svg { width: 14px; }
+  .hd-bank-account-open .hd-bank-account-icon { margin-top: 1px; }
+  .hd-bank-account-copy .hd-bank-account-name { font-size: 14px; }
+  .hd-bank-account-copy .hd-bank-account-number { overflow-wrap: anywhere; }
+  .hd-bank-account-copy .hd-bank-account-owner {
+    font-size: 10px;
+    text-transform: uppercase;
+  }
+  [data-bank-account-card] > :is(.hd-bank-account-primary, .hd-bank-account-default) {
+    padding: 5px 6px;
+    border-radius: 999px;
+    font-size: 10px;
+    line-height: 1.2;
+    text-align: center;
+  }
+  [data-bank-account-card] > .hd-bank-account-default {
+    min-height: 42px;
+    max-width: 118px;
+  }
+
+  [data-settings-page="loyalty"] section > div:first-child:has(.loyalty-power-switch),
+  [data-settings-page="salary_advance"] section > div:first-child:has(.loyalty-power-switch) {
+    min-height: 46px;
+    padding-bottom: 5px;
+  }
+  [data-settings-page="loyalty"] .hd-settings-loyalty-form { margin-top: 8px; }
+  .hd-settings-loyalty-mode > select { min-height: 42px; padding: 7px 9px; }
+
+  .hd-customer-care-list [data-care-rule] { min-height: 51px; }
+  .hd-customer-care-list [data-care-rule="inactive"] .hd-customer-care-icon,
+  .hd-customer-care-list [data-care-rule="holiday"] .hd-customer-care-icon {
+    color: #945713;
+    background: #fef0d6;
+  }
+  .hd-customer-care-list [data-care-rule="first_order"] .hd-customer-care-icon {
+    color: #245aab;
+    background: #e9f1ff;
+  }
+  .hd-customer-care-list [data-care-rule="birthday"] .hd-customer-care-icon {
+    color: #9b3973;
+    background: #f9e8f3;
+  }
+  .hd-customer-care-list [data-care-rule="payment"] .hd-customer-care-icon {
+    color: #6741ad;
+    background: #f0eaff;
+  }
+
+  #advance-config-form > label:first-child {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(115px, 1fr);
+    align-items: center;
+    gap: 6px;
+  }
+  #advance-config-form > label:first-child > span { margin: 0; }
+  #advance-config-form > label:first-child > span:last-child { grid-column: 1 / -1; }
+  #advance-config-form > label:first-child > input { min-height: 42px; padding: 6px; }
+
+  .hd-settings-warehouse:has(.hd-settings-warehouse-body) {
+    display: flex;
+    flex-direction: column;
+    min-height: max(500px, calc(100dvh - 232px - var(--hd-safe-bottom, 0px)));
+  }
+  .hd-settings-warehouse-body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+  }
+  .hd-settings-warehouse-body .hd-settings-save {
+    margin-top: auto;
+    margin-bottom: 0;
+  }
+
+  [data-settings-page="data"] :is(.hd-settings-backup-card, .hd-settings-reset-card) > div {
+    column-gap: 8px;
+  }
+  .hd-settings-backup-actions { margin-top: 8px; gap: 6px; }
+  .hd-settings-backup-actions > button { min-height: 44px; padding: 5px; }
+  .hd-settings-backup-actions > button:first-child { background: var(--template-banner) !important; }
+  .hd-settings-backup-actions > button:last-child { color: #175e41; border-color: #d7e8df; background: #f4f9f6; }
+  .hd-settings-reset-card > div > div:last-child > div:has(.hd-settings-reset-options) {
+    margin-top: 7px;
+    padding: 6px;
+    border-radius: 12px;
+  }
+  .hd-settings-reset-options { margin-top: 6px; }
+  .hd-settings-reset-options > button {
+    min-height: 42px;
+    padding: 4px 5px;
+    border-radius: 9px;
+  }
+  .hd-settings-reset-options > button > span > span:last-child > span + span { margin-top: 1px; }
+  .hd-settings-reset-dates { margin-top: 6px; padding: 6px; }
+  .hd-settings-reset-dates :is(label, input) { min-width: 0; }
+  .hd-settings-reset-dates input { padding: 5px; min-height: 38px; }
+  .hd-settings-reset-submit { margin-top: 8px; }
+
+  .hd-shell--staff[data-mobile-template] .hd-profile-workspace .hd-profile-banner {
+    margin-block-start: 0;
+    padding: 10px var(--hd-page-x, 20px) 13px;
+  }
+  .hd-profile-workspace .hd-profile-banner > div { gap: 10px; }
+  .hd-profile-workspace .hd-profile-banner > div > div:first-child {
+    width: 48px;
+    height: 48px;
+    border-radius: 14px;
+    background: #fff;
+    color: #17643d;
+  }
+  .hd-profile-workspace .hd-profile-banner h2 { margin-top: 2px; }
+  .hd-profile-workspace .hd-profile-editor { padding: 10px 12px; border-radius: 18px; }
+  .hd-profile-workspace .hd-profile-editor > * + * { margin-block-start: 7px; }
+  .hd-profile-editor .hd-profile-editor-heading h3 { font-size: 15px; }
+  .hd-profile-editor .hd-profile-editor-heading p { margin-top: 0; }
+  .hd-profile-workspace .hd-profile-editor :is(input:not([type="file"]), textarea) {
+    min-width: 0;
+    min-height: 42px;
+    padding: 8px 10px;
+    border-color: #e1ebe5;
+    background: #f5f8f6;
+  }
+  .hd-profile-editor .hd-profile-avatar-settings { padding: 7px; gap: 8px; }
+  .hd-profile-editor .hd-profile-avatar-settings > div:first-child { width: 40px; height: 40px; }
+  .hd-profile-editor .hd-profile-avatar-settings button { min-height: 38px; }
+  .hd-profile-editor .hd-profile-bank {
+    grid-template-columns: 28px minmax(0, 1fr) 20px;
+    grid-template-rows: auto auto;
+    gap: 3px 7px;
+    background: linear-gradient(140deg, #143581, #275bab);
+    color: #fff;
+  }
+  .hd-profile-editor .hd-profile-bank > span { grid-area: 1 / 2; color: #e5eeff; }
+  .hd-profile-editor .hd-profile-bank > strong { grid-area: 2 / 2; overflow-wrap: anywhere; }
+  .hd-profile-editor .hd-profile-bank > .hd-profile-bank-icon { display: block; grid-area: 1 / 1 / 3; }
+  .hd-profile-editor .hd-profile-bank > .hd-profile-bank-arrow { grid-area: 1 / 3 / 3; }
+  .hd-shell--staff[data-mobile-template] .hd-profile-editor > button[type="submit"]:not(:disabled) {
+    background: var(--template-banner) !important;
+  }
+  .hd-profile-company-preview { gap: 10px; padding: 8px 10px; background: #f4f8f5; }
+  .hd-profile-company-preview > div:first-child { width: 44px; height: 44px; border-radius: 12px; }
+  .hd-profile-company-preview > div > p:nth-child(2) { font-size: 16px; }
+  .hd-profile-editor--company .hd-profile-company-name { grid-column: span 1; min-width: 0; }
+  .hd-profile-editor--company .hd-profile-company-name + div:has(> input) { min-width: 0; }
+
+  .hd-template-sheet:has(> .hd-profile-salary-sheet) { padding-inline: var(--hd-page-x, 20px); }
+  .hd-profile-salary-sheet { gap: 8px; }
+  .hd-profile-salary-sheet .hd-template-field > :is(select, input) {
+    min-height: 44px;
+    padding: 8px 10px;
+    border-radius: 12px;
+    background: #f5f8f6;
+  }
+  .hd-profile-salary-sheet > div:last-child { grid-template-columns: 1fr 1.55fr; }
+}
+

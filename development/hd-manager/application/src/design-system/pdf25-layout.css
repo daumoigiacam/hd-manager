@@ -1,0 +1,172 @@
+.hd-auth-heading-back { display: none; }
+
+@media (max-width: 767px) {
+  .hd-auth-layout .hd-auth-intro > .hd-auth-heading-back {
+    display: inline-grid;
+    place-items: center;
+    inline-size: 44px;
+    block-size: 44px;
+    padding: 0;
+    margin-block-end: 5px;
+    border: 1px solid #ffffff35;
+    border-radius: 50%;
+    color: white;
+    background: #ffffff20;
+  }
+
+  .hd-auth-intro:has(.hd-auth-heading-back) > .hd-login-brand-logo { display: none; }
+  .hd-auth-heading-back:focus-visible { outline: 2px solid white; outline-offset: 2px; }
+
+  .hd-auth-layout[data-auth-screen="register-email"] .hd-auth-sheet {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .hd-auth-layout[data-auth-screen="register-email"] .hd-auth-return-link {
+    width: fit-content;
+    align-self: center;
+    margin-block-start: auto;
+    padding: 12px;
+  }
+
+  .hd-auth-layout .hd-auth-sheet .hd-auth-account-links {
+    border-top: 1px solid #edf3ee;
+    margin-block-start: 12px;
+    padding-block-start: 2px;
+  }
+
+  .hd-auth-layout .hd-auth-sheet input[type="email"]:not([readonly])::placeholder {
+    color: #587265;
+  }
+
+  .hd-auth-layout[data-auth-screen="recover"] .hd-auth-recovery-card {
+    padding: 10px;
+    border: 1px solid #dfebe3;
+    border-radius: 15px;
+  }
+
+  [data-mobile-template] .hd-debt-detail-share {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 5px;
+    padding: 5px 0;
+  }
+
+  [data-mobile-template] .hd-debt-detail-share > .hd-debt-share-trigger {
+    justify-self: start;
+    min-height: 44px;
+    border-radius: 12px;
+    border-color: #dcebe0;
+    background: #eef7f0;
+    color: #17643d;
+  }
+
+  [data-mobile-template] .hd-debt-detail-share > .hd-debt-share-trigger > .hd-debt-share-trigger-label {
+    display: inline;
+  }
+
+  [data-mobile-template] .hd-debt-limit-notice {
+    padding-inline: 11px;
+    border-radius: 12px;
+  }
+
+  [data-mobile-template] .hd-debt-detail-footer {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    padding-block: 8px;
+    background: var(--template-paper, #fff);
+  }
+
+  [data-mobile-template] .hd-chat-toolbar--payment .hd-chat-toolbar-identity > strong {
+    color: #fff;
+    font-size: 15px;
+  }
+
+  [data-mobile-template] .hd-chat-payment-card .hd-chat-payment-facts {
+    border-top-color: #e3ede5;
+    border-bottom: 1px solid #e3ede5;
+  }
+
+  [data-mobile-template] .hd-attendance-roster-card .hd-attendance-roster-times:not(:empty) > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    column-gap: 4px;
+    padding: 5px 6px;
+    border: 0;
+    background: #f3f8f4;
+  }
+
+  [data-mobile-template] .hd-attendance-roster-card .hd-attendance-roster-times > div > p {
+    margin-block: 0;
+  }
+
+  [data-mobile-template] .hd-attendance-roster-card .hd-attendance-roster-times > div > p:nth-child(2) {
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  [data-mobile-template] .hd-attendance-roster-card .hd-attendance-roster-times > div > p:last-child {
+    grid-column: 1 / -1;
+    font-size: 10px;
+  }
+
+  [data-mobile-template] .hd-quote-workspace > .hd-quote-fields {
+    display: grid;
+    grid-template-rows: minmax(min-content, 1fr) auto;
+    gap: 8px;
+  }
+
+  [data-mobile-template] .hd-quote-fields > .hd-quote-actions {
+    margin-block-start: 0;
+    padding-block: 7px;
+    border-top: 1px solid #dfece2;
+  }
+
+  [data-mobile-template] .hd-quote-fields > .hd-quote-actions > button:first-child:disabled {
+    color: #597464;
+    background: #f0f6f0;
+    box-shadow: none;
+    opacity: 1;
+  }
+
+  [data-mobile-template] .hd-quote-fields > .hd-quote-actions > button:last-child:disabled {
+    color: #3b6950;
+    background: #dcf0e2;
+    box-shadow: none;
+    opacity: 1;
+  }
+
+  [data-mobile-template] [data-payroll-screen] .hd-pdf-payroll-month {
+    min-height: 44px;
+    border-radius: 14px;
+  }
+
+  [data-mobile-template] [data-payroll-screen] .hd-pdf-payroll-month > button {
+    inline-size: 38px;
+    min-block-size: 38px;
+  }
+
+  [data-mobile-template] [data-payroll-screen] .hd-payroll-tabs {
+    gap: 4px;
+    border-color: #e0ece3;
+  }
+
+  [data-mobile-template] .hd-catalog-category-chips > button {
+    border-radius: 999px;
+    min-block-size: 32px;
+  }
+
+  [data-mobile-template] .hd-product-group-tile {
+    display: flex;
+    min-block-size: 82px;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+
+  [data-mobile-template] .hd-product-group-create {
+    min-block-size: 82px;
+    border-radius: 14px;
+  }
+}

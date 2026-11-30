@@ -1,0 +1,169 @@
+.hd-payroll-comparison-meter { display: none; }
+
+@media (max-width: 767px) {
+  [data-mobile-template] .hd-pricing-section[data-pricing-section="loss-standards"] {
+    overflow: visible;
+  }
+  [data-mobile-template] .hd-pricing-loss-actions {
+    position: sticky;
+    z-index: 4;
+    bottom: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 6px;
+    margin: 8px -9px -9px;
+    padding: 7px 8px;
+    border-top: 1px solid var(--template-line);
+    border-radius: 0 0 16px 16px;
+    background: var(--template-paper);
+    box-shadow: 0 -4px 12px #173c2810;
+  }
+  [data-mobile-template] .hd-pricing-loss-actions button {
+    min-width: 0;
+    min-height: 44px;
+    margin: 0;
+    padding: 6px;
+    border-radius: 12px;
+    font-size: 12px;
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+  [data-mobile-template] .hd-pricing-loss-actions > button:first-child:not(:disabled) {
+    background: #eaf6ee;
+    color: #166237;
+  }
+
+  .hd-template-sheet:has(> .hd-debt-filter-sheet) {
+    max-height: calc(100dvh - 20px);
+    border-radius: 26px 26px 0 0;
+  }
+  .hd-debt-filter-sheet .hd-debt-filter-category {
+    gap: 4px;
+    padding: 4px;
+    border-radius: 16px;
+    background: #f2f7f3;
+  }
+  .hd-debt-filter-category > button {
+    min-height: 40px;
+    padding: 4px;
+    border-radius: 12px;
+  }
+  .hd-debt-filter-sheet .hd-template-field > select {
+    min-height: 42px;
+    padding: 5px 9px;
+    border-color: #dce9e0;
+    border-radius: 14px;
+    background: #f3f8f4;
+    color: #214b33;
+  }
+  .hd-template-sheet:has(> .hd-debt-filter-sheet) > .hd-sheet-done { min-height: 46px; }
+  .hd-shell--staff[data-mobile-template] .premium-debt-detail > .hd-debt-customer-overview {
+    margin: 0 calc(-1 * var(--hd-page-x, 20px));
+    padding: 9px var(--hd-page-x, 20px) 14px;
+    border: 0;
+    border-radius: 0 0 24px 24px;
+    background: var(--template-header);
+    box-shadow: none;
+  }
+  .hd-shell--staff[data-mobile-template] > header.hd-app-header + main:has(.hd-debt-customer-overview) {
+    padding-top: 0 !important;
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+  }
+  [data-mobile-template] .hd-debt-customer-overview .hd-debt-customer-identity {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 7px;
+    align-items: start;
+  }
+  [data-mobile-template] .hd-debt-customer-name :is(h2,p) { color: white; }
+  [data-mobile-template] .hd-debt-customer-name p { margin-top: 3px; overflow-wrap: anywhere; }
+  [data-mobile-template] .hd-debt-customer-identity > .hd-debt-customer-actions { margin: 0; min-width: 0; }
+  [data-mobile-template] .hd-debt-customer-identity .hd-debt-customer-actions > button {
+    width: auto;
+    min-height: 42px;
+    padding: 6px 9px;
+    border-color: #ffffff38;
+    border-radius: 13px;
+    background: #ffffff24;
+    color: #fff;
+    font-size: 11px;
+  }
+  [data-mobile-template] .hd-debt-customer-identity .hd-debt-customer-actions [role="status"] {
+    max-width: 112px;
+    color: #fff;
+    font-size: 11px;
+  }
+  [data-mobile-template] .hd-debt-customer-identity > button {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    border-radius: 13px;
+  }
+
+  [data-mobile-template] .hd-payroll-policy-notice { padding: 8px 10px; box-shadow: none; }
+  [data-mobile-template] .hd-payroll-policy-notice h2 { font-size: 14px; line-height: 1.25; }
+  [data-mobile-template] .hd-payroll-policy-notice h2 + p { font-size: 12px; line-height: 1.4; }
+  [data-mobile-template] .hd-payroll-policy-notice > p { margin-top: 5px; }
+  [data-mobile-template] .hd-payroll-comparison-meter {
+    display: block;
+    width: 100%;
+    height: 7px;
+    margin-top: 5px;
+    accent-color: #20804d;
+  }
+  [data-mobile-template] .hd-payroll-comparison-deduction { accent-color: #b52b47; }
+  [data-mobile-template] .hd-payroll-comparison-meter::-webkit-meter-bar {
+    height: 7px;
+    border: 0;
+    border-radius: 8px;
+    background: #dce9e0;
+  }
+  [data-mobile-template] .hd-payroll-comparison-meter::-webkit-meter-optimum-value {
+    border-radius: 8px;
+    background: #20804d;
+  }
+  [data-mobile-template] .hd-payroll-comparison-deduction::-webkit-meter-optimum-value { background: #b52b47; }
+
+  [data-mobile-template] .hd-order-request-modal-panel .hd-order-request-setup-products {
+    gap: 6px;
+  }
+  [data-mobile-template] .hd-order-request-modal-panel .hd-order-request-setup-products > div {
+    background: #f7fbf8;
+    border-color: #dbeadf;
+    border-radius: 16px;
+    padding: 9px 10px;
+  }
+  [data-mobile-template] .hd-order-request-modal-panel .hd-order-request-product-title {
+    padding: 6px 2px 4px;
+    color: #19563a;
+  }
+  [data-mobile-template] .hd-order-request-modal-panel .hd-order-request-setup-customer:has(.hd-request-customer-mark) {
+    padding: 6px 8px;
+    border-radius: 14px;
+    background: #f5f9f6;
+  }
+  [data-mobile-template] .hd-order-request-modal-panel .hd-order-request-confirm-items { padding-inline: 1px; }
+  [data-mobile-template] .hd-order-request-modal-panel .hd-order-request-confirm-customer {
+    border-color: #dbece0;
+    border-radius: 15px;
+  }
+  [data-mobile-template] .hd-order-request-modal-panel .hd-order-request-confirm-item {
+    background: #f9fcfa;
+    margin-top: 6px;
+    border-radius: 13px;
+  }
+
+  [data-mobile-template] .hd-chat-payment-card {
+    grid-template-columns: 34px minmax(0, 1fr);
+    align-items: center;
+    column-gap: 8px;
+    padding: 12px;
+  }
+  [data-mobile-template] .hd-chat-payment-card > p { font-size: 13px; font-weight: 650; }
+  [data-mobile-template] .hd-chat-payment-card > strong { grid-column: 2; }
+  [data-mobile-template] .hd-chat-payment-card > :is(button, small) { grid-column: 1 / -1; }
+}
+

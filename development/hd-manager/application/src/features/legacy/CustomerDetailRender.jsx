@@ -1,10 +1,16 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { customerHistoryItemLabel } from '../../utils/customerHistoryPresentation.js';
 // Exact existing JSX; parent retains all state, permissions, callbacks and data.
 export default function CustomerDetailRender({context}) {
-const {AlertCircle,CUSTOMER_HONORIFIC_OPTIONS,CUSTOMER_RECONCILIATION_FILTERS,CalendarDays,Check,ChevronDown,ChevronRight,ChevronUp,Download,Filter,Gift,Loader2,MapPin,PRODUCT_PRICING_UNIT_OPTIONS,Package,Phone,Receipt,Search,ShareActionGrid,Trash2,UserCircle,Wallet,X,accountLoginEnabled,activeProductsForPricing,addCustomerBranchDraft,addCustomerPriceVariantDraft,allowedDriverIdsDraft,availableCustomerProductOptions,availableOrderMonths,buildCustomerLoanQuantityLabel,canCallVisibleCustomerPhone,canCreateCustomerLoanRecord,canDeleteCustomer,canDeleteCustomerLoanRecord,canEditCustomer,canEditCustomerContactFields,canEditCustomerLoanRecord,canEditCustomerLocationFields,canEditCustomerProfile,canManageCustomerDebtLimit,canManageCustomerPrices,canManageDriverDebtPermission,canManageFixedProducts,canOpenOrderDetails,canReassignCustomerManager,canReturnCustomerLoanRecord,canSeeCustomerDebt,canSeeCustomerDebtLimitAlerts,canSeeCustomerLoans,canSeeCustomerLocation,canSeeCustomerOrderHistory,canSeeCustomerPaymentHistory,canSeeCustomerPhone,canSeeCustomerStats,canUseCustomerLoyalty,clearCustomerPriceDraft,currentCompany,customerBranchStatus,customerBranchesDraft,customerDebtLimitStatus,customerEditForm,customerEditPhoneDuplicate,customerEditStatus,customerLoanDraft,customerLoanEditDrafts,customerLoanReturnDrafts,customerLoanStatus,customerLoansRef,customerLocationStatus,customerOpeningDebtStatus,customerOrderHistoryRef,customerPaymentHistoryRef,customerPriceDrafts,customerPriceStatus,customerPricingProducts,customerProductPickerSearch,customerProductUsageStats,customerReconciliationExportStatus,customerReconciliationFilter,customerReconciliationFilterCounts,customerReconciliationReportPages,customerReconciliationReportRef,customerReconciliationSummary,debtShareStatus,driverDebtAccessEnabledDraft,driverEmployees,editingCustomerLoanId,filteredCustomerReconciliationRows,filteredOrders,filteredPricingProducts,formatCurrency,formatCustomerLocationForDisplay,formatCustomerNameDraft,formatDateLabel,formatInputCurrency,formatNumber,formatOrderCode,formatReturnGoodsQty,getCustomerBranchDisplayName,getCustomerDisplayName,getCustomerLoanBalance,getCustomerOpeningDebtAmount,getCustomerOpeningPayableAmount,getCustomerReconciliationDirectionLabel,getCustomerReconciliationFilterLabel,getDuplicateCustomerDisplayName,getLedgerOrderDisplayCode,getPaymentDateKey,getPaymentMethodLabel,getPaymentSourceLabel,getProductAttributes,getProductPrimaryPricingUnit,getProductShortName,getTodayString,handleApplyCustomerEditLocationInput,handleArchiveCustomerLoan,handleCaptureCustomerEditLocation,handleCopyDebt,handleCreateCustomerLoan,handleDeleteCustomerProfile,handleDownloadDebt,handleExportCustomerReconciliationExcel,handleExportCustomerReconciliationPdf,handleOpenCustomerMaps,handleOpenSelectedCustomerDebt,handleRecordCustomerLoanReturn,handleSaveAndNotifyCustomerPrices,handleSaveCustomerBranches,handleSaveCustomerDebtLimit,handleSaveCustomerLoanEdit,handleSaveCustomerOpeningDebt,handleSaveCustomerPriceSettings,handleSaveCustomerProfile,handleSaveDriverAccess,handleShareDebt,handleShareDebtReminder,hasCustomerOrderConfigurationValue,inferCustomerHonorificFromName,isCustomerDetailSectionOpen,isCustomerFixedProductsOpen,isDeletingCustomer,isExportingCustomerReconciliation,isSales,isSavingCustomerBranches,isSavingCustomerDebtLimit,isSavingCustomerLoan,isSavingCustomerOpeningDebt,isSavingCustomerPrices,isSavingCustomerProfile,isSavingDriverAccess,isUpdatingSelectedCustomerLocation,localCustomerSource,normalizeLookupText,normalizeProductPricingUnit,onOpenOrder,openCustomerDetailSection,openCustomerLoanEditor,orderMonth,orderSearch,orderSort,parseInputCurrency,parseLooseMoneyValue,removeCustomerBranchDraft,removeCustomerPriceVariantDraft,salesEmployees,savingCustomerLoanEditId,savingCustomerLoanReturnId,selectedCustomer,selectedCustomerDebtOrders,selectedCustomerDirectionsUrl,selectedCustomerLoanStats,selectedCustomerLoans,selectedCustomerLocationText,selectedCustomerNeedsImmediateCollection,selectedCustomerPendingReturnGoods,selectedCustomerPendingReturnSummary,selectedCustomerProductIdSet,selectedCustomerReconciliationRows,setCustomerEditForm,setCustomerProductPickerSearch,setCustomerReconciliationExportStatus,setCustomerReconciliationFilter,setEditingCustomerLoanId,setIsCustomerFixedProductsOpen,setOrderMonth,setOrderSearch,setOrderSort,setShowCustomerDebtList,setShowCustomerEditForm,showCustomerDebtList,showCustomerEditForm,toggleAllowedDriver,toggleCustomerBranchProduct,toggleCustomerDetailSection,toggleCustomerProductForPricing,toggleDriverDebtAccess,updateCustomerBranchDraft,updateCustomerLoanDraft,updateCustomerLoanEditDraft,updateCustomerLoanReturnDraft,updateCustomerPriceDraft,updateCustomerPriceVariantDraft}=context;
+const {AlertCircle,CUSTOMER_HONORIFIC_OPTIONS,CUSTOMER_RECONCILIATION_FILTERS,CalendarDays,Check,ChevronDown,ChevronRight,ChevronUp,Download,Filter,Gift,Loader2,MapPin,PRODUCT_PRICING_UNIT_OPTIONS,Package,Phone,Receipt,Search,ShareActionGrid,Trash2,UserCircle,Wallet,X,accountLoginEnabled,activeProductsForPricing,addCustomerBranchDraft,addCustomerPriceVariantDraft,allowedDriverIdsDraft,availableCustomerProductOptions,availableOrderMonths,buildCustomerLoanQuantityLabel,canCallVisibleCustomerPhone,canCreateCustomerLoanRecord,canDeleteCustomer,canDeleteCustomerLoanRecord,canEditCustomer,canEditCustomerContactFields,canEditCustomerLoanRecord,canEditCustomerLocationFields,canEditCustomerProfile,canManageCustomerDebtLimit,canManageCustomerPrices,canManageDriverDebtPermission,canManageFixedProducts,canOpenOrderDetails,canReassignCustomerManager,canReturnCustomerLoanRecord,canSeeCustomerDebt,canSeeCustomerDebtLimitAlerts,canSeeCustomerLoans,canSeeCustomerLocation,canSeeCustomerOrderHistory,canSeeCustomerPaymentHistory,canSeeCustomerPhone,canSeeCustomerStats,canUseCustomerLoyalty,clearCustomerPriceDraft,currentCompany,customerBranchStatus,customerBranchesDraft,customerDebtLimitStatus,customerEditForm,customerEditPhoneDuplicate,customerEditStatus,customerLoanDraft,customerLoanEditDrafts,customerLoanReturnDrafts,customerLoanStatus,customerLoansRef,customerLocationStatus,customerOpeningDebtStatus,customerOrderHistoryRef,customerPaymentHistoryRef,customerPriceDrafts,customerPriceStatus,customerPricingProducts,customerProductPickerSearch,customerProductUsageStats,customerReconciliationExportStatus,customerReconciliationFilter,customerReconciliationFilterCounts,customerReconciliationReportPages,customerReconciliationReportRef,customerReconciliationSummary,debtShareStatus,driverDebtAccessEnabledDraft,driverEmployees,editingCustomerLoanId,filteredCustomerReconciliationRows,filteredOrders,filteredPricingProducts,formatCurrency,formatCustomerLocationForDisplay,formatCustomerNameDraft,formatDateLabel,formatInputCurrency,formatNumber,formatOrderCode,formatReturnGoodsQty,getCustomerBranchDisplayName,getCustomerDisplayName,getCustomerLoanBalance,getCustomerOpeningDebtAmount,getCustomerOpeningPayableAmount,getCustomerReconciliationDirectionLabel,getCustomerReconciliationFilterLabel,getDuplicateCustomerDisplayName,getLedgerOrderDisplayCode,getPaymentDateKey,getPaymentMethodLabel,getPaymentSourceLabel,getProductAttributes,getProductPrimaryPricingUnit,getProductShortName,getTodayString,handleApplyCustomerEditLocationInput,handleArchiveCustomerLoan,handleCaptureCustomerEditLocation,handleCopyDebt,handleCreateCustomerLoan,handleDeleteCustomerProfile,handleDownloadDebt,handleExportCustomerReconciliationExcel,handleExportCustomerReconciliationPdf,handleOpenCustomerMaps,handleOpenSelectedCustomerDebt,handleRecordCustomerLoanReturn,handleSaveAndNotifyCustomerPrices,handleSaveCustomerBranches,handleSaveCustomerDebtLimit,handleSaveCustomerLoanEdit,handleSaveCustomerOpeningDebt,handleSaveCustomerPriceSettings,handleSaveCustomerProfile,handleSaveDriverAccess,handleShareDebt,handleShareDebtReminder,hasCustomerOrderConfigurationValue,inferCustomerHonorificFromName,isCustomerDetailSectionOpen,isCustomerFixedProductsOpen,isDeletingCustomer,isExportingCustomerReconciliation,isSales,isSavingCustomerBranches,isSavingCustomerDebtLimit,isSavingCustomerLoan,isSavingCustomerOpeningDebt,isSavingCustomerPrices,isSavingCustomerProfile,isSavingDriverAccess,isUpdatingSelectedCustomerLocation,localCustomerSource,normalizeLookupText,normalizeProductPricingUnit,onOpenOrder,onCreateCustomerOrder,openCustomerDetailSection,openCustomerLoanEditor,orderMonth,orderSearch,orderSort,parseInputCurrency,parseLooseMoneyValue,removeCustomerBranchDraft,removeCustomerPriceVariantDraft,salesEmployees,savingCustomerLoanEditId,savingCustomerLoanReturnId,selectedCustomer,selectedCustomerDebtOrders,selectedCustomerDirectionsUrl,selectedCustomerLoanStats,selectedCustomerLoans,selectedCustomerLocationText,selectedCustomerNeedsImmediateCollection,selectedCustomerPendingReturnGoods,selectedCustomerPendingReturnSummary,selectedCustomerProductIdSet,selectedCustomerReconciliationRows,setCustomerEditForm,setCustomerProductPickerSearch,setCustomerReconciliationExportStatus,setCustomerReconciliationFilter,setEditingCustomerLoanId,setIsCustomerFixedProductsOpen,setOrderMonth,setOrderSearch,setOrderSort,setShowCustomerDebtList,setShowCustomerEditForm,showCustomerDebtList,showCustomerEditForm,toggleAllowedDriver,toggleCustomerBranchProduct,toggleCustomerDetailSection,toggleCustomerProductForPricing,toggleDriverDebtAccess,updateCustomerBranchDraft,updateCustomerLoanDraft,updateCustomerLoanEditDraft,updateCustomerLoanReturnDraft,updateCustomerPriceDraft,updateCustomerPriceVariantDraft}=context;
+const settingsRef = useRef(null);
+const selectedDisplayName = selectedCustomer.displayName || getCustomerDisplayName(selectedCustomer);
+const customerInitials = String(selectedDisplayName || '?').trim().split(/\s+/u).slice(-2).map(word => word.charAt(0)).join('').toLocaleUpperCase('vi');
+const canSeeSettings = canSeeCustomerDebt || canSeeCustomerLoans || canManageCustomerDebtLimit
+  || canUseCustomerLoyalty || canManageDriverDebtPermission || canSeeCustomerOrderHistory || canSeeCustomerPaymentHistory;
+
 return (<div className="premium-data-module premium-customer-module premium-customer-detail space-y-4 animate-in fade-in pb-16">
-        <div className="relative bg-white rounded-2xl shadow-sm border border-gray-100 p-4">
+        <div className="hd-pdf-identity-card relative bg-white rounded-2xl shadow-sm border border-gray-100 p-4">
           {localCustomerSource?.renderStatus(selectedCustomer)}
           {localCustomerSource?.renderHistory?.(selectedCustomer)}
           {canDeleteCustomer && (
@@ -20,8 +26,9 @@ return (<div className="premium-data-module premium-customer-module premium-cust
             </button>
           )}
           <div className="space-y-3">
-            <div className="min-w-0 pr-10">
-              <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <div className="hd-customer-detail-identity min-w-0 pr-10">
+              <div className="hd-customer-profile-heading flex min-w-0 flex-wrap items-center gap-2">
+                <span className="hd-customer-profile-initials" aria-hidden="true">{customerInitials}</span>
                 <button
                   type="button"
                   onClick={() => canEditCustomerProfile && setShowCustomerEditForm(true)}
@@ -29,7 +36,7 @@ return (<div className="premium-data-module premium-customer-module premium-cust
                   className={`hd-customer-detail__title min-w-0 max-w-full truncate whitespace-nowrap text-left font-bold leading-tight text-gray-800 ${canEditCustomerProfile ? 'underline decoration-emerald-200 underline-offset-4' : ''}`}
                   title={canEditCustomerProfile ? 'Bấm để chỉnh sửa thông tin khách hàng' : 'Bạn chỉ được xem thông tin khách hàng'}
                 >
-                  {selectedCustomer.displayName || getCustomerDisplayName(selectedCustomer)}
+                  {selectedDisplayName}
                 </button>
                 {selectedCustomer.customerGroup && <span className="shrink-0 rounded-full border border-emerald-100 bg-white px-2 py-1 text-[11px] font-bold text-emerald-700">Nhóm KH: {selectedCustomer.customerGroup}</span>}
               </div>
@@ -38,13 +45,7 @@ return (<div className="premium-data-module premium-customer-module premium-cust
                   <div className="flex min-w-0 items-center gap-2 rounded-2xl border border-gray-100 bg-white px-2.5 py-2 text-sm text-gray-600">
                     <Phone size={14} className="shrink-0 text-emerald-600"/>
                     <div className="min-w-0 flex-1">
-                      {selectedCustomer.phone && canCallVisibleCustomerPhone ? (
-                        <a href={`tel:${selectedCustomer.phone}`} className="block truncate font-black text-emerald-700 underline decoration-emerald-200 underline-offset-4">
-                          {selectedCustomer.phone}
-                        </a>
-                      ) : (
-                        <span className="block truncate font-black text-slate-700">{selectedCustomer.phone || 'Chưa có SĐT'}</span>
-                      )}
+                      <span className="block truncate font-black text-slate-700">{selectedCustomer.phone || 'Chưa có SĐT'}</span>
                     </div>
                   </div>
                 ) : (
@@ -81,7 +82,7 @@ return (<div className="premium-data-module premium-customer-module premium-cust
               )}
             </div>
             {(canSeeCustomerStats || canSeeCustomerDebt || canUseCustomerLoyalty) && (
-            <div className="grid w-full grid-cols-6 gap-2">
+            <div className="hd-customer-detail-kpis grid w-full grid-cols-6 gap-2">
               {canSeeCustomerDebt && (
               <button
                 type="button"
@@ -161,6 +162,21 @@ return (<div className="premium-data-module premium-customer-module premium-cust
                     className="mt-3 w-full rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-black text-white shadow-sm transition hover:bg-rose-700 active:scale-[0.99]"
                   >
                     Nhắc khách thu hồi nợ
+                  </button>
+                )}
+              </div>
+            )}
+            {(onCreateCustomerOrder || (canSeeCustomerPhone && canCallVisibleCustomerPhone && selectedCustomer.phone)) && (
+              <div className="hd-customer-detail-actions flex flex-wrap gap-2">
+                {canSeeCustomerPhone && canCallVisibleCustomerPhone && selectedCustomer.phone && (
+                  <a href={'tel:' + selectedCustomer.phone} className="hd-template-secondary inline-flex flex-1 items-center justify-center gap-2 px-3">
+                    <Phone size={16} aria-hidden="true" /> Gọi điện
+                  </a>
+                )}
+                {onCreateCustomerOrder && (
+                  <button type="button" className="hd-sheet-done inline-flex flex-1 items-center justify-center gap-2 px-3"
+                    onClick={() => onCreateCustomerOrder(selectedCustomer.id)}>
+                    <Receipt size={16} aria-hidden="true" /> Tạo đơn hàng
                   </button>
                 )}
               </div>
@@ -845,6 +861,22 @@ return (<div className="premium-data-module premium-customer-module premium-cust
         </div>
         )}
 
+        {canSeeSettings && <button type="button" className="hd-customer-settings-jump" onClick={() => {
+          settingsRef.current?.scrollIntoView({ block: 'start' });
+          settingsRef.current?.focus({ preventScroll: true });
+        }}>Thiết lập khách hàng <ChevronRight size={18} aria-hidden="true" /></button>}
+        {canSeeSettings && <section ref={settingsRef} className="hd-customer-settings" tabIndex={-1} aria-label="Thiết lập khách hàng">
+          <div className="hd-customer-settings-heading">
+            <span className="hd-customer-profile-initials" aria-hidden="true">{customerInitials}</span>
+            <div>
+              <strong className="hd-customer-settings-name">{selectedDisplayName}</strong>
+              <h2 className="hd-customer-settings__title">Thiết lập khách hàng</h2>
+            </div>
+          </div>
+          {(canSeeCustomerDebt || canSeeCustomerLoans || canManageCustomerDebtLimit) && (
+            <h3 className="hd-template-section-caption">Công nợ</h3>
+          )}
+
         {canSeeCustomerDebt && (
         <div className="bg-white rounded-2xl border border-rose-100 p-4 shadow-sm space-y-3">
           <button type="button" onClick={() => toggleCustomerDetailSection('openingDebt')} className="flex w-full items-start justify-between gap-3 text-left">
@@ -1516,6 +1548,10 @@ return (<div className="premium-data-module premium-customer-module premium-cust
         </div>
         )}
 
+        {(canUseCustomerLoyalty || canManageDriverDebtPermission) && (
+          <h3 className="hd-template-section-caption">Ưu đãi và phân quyền</h3>
+        )}
+
         {canUseCustomerLoyalty && (
         <div data-customer-loyalty-section="true" className="bg-white rounded-2xl border border-gray-100 p-4 shadow-sm space-y-3">
           <button data-customer-loyalty-heading="true" type="button" aria-expanded={isCustomerDetailSectionOpen('loyalty')} onClick={() => toggleCustomerDetailSection('loyalty')} className="flex w-full items-start justify-between gap-3 text-left">
@@ -1666,6 +1702,10 @@ return (<div className="premium-data-module premium-customer-module premium-cust
           onDownload={handleDownloadDebt}
         />}
 
+        {(canSeeCustomerOrderHistory || canSeeCustomerPaymentHistory) && (
+          <h3 className="hd-template-section-caption">Lịch sử</h3>
+        )}
+
         {canSeeCustomerOrderHistory && (
         <div ref={customerOrderHistoryRef} className="scroll-mt-24 bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
           <button type="button" onClick={() => toggleCustomerDetailSection('orders')} className="w-full px-4 py-3 border-b border-gray-100 flex items-center justify-between text-left">
@@ -1744,6 +1784,8 @@ return (<div className="premium-data-module premium-customer-module premium-cust
           )}
         </div>
         )}
+
+        </section>}
 
         {showCustomerDebtList && canSeeCustomerDebt && (
           <div

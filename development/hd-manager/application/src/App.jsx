@@ -281,7 +281,7 @@ import { createDraftRevision } from './utils/draftRevision.js';
 import { normalizeInvoiceTemplateId, INVOICE_TEMPLATES } from './features/invoice-templates/invoiceTemplateModel.js';
 import { 
   Home, Clock, DollarSign, Users, Plus, Check, X, AlertCircle, AlertTriangle, ChevronRight, ChevronLeft, 
-  UserCircle, Calendar, ArrowRightLeft, CheckCircle, Phone, TrendingUp, ChevronDown, ChevronUp, 
+  UserCircle, Calendar, ArrowRightLeft, CheckCircle, Phone, Mail, TrendingUp, ChevronDown, ChevronUp, 
   Edit3, Lock, CreditCard, MapPin, ShoppingBag, ShoppingCart, Settings, Search, Star,
   Package, Trash2, Wallet, Banknote, Target, CalendarDays, Filter, Building, Crown,
   Receipt, Archive, ArchiveRestore, Database, Store, ClipboardList, BookText, MoreHorizontal,
@@ -425,6 +425,8 @@ import {
 import { getOrderRequestAttributeOptions, expandOrderRequestAttributes } from './utils/orderRequestAttributes.js';
 import { commitOrderRequestWithDefaults, configScopeFingerprint, orderRevision, payloadFingerprint, syncError } from './utils/customerProductAutoSync.js';
 import { getContextualFabActionIds, getFixedFooterNavIds } from './utils/footerNavigation.js';
+import SectionSelector from './design-system/SectionSelector.jsx';
+import TemplateSheet from './design-system/TemplateSheet.jsx';
 import { getAppBackTab } from './utils/appBackNavigation.js';
 import {
   normalizeCompanyDepartments,
@@ -575,6 +577,7 @@ import {createActiveSourceRetention} from './services/activeSourceRetention.js';
 import {createModuleReadinessTrace,observeModuleReadiness} from './services/moduleReadinessTrace.js';
 import { isBankTransactionIgnored, sortBankTransactionsByTransactionDate } from './utils/bankTransactionView.js';
 import { assertPricingLossStandards } from './utils/pricingLossValidation.js';
+import { applyTodayPriceCellOverrides, isTodayPriceCellField, todayPriceCellKey } from './features/pricing/todayPriceCellOverrides.js';
 import { buildCustomerBatchPricePatch } from './utils/customerBatchPricePatch.js';
 import {
   hasSearchQuery as hasTokenSearchQuery,
@@ -14697,7 +14700,7 @@ function ApplicationView({offlineWorkspace,initialWorkspaceTab,initialWorkspaceI
     }
   };
 
-  const handleRegisterCompany = async (companyName, phone, password) => {
+  const handleRegisterCompany = async (companyName, phone, password, ownerName) => {
     const normalizedPhone = normalizeEmployeeLoginPhone(phone);
     if (!normalizedPhone) return { success: false, message: "Vui lòng nhập số điện thoại hợp lệ." };
     const passwordError = validateAccountPasswordInput(password, password);
@@ -14722,6 +14725,7 @@ function ApplicationView({offlineWorkspace,initialWorkspaceTab,initialWorkspaceI
     try {
       const session = await identityRegisterCompany({
         companyName,
+        ownerName,
         phone: normalizedPhone,
         password,
         appId,
@@ -19584,8 +19588,25 @@ function ApplicationView({offlineWorkspace,initialWorkspaceTab,initialWorkspaceI
       updatedByEmpId: employeeInfo?.id || currentUser?.id || '',
       isArchived: false
     };
-    const receipt = await saveDataDocument('pricingRules', id, payload, { merge: true }, 4500, 'Firebase SDK phản hồi chậm khi lưu cấu hình giá.');
-    return { id, queued: receipt?.queued === true };
+    const cellField = Object.keys(rulesData).find(isTodayPriceCellField);
+    const savedCell = cellField ? rawPricingRules.find(rule => rule?.id === id && rule.companyId === myCompanyId)?.[cellField] : undefined;
+    try {
+      const receipt = await saveDataDocument('pricingRules', id, payload, { merge: true }, 4500, 'Firebase SDK phản hồi chậm khi lưu cấu hình giá.');
+      return { id, queued: receipt?.queued === true };
+    } catch (error) {
+      if (cellField) {
+        const pendingKey = `pricingRules:${id}`;
+        const pendingWrite = recentLocalWritesRef.current.get(pendingKey);
+        if (pendingWrite?.payload?.updatedAt === updatedAt) recentLocalWritesRef.current.delete(pendingKey);
+        setRawPricingRules(previous => previous.map(rule => (
+          rule.id === id && rule.companyId === myCompanyId && rule.updatedAt === updatedAt
+            ? { ...rule, [cellField]: savedCell ?? null }
+            : rule
+        )));
+        scheduleCollectionRefresh('pricingRules');
+      }
+      throw error;
+    }
   };
 
   const handleSavePricingScenario = async (empId, scenarioData = {}) => {
@@ -22424,6 +22445,12 @@ const ModuleDependencyService = {
   }
 };
 
+const MOBILE_TEMPLATE_TABS = new Set([
+  'customers', 'orders', 'warehouse_dispatch', 'finance', 'delivery_reports', 'employees',
+  'executive_dashboard', 'order_requests', 'debt', 'messages', 'pricing', 'company_attendance',
+  'asset_management', 'payroll', 'products', 'price_quotes', 'settings', 'role_permissions', 'profile'
+]);
+
 const APP_NAV_ITEM_MAP = {
   home: { id: 'home', label: 'Trang chủ', icon: <Store /> },
   executive_dashboard: { id: 'executive_dashboard', label: 'Điều hành', icon: <PieChart /> },
@@ -24332,7 +24359,7 @@ function MainAppView({
                activeTab === 'warehouse_dispatch' ? 'Xuất kho' :
                activeTab === 'delivery_reports' ? 'Giao hàng' :
                activeTab === 'orders' ? 'Đơn hàng' :
-               activeTab === 'products' ? 'Kho SP' :
+               activeTab === 'products' ? 'Kho sản phẩm' :
                activeTab === 'pricing' ? 'Giá cả' :
                activeTab === 'price_quotes' ? 'Báo giá' :
                activeTab === 'debt' ? 'Sổ nợ' :
@@ -24343,7 +24370,7 @@ function MainAppView({
                activeTab === 'employee_reviews' ? 'Đánh giá' :
                activeTab === 'employees' ? 'Nhân sự' : 
                activeTab === 'settings' ? settingsHeaderTitle :
-               activeTab === 'role_permissions' ? 'Vai trò' : 
+               activeTab === 'role_permissions' ? 'Vai trò & phân quyền' : 
                activeTab === 'billing' ? 'Gói cước' : 'Quản lý'}
             </h1>
           </div>
@@ -24616,7 +24643,7 @@ return <AttendanceView currentEmployee={employee} isCompanyAccount={isCompanyAcc
           onResetEmployeePassword={onResetEmployeePassword}
         />
       );
-      case 'customers': return <CustomerCRMView localRuntime={localCustomerRuntime} localFirstRequired={localCustomerRequired} localOnline={localCustomerOnline} localSetupError={localCustomerSetupError} localPrincipalId={localCustomerPrincipalId} key={dashboardPrivacyScope} onDirectoryReady={()=>onWorkingModuleReady?.('customers')} lookupDataReady={areHomeSourcesCommitted({tenantId:currentUser?.companyId,state:serverConfirmedCollectionState,collections:['products']})} directoryDataReady={serverConfirmedCollectionState?.tenantId===currentUser?.companyId&&serverConfirmedCollectionState?.collections?.customers===true} financialDataReady={mainLedgerReady&&areHomeSourcesCommitted({tenantId:currentUser?.companyId,state:serverConfirmedCollectionState,collections:FOREGROUND_REALTIME_COLLECTIONS_BY_TAB.customers})} financialReadCache={customerFinancialReadCache} financialReadError={mainLedgerProjection.error} financialReadAllowed={hasRetainedModuleSources({tenantId:currentUser?.companyId,ownerKey:currentReadOwnerKey,state:serverConfirmedCollectionState,collections:FOREGROUND_REALTIME_COLLECTIONS_BY_TAB.customers})} supplementsRequested={customerSupplementsRequested} onRequestSupplements={onCustomerSupplementsRequested} privacyScope={dashboardPrivacyScope} employee={employee} currentCompany={currentCompany} customers={customers} orders={orders} payments={payments} expenses={expenses} paymentReconciliations={paymentReconciliations} customerPoints={customerPoints} customerLoans={customerLoans} products={products} warehouseImports={warehouseImports} warehouseDispatches={warehouseDispatches} onAddCustomer={onAddCustomer} onEditCustomer={onEditCustomer} onDeleteCustomer={onDeleteCustomer} onAddCustomerLoan={onAddCustomerLoan} onEditCustomerLoan={onEditCustomerLoan} onDeleteCustomerLoan={onDeleteCustomerLoan} onOpenCustomerDebt={handleOpenCustomerDebtLedger} onOpenOrder={handleOpenCustomerOrderDetail} canOpenOrderDetails={canAccess('orders')} employees={employees} isSuperAdmin={isSuperAdmin} canViewAllCustomers={isOwnerAccount || canRoleAction('customers', 'view_all_customers')} canViewSupplierImports={Boolean(tabPermissions.warehouse_import && (isOwnerAccount || isSuperAdmin || canRoleAction('warehouse_import', 'view_warehouse_import')))} canViewAssignedCustomers={canRoleAction('customers', 'view_customers') || canRoleAction('customers', 'view_assigned_customers')} canEditCustomer={canRoleAction('customers', 'add_edit_customer')} canDeleteCustomerPermission={canRoleAction('customers', 'delete_customer')} canAddCustomerPermission={canRoleAction('customers', 'add_edit_customer')} canBulkImportCustomersPermission={canRoleAction('customers', 'import_customer_data')} canReassignCustomerManagerPermission={canRoleAction('customers', 'add_edit_customer')} canManageFixedProducts={canRoleAction('customers', 'fixed_products')} canManageCustomerPrices={canRoleAction('customers', 'customer_price_overrides')} canManageDriverDebtPermission={canRoleAction('customers', 'driver_debt_permission')} canViewCustomerLoyalty={canRoleAction('customers', 'customer_loyalty_points')} canViewCustomerLoans={isOwnerAccount || canRoleAction('customers', 'view_customer_loans') || canRoleAction('customers', 'add_edit_customer')} canCreateCustomerLoan={isOwnerAccount || canRoleAction('customers', 'create_customer_loan') || canRoleAction('customers', 'add_edit_customer')} canReturnCustomerLoan={isOwnerAccount || canRoleAction('customers', 'return_customer_loan') || canRoleAction('customers', 'add_edit_customer')} canEditCustomerLoan={isOwnerAccount || canRoleAction('customers', 'edit_customer_loan') || canRoleAction('customers', 'add_edit_customer')} canDeleteCustomerLoan={isOwnerAccount || canRoleAction('customers', 'delete_customer_loan')} canManageCustomerDebtLimit={canRoleAction('customers', 'customer_debt_limit') || canRoleAction('debt', 'manage_debt_limit_followup')} canViewCustomerDebtLimitAlerts={canRoleAction('customers', 'view_customer_debt_limit_alerts') || canRoleAction('debt', 'view_debt_limit_alerts')} canViewCustomerPhone={isOwnerAccount || canRoleAction('customers', 'view_customer_phone')} canCopyCustomerPhone={isOwnerAccount || canRoleAction('customers', 'copy_customer_phone')} canCallCustomerPhone={isOwnerAccount || canRoleAction('customers', 'call_customer_phone')} canViewCustomerLocation={isOwnerAccount || canRoleAction('customers', 'view_customer_location')} canCopyCustomerLocation={isOwnerAccount || canRoleAction('customers', 'copy_customer_location')} canOpenCustomerMaps={isOwnerAccount || canRoleAction('customers', 'open_customer_maps')} canEditCustomerPhoneAddress={isOwnerAccount || canRoleAction('customers', 'edit_customer_phone_address')} canEditCustomerLocation={isOwnerAccount || canRoleAction('customers', 'edit_customer_location')} canViewCustomerDebt={isOwnerAccount || canRoleAction('customers', 'view_customer_debt') || canRoleAction('debt', 'view_debt') || canRoleAction('debt', 'view_all_debt') || canRoleAction('debt', 'view_assigned_debt')} canViewCustomerStats={isOwnerAccount || canRoleAction('customers', 'view_customer_stats')} canViewCustomerOrderHistory={isOwnerAccount || canRoleAction('customers', 'view_customer_order_history')} canViewCustomerPaymentHistory={isOwnerAccount || canRoleAction('customers', 'view_customer_payment_history')} searchStore={customerSearchStore} searchKeyword={customerSearchKeyword} setSearchKeyword={setCustomerSearchKeyword} showSearchBox={customerSearchOpen} setShowSearchBox={setCustomerSearchOpen} showFilterPanel={customerFilterOpen} setShowFilterPanel={setCustomerFilterOpen} quickActionIntent={activeTab === 'customers' ? quickActionIntent : null} onQuickActionHandled={handleQuickActionHandled} searchInHeader />;
+      case 'customers': return <CustomerCRMView localRuntime={localCustomerRuntime} localFirstRequired={localCustomerRequired} localOnline={localCustomerOnline} localSetupError={localCustomerSetupError} localPrincipalId={localCustomerPrincipalId} key={dashboardPrivacyScope} onDirectoryReady={()=>onWorkingModuleReady?.('customers')} lookupDataReady={areHomeSourcesCommitted({tenantId:currentUser?.companyId,state:serverConfirmedCollectionState,collections:['products']})} directoryDataReady={serverConfirmedCollectionState?.tenantId===currentUser?.companyId&&serverConfirmedCollectionState?.collections?.customers===true} financialDataReady={mainLedgerReady&&areHomeSourcesCommitted({tenantId:currentUser?.companyId,state:serverConfirmedCollectionState,collections:FOREGROUND_REALTIME_COLLECTIONS_BY_TAB.customers})} financialReadCache={customerFinancialReadCache} financialReadError={mainLedgerProjection.error} financialReadAllowed={hasRetainedModuleSources({tenantId:currentUser?.companyId,ownerKey:currentReadOwnerKey,state:serverConfirmedCollectionState,collections:FOREGROUND_REALTIME_COLLECTIONS_BY_TAB.customers})} supplementsRequested={customerSupplementsRequested} onRequestSupplements={onCustomerSupplementsRequested} privacyScope={dashboardPrivacyScope} employee={employee} currentCompany={currentCompany} customers={customers} orders={orders} payments={payments} expenses={expenses} paymentReconciliations={paymentReconciliations} customerPoints={customerPoints} customerLoans={customerLoans} products={products} warehouseImports={warehouseImports} warehouseDispatches={warehouseDispatches} onAddCustomer={onAddCustomer} onEditCustomer={onEditCustomer} onDeleteCustomer={onDeleteCustomer} onAddCustomerLoan={onAddCustomerLoan} onEditCustomerLoan={onEditCustomerLoan} onDeleteCustomerLoan={onDeleteCustomerLoan} onOpenCustomerDebt={handleOpenCustomerDebtLedger} onOpenOrder={handleOpenCustomerOrderDetail} canOpenOrderDetails={canAccess('orders')} onCreateCustomerOrder={canAccess('orders') && canRoleAction('orders', 'create_manual_order') ? handleCreateCustomerOrder : undefined} employees={employees} isSuperAdmin={isSuperAdmin} canViewAllCustomers={isOwnerAccount || canRoleAction('customers', 'view_all_customers')} canViewSupplierImports={Boolean(tabPermissions.warehouse_import && (isOwnerAccount || isSuperAdmin || canRoleAction('warehouse_import', 'view_warehouse_import')))} canViewAssignedCustomers={canRoleAction('customers', 'view_customers') || canRoleAction('customers', 'view_assigned_customers')} canEditCustomer={canRoleAction('customers', 'add_edit_customer')} canDeleteCustomerPermission={canRoleAction('customers', 'delete_customer')} canAddCustomerPermission={canRoleAction('customers', 'add_edit_customer')} canBulkImportCustomersPermission={canRoleAction('customers', 'import_customer_data')} canReassignCustomerManagerPermission={canRoleAction('customers', 'add_edit_customer')} canManageFixedProducts={canRoleAction('customers', 'fixed_products')} canManageCustomerPrices={canRoleAction('customers', 'customer_price_overrides')} canManageDriverDebtPermission={canRoleAction('customers', 'driver_debt_permission')} canViewCustomerLoyalty={canRoleAction('customers', 'customer_loyalty_points')} canViewCustomerLoans={isOwnerAccount || canRoleAction('customers', 'view_customer_loans') || canRoleAction('customers', 'add_edit_customer')} canCreateCustomerLoan={isOwnerAccount || canRoleAction('customers', 'create_customer_loan') || canRoleAction('customers', 'add_edit_customer')} canReturnCustomerLoan={isOwnerAccount || canRoleAction('customers', 'return_customer_loan') || canRoleAction('customers', 'add_edit_customer')} canEditCustomerLoan={isOwnerAccount || canRoleAction('customers', 'edit_customer_loan') || canRoleAction('customers', 'add_edit_customer')} canDeleteCustomerLoan={isOwnerAccount || canRoleAction('customers', 'delete_customer_loan')} canManageCustomerDebtLimit={canRoleAction('customers', 'customer_debt_limit') || canRoleAction('debt', 'manage_debt_limit_followup')} canViewCustomerDebtLimitAlerts={canRoleAction('customers', 'view_customer_debt_limit_alerts') || canRoleAction('debt', 'view_debt_limit_alerts')} canViewCustomerPhone={isOwnerAccount || canRoleAction('customers', 'view_customer_phone')} canCopyCustomerPhone={isOwnerAccount || canRoleAction('customers', 'copy_customer_phone')} canCallCustomerPhone={isOwnerAccount || canRoleAction('customers', 'call_customer_phone')} canViewCustomerLocation={isOwnerAccount || canRoleAction('customers', 'view_customer_location')} canCopyCustomerLocation={isOwnerAccount || canRoleAction('customers', 'copy_customer_location')} canOpenCustomerMaps={isOwnerAccount || canRoleAction('customers', 'open_customer_maps')} canEditCustomerPhoneAddress={isOwnerAccount || canRoleAction('customers', 'edit_customer_phone_address')} canEditCustomerLocation={isOwnerAccount || canRoleAction('customers', 'edit_customer_location')} canViewCustomerDebt={isOwnerAccount || canRoleAction('customers', 'view_customer_debt') || canRoleAction('debt', 'view_debt') || canRoleAction('debt', 'view_all_debt') || canRoleAction('debt', 'view_assigned_debt')} canViewCustomerStats={isOwnerAccount || canRoleAction('customers', 'view_customer_stats')} canViewCustomerOrderHistory={isOwnerAccount || canRoleAction('customers', 'view_customer_order_history')} canViewCustomerPaymentHistory={isOwnerAccount || canRoleAction('customers', 'view_customer_payment_history')} searchStore={customerSearchStore} searchKeyword={customerSearchKeyword} setSearchKeyword={setCustomerSearchKeyword} showSearchBox={customerSearchOpen} setShowSearchBox={setCustomerSearchOpen} showFilterPanel={customerFilterOpen} setShowFilterPanel={setCustomerFilterOpen} quickActionIntent={activeTab === 'customers' ? quickActionIntent : null} onQuickActionHandled={handleQuickActionHandled} searchInHeader />;
       case 'order_requests': return shouldShowMissingWorkflowSetup({ canCreate: canRoleAction('order_requests', 'create_order_request'), dataReady: workflowDataReadiness.sales, hasCustomers: hasWorkflowCustomerData, hasProducts: hasWorkflowProductData }) ? renderMissingSalesSetupGuide('order_requests', { type: 'create_order_request' }, 'Chuẩn bị dữ liệu để lên đơn đặt', 'Cần có khách hàng và sản phẩm trước khi lên đơn đặt hàng. App sẽ dẫn bạn tạo nhanh rồi quay lại đây.') : <OrderRequestView requestCacheReady={hasRetainedModuleSources({tenantId:currentUser?.companyId,ownerKey:currentReadOwnerKey,state:serverConfirmedCollectionState,collections:['customers','products','orderRequests','employees']})} dispatchCacheReady={hasRetainedModuleSources({tenantId:currentUser?.companyId,ownerKey:currentReadOwnerKey,state:serverConfirmedCollectionState,collections:['warehouseDispatches']})} onDispatchDemandChange={onRequestDispatchDemandChange} requestDataReady={areHomeSourcesCommitted({tenantId:currentUser?.companyId,state:serverConfirmedCollectionState,collections:['customers','products','orderRequests','employees']})} dispatchDataReady={areHomeSourcesCommitted({tenantId:currentUser?.companyId,state:serverConfirmedCollectionState,collections:['warehouseDispatches']})} employee={employee} employees={employees} customers={customers} products={products} orderRequests={orderRequests} warehouseDispatches={warehouseDispatches} onAddOrderRequest={onAddOrderRequest} onEditOrderRequest={onEditOrderRequest} onDeleteOrderRequest={onDeleteOrderRequest} onEditCustomer={onEditCustomer} onGetCustomerProductPreference={onGetCustomerProductPreference} onSaveCustomerProductPreference={onSaveCustomerProductPreference} onSyncCustomerFixedProductDefaults={onSyncCustomerFixedProductDefaults} showFilterPanel={orderRequestFilterOpen} setShowFilterPanel={setOrderRequestFilterOpen} canViewAllOrderRequests={canRoleAction('order_requests', 'view_all_order_requests')} canCreateOrderRequest={canRoleAction('order_requests', 'create_order_request')} canEditOrderRequest={canRoleAction('order_requests', 'edit_order_request')} canEditOrderRequestQuantityUnit={canRoleAction('order_requests', 'edit_order_request_quantity_unit')} canEditOrderRequestSizePrice={canRoleAction('order_requests', 'edit_order_request_size_price')} canDeleteOrderRequest={canRoleAction('order_requests', 'delete_order_request')} canSetOrderRequestDeposit={canRoleAction('order_requests', 'set_order_request_deposit')} canEditOrderRequestDeposit={canRoleAction('order_requests', 'edit_order_request_deposit')} canShareOrderRequestSheet={canRoleAction('order_requests', 'share_order_request_sheet')} canFilterOrderRequests={canRoleAction('order_requests', 'filter_order_requests')} quickActionIntent={activeTab === 'order_requests' ? quickActionIntent : null} onQuickActionHandled={handleQuickActionHandled} />;
       case 'warehouse_import':
         if (shouldShowMissingWorkflowSetup({ canCreate: isOwnerAccount || hasCompanyRolePermissionAction({ company: currentCompany, employee, currentUser }, 'warehouse_import', 'create_warehouse_import'), dataReady: workflowDataReadiness.products, hasProducts: hasWorkflowProductData, requiresCustomers: false })) {
@@ -24818,6 +24845,10 @@ case 'asset_management': return <AssetManagementView readIdentity={currentReadOw
     }
     setQuickActionIntent(null);
   }, [setActiveTab]);
+  const handleCreateCustomerOrder = useCommittedCallback((customerId) => {
+    if (!customerId || !canAccess('orders') || !canRoleAction('orders', 'create_manual_order')) return;
+    handleQuickActionHandled({ tab: 'orders', intent: { type: 'create_order', customerId } });
+  });
   const handleOpenCustomerOrderDetail = useCommittedCallback((orderId) => {
     const normalizedOrderId = `${orderId || ''}`.trim();
     if (!normalizedOrderId || !canAccess('orders')) return false;
@@ -25005,7 +25036,7 @@ case 'asset_management': return <AssetManagementView readIdentity={currentReadOw
   };
 
   return (
-    <AppShell ref={appShellRef} onPointerDownCapture={handleWorkspacePointerIntent} onKeyDownCapture={handleWorkspaceKeyboardIntent} data-hd-instant-shell="staff" data-active-tab={activeTab} className={`mobile-app-shell hd-app-shell hd-shell--staff flex h-screen w-full flex-col overflow-hidden ${isSidebarCollapsed ? 'hd-navigation-collapsed' : ''}`}>
+  <AppShell ref={appShellRef} onPointerDownCapture={handleWorkspacePointerIntent} onKeyDownCapture={handleWorkspaceKeyboardIntent} data-hd-instant-shell="staff" data-active-tab={activeTab} data-mobile-template={MOBILE_TEMPLATE_TABS.has(activeTab) || undefined} className={`mobile-app-shell hd-app-shell hd-shell--staff flex h-screen w-full flex-col overflow-hidden ${isSidebarCollapsed ? 'hd-navigation-collapsed' : ''}`}>
       <ZaloDispatcherRuntime
         currentCompany={currentCompany}
         customers={customers}
@@ -26071,11 +26102,13 @@ function AttendanceView({ currentEmployee, isCompanyAccount = false, isAccountin
   const [selfWifiLookup, setSelfWifiLookup] = useState(EMPTY_WIFI_LOOKUP_STATE);
   const [selfWifiNetworks, setSelfWifiNetworks] = useState([]);
   const [selfStatusMsg, setSelfStatusMsg] = useState('');
+  const [bulkAttendanceMode, setBulkAttendanceMode] = useState('');
   const [bulkStatusMsg, setBulkStatusMsg] = useState('');
   const [isSelfSubmitting, setIsSelfSubmitting] = useState(false);
   const [isBulkSubmitting, setIsBulkSubmitting] = useState(false);
   const [optimisticSelfRecord, setOptimisticSelfRecord] = useState(null);
   const attendanceDateInputRef = useRef(null);
+  const attendanceRosterRef = useRef(null);
 
   const safeEmployees = Array.isArray(employees) ? employees : [];
   const safeAttendance = attendance && typeof attendance === 'object' ? attendance : {};
@@ -26505,14 +26538,16 @@ function AttendanceView({ currentEmployee, isCompanyAccount = false, isAccountin
     }
   };
 
+  const getEligibleBulkAttendanceEmployees = (type) => filteredEmployees.filter(emp => {
+    const record = getRecord(emp.id);
+    if (type === 'in') return !record?.checkIn && record?.status !== 'leave';
+    return Boolean(record?.checkIn) && !record?.checkOut && record?.status !== 'leave';
+  });
+
   const handleBulkOverride = async (type) => {
     if (!canManageAttendance || attendanceSubmitRef.current) return;
-
-    const eligibleEmployees = filteredEmployees.filter(emp => {
-      const record = getRecord(emp.id);
-      if (type === 'in') return !record?.checkIn && record?.status !== 'leave';
-      return Boolean(record?.checkIn) && !record?.checkOut && record?.status !== 'leave';
-    });
+    const eligibleEmployees = getEligibleBulkAttendanceEmployees(type);
+    setBulkAttendanceMode('');
 
     if (eligibleEmployees.length === 0) {
       setBulkStatusMsg(type === 'in' ? 'Không còn ai cần chấm vào hộ theo bộ lọc hiện tại.' : 'Không còn ai cần chấm ra hộ theo bộ lọc hiện tại.');
@@ -26593,15 +26628,19 @@ function AttendanceView({ currentEmployee, isCompanyAccount = false, isAccountin
   }
 
   return (
-    <div className="space-y-4 animate-in fade-in pb-36">
-      <div className="bg-gradient-to-r from-purple-500 to-indigo-600 text-white rounded-2xl p-5 shadow-md">
+    <div className="hd-attendance-team space-y-4 animate-in fade-in pb-36">
+      <div className="hd-attendance-summary bg-gradient-to-r from-purple-500 to-indigo-600 text-white rounded-2xl p-5 shadow-md">
+        <div className="hd-attendance-date-line">
         <button
           type="button"
           onClick={openAttendanceDatePicker}
-          className="mb-4 inline-flex rounded-full bg-white/15 px-3 py-2 text-[11px] font-black uppercase tracking-[0.16em] text-purple-50 transition-colors hover:bg-white/25"
+          className="hd-attendance-summary-date mb-4 inline-flex rounded-full bg-white/15 px-3 py-2 text-[11px] font-black uppercase tracking-[0.16em] text-purple-50 transition-colors hover:bg-white/25"
         >
+          <CalendarDays aria-hidden="true" size={14} />
           Chấm công ngày {displayDate}
         </button>
+        <span className="hd-attendance-date-count">{filteredEmployees.length} nhân viên</span>
+        </div>
         <input
           ref={attendanceDateInputRef}
           type="date"
@@ -26632,24 +26671,27 @@ function AttendanceView({ currentEmployee, isCompanyAccount = false, isAccountin
 
       {currentEmployee && (
         <div data-attendance-self="true" className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4">
+          <h2 className="hd-template-section-caption">Ca của bạn</h2>
           <div className="flex flex-col gap-3">
-            <div className="min-w-0">
-              <p className="text-sm font-bold text-gray-800">{currentEmployee.name} - {attendanceDepartment(currentEmployee, currentCompany)}</p>
+            <div className="hd-attendance-self-identity min-w-0">
+              <span className="hd-attendance-monogram" aria-hidden="true">{currentEmployee.name?.trim().charAt(0).toLocaleUpperCase("vi-VN") || "•"}</span>
+              <p className="hd-attendance-self-name text-sm font-bold text-gray-800">{currentEmployee.name}</p>
+              <p className="hd-attendance-self-department text-xs text-gray-500">{attendanceDepartment(currentEmployee, currentCompany)}</p>
               {!isSalesCollaboratorPosition(currentEmployee.position) && (
                 <p className="text-[11px] text-gray-500 mt-1">{currentShiftPolicy.shiftName}: {formatShiftRangeLabel(currentShiftPolicy)}</p>
               )}
-              <span className={`inline-flex mt-2 px-2.5 py-1 rounded-full text-[11px] font-bold ${currentStatusMeta.classes}`}>
+              <span className={`hd-attendance-status-chip inline-flex mt-2 px-2.5 py-1 rounded-full text-[11px] font-bold ${currentStatusMeta.classes}`}>
                 {currentStatusMeta.label}
               </span>
             </div>
-            <div className="grid grid-cols-2 gap-3 text-center text-xs text-gray-500">
+            <div className="hd-attendance-self-times grid grid-cols-2 gap-3 text-center text-xs text-gray-500">
               <span>Vào: <strong className="text-gray-800">{formatTime(currentRecord?.checkIn)}</strong></span>
               <span>Ra: <strong className="text-gray-800">{formatTime(currentRecord?.checkOut)}</strong></span>
             </div>
           </div>
 
           <AttendanceRoleSelector positions={getEmployeePositionValues(currentEmployee)} value={selfWorkRole} onChange={role => selectWorkRole(currentEmployee, role)} disabled={isSelfSubmitting} />
-          <div className="grid grid-cols-2 gap-3 mt-4">
+          <div className="hd-attendance-self-methods grid grid-cols-2 gap-3 mt-4">
             <button type="button" disabled={isSelfSubmitting} aria-pressed={selfMethod === 'gps'} onClick={() => { if (!attendanceSubmitRef.current) { setSelfMethod('gps'); setSelfStatusMsg(''); } }} className={`rounded-xl border px-3 py-2.5 text-sm font-bold transition-colors ${selfMethod === 'gps' ? 'border-emerald-500 bg-emerald-50 text-emerald-600' : 'border-gray-200 bg-white text-gray-600'}`}>
               GPS vị trí
             </button>
@@ -26771,7 +26813,7 @@ function AttendanceView({ currentEmployee, isCompanyAccount = false, isAccountin
             </p>
           )}
 
-          <div className="flex gap-2 mt-4">
+          <div className="hd-attendance-self-actions flex gap-2 mt-4">
             {!currentRecord?.checkIn && currentRecord?.status !== 'leave' && (
               <>
                 <button type="button" disabled={isSelfCheckInDisabled} onClick={() => handleSelfAttendance('in')} className="flex-1 bg-emerald-500 text-white py-3 rounded-xl font-bold disabled:opacity-60 disabled:cursor-not-allowed hover:bg-emerald-600 transition-colors">
@@ -26802,22 +26844,14 @@ function AttendanceView({ currentEmployee, isCompanyAccount = false, isAccountin
           {positions.map(position => <option key={position} value={position}>{position}</option>)}
         </select>}
       </div>}
-      {(canManageAttendance || bulkStatusMsg) && <div className="space-y-3">
-        {canManageAttendance && (
-          <div className="grid grid-cols-2 gap-2">
-            <button type="button" disabled={isBulkSubmitting} onClick={() => handleBulkOverride('in')} className="bg-emerald-500 text-white py-2.5 rounded-xl text-sm font-bold disabled:opacity-60">
-              Chấm vào hộ đang lọc
-            </button>
-            <button type="button" disabled={isBulkSubmitting} onClick={() => handleBulkOverride('out')} className="bg-orange-500 text-white py-2.5 rounded-xl text-sm font-bold disabled:opacity-60">
-              Chấm ra hộ đang lọc
-            </button>
-          </div>
-        )}
-
-        {bulkStatusMsg && <div className="text-sm text-blue-600 bg-blue-50 border border-blue-100 rounded-xl p-3">{bulkStatusMsg}</div>}
-      </div>}
-
-
+      <section className="space-y-3 hd-attendance-roster" ref={attendanceRosterRef} tabIndex={-1} aria-label="Nhân viên hôm nay">
+        <div className="hd-attendance-roster__title">
+          <h2 className="font-bold">Nhân viên hôm nay</h2>
+          <button type="button" className="text-sm font-bold text-emerald-700" onClick={() => {
+            attendanceRosterRef.current?.scrollIntoView({ block: 'start' });
+            attendanceRosterRef.current?.focus({ preventScroll: true });
+          }}>Xem tất cả · {filteredEmployees.length}</button>
+        </div>
       <div className="space-y-3">
         {[...filteredEmployees].sort((a, b) => attendanceDepartment(a, currentCompany).localeCompare(attendanceDepartment(b, currentCompany), 'vi')).map((emp, index, roster) => {
           const record = getRecord(emp.id);
@@ -26827,16 +26861,17 @@ function AttendanceView({ currentEmployee, isCompanyAccount = false, isAccountin
 
           return (
             <React.Fragment key={emp.id}>
-            {(index === 0 || attendanceDepartment(roster[index - 1], currentCompany) !== attendanceDepartment(emp, currentCompany)) && <h2 className="pt-3 text-sm font-bold text-gray-800">{attendanceDepartment(emp, currentCompany)}</h2>}
-            <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4">
-              <div className="flex justify-between items-start gap-3">
+            {(index === 0 || attendanceDepartment(roster[index - 1], currentCompany) !== attendanceDepartment(emp, currentCompany)) && <h2 className="hd-attendance-department-heading pt-3 text-sm font-bold text-gray-800">{attendanceDepartment(emp, currentCompany)}</h2>}
+            <div className="hd-attendance-roster-card bg-white rounded-2xl shadow-sm border border-gray-100 p-4" data-empty-times={!(record?.checkIn || record?.checkOut) || undefined}>
+              <div className="hd-attendance-roster-identity flex justify-between items-start gap-3">
                 <div className="min-w-0">
+                  <span className="hd-attendance-monogram" aria-hidden="true">{emp.name?.trim().charAt(0).toLocaleUpperCase("vi-VN") || "•"}</span>
                   <h3 className="font-bold text-gray-800 text-sm">{emp.name}</h3>
                 <p className="text-xs text-gray-500 mt-1">{getEmployeePositionSummary(emp)}{emp.phone ? ` • ${emp.phone}` : ''}</p>
                   {!isSalesCollaboratorPosition(emp.position) && (
                     <p className="text-[11px] text-gray-500 mt-1">{shiftPolicy.shiftName}: {formatShiftRangeLabel(shiftPolicy)}</p>
                   )}
-                  <span className={`inline-flex mt-2 px-2.5 py-1 rounded-full text-[11px] font-bold ${statusMeta.classes}`}>
+                  <span className={`hd-attendance-status-chip inline-flex mt-2 px-2.5 py-1 rounded-full text-[11px] font-bold ${statusMeta.classes}`}>
                     {statusMeta.label}
                   </span>
                 </div>
@@ -26852,7 +26887,7 @@ function AttendanceView({ currentEmployee, isCompanyAccount = false, isAccountin
               </div>
 
               <AttendanceRoleSelector positions={getEmployeePositionValues(emp)} value={selectedRole} onChange={role => selectWorkRole(emp, role)} disabled={isBulkSubmitting || Boolean(proxySavingId)} />
-              <div className="grid grid-cols-2 gap-3 mt-4">
+              <div className="hd-attendance-roster-times grid grid-cols-2 gap-3 mt-4">
                 <div className="bg-gray-50 rounded-xl p-3 border border-gray-100">
                   <p className="text-[10px] uppercase text-gray-500 mb-1">Giờ vào</p>
                   <p className="text-base font-bold text-gray-800">{formatTime(record?.checkIn)}</p>
@@ -26883,7 +26918,7 @@ function AttendanceView({ currentEmployee, isCompanyAccount = false, isAccountin
               )}
 
               {canManageAttendance && (
-                <div className="flex gap-2 mt-4">
+                <div className="hd-attendance-roster-card-actions flex gap-2 mt-4">
                   <button
                     type="button"
                     onClick={() => handleRoleOverride(emp, 'in')}
@@ -26914,78 +26949,119 @@ function AttendanceView({ currentEmployee, isCompanyAccount = false, isAccountin
         )}
       </div>
 
+      </section>
+
+      {(canManageAttendance || bulkStatusMsg) && <div className="hd-attendance-roster-footer space-y-3">
+        {canManageAttendance && (
+          <div className="hd-attendance-bulk-actions grid grid-cols-2 gap-2">
+            <p className="hd-attendance-bulk-label col-span-2 text-xs font-semibold">Chấm hộ cho {filteredEmployees.length} người đang lọc</p>
+            <button type="button" disabled={isBulkSubmitting} onClick={() => setBulkAttendanceMode('in')} className="bg-emerald-500 text-white py-2.5 rounded-xl text-sm font-bold disabled:opacity-60">
+              Vào ca hộ
+            </button>
+            <button type="button" disabled={isBulkSubmitting} onClick={() => setBulkAttendanceMode('out')} className="bg-orange-500 text-white py-2.5 rounded-xl text-sm font-bold disabled:opacity-60">
+              Ra ca hộ
+            </button>
+          </div>
+        )}
+
+        {bulkStatusMsg && <div className="text-sm text-blue-600 bg-blue-50 border border-blue-100 rounded-xl p-3">{bulkStatusMsg}</div>}
+      </div>}
+
+      {bulkAttendanceMode && canManageAttendance && (
+        <TemplateSheet title="Chấm hộ hàng loạt" onClose={() => setBulkAttendanceMode('')}>
+          <SectionSelector
+            label="Loại chấm công"
+            items={ [['in', 'Vào ca'], ['out', 'Ra ca']] }
+            value={bulkAttendanceMode}
+            onChange={setBulkAttendanceMode}
+          />
+          <div className="hd-template-inset hd-attendance-bulk-scope">
+            <p><strong>{getEligibleBulkAttendanceEmployees(bulkAttendanceMode).length}</strong> {bulkAttendanceMode === 'in' ? 'người chưa chấm vào' : 'người chưa chấm ra'}</p>
+            <p className="text-sm text-slate-600">Bộ lọc: {positionFilter}{searchKeyword.trim() ? ' · ' + searchKeyword.trim() : ''}</p>
+          </div>
+          <dl className="hd-template-inset hd-attendance-bulk-time grid grid-cols-2 gap-2 text-sm">
+            <div><dt>Ngày ghi nhận</dt><dd className="font-bold">{displayDate}</dd></div>
+            <div><dt>Giờ ghi nhận dự kiến</dt><dd className="font-bold">{formatTime(new Date())}</dd></div>
+          </dl>
+          <p className="text-xs text-slate-600">Giờ thực tế được ghi khi xác nhận chấm hộ.</p>
+          <div className="hd-attendance-sheet-actions grid grid-cols-2 gap-2">
+            <button type="button" onClick={() => setBulkAttendanceMode('')} className="rounded-xl bg-slate-100 px-3 py-2 font-bold">Hủy</button>
+            <button type="button" className="hd-sheet-done" disabled={isBulkSubmitting || !getEligibleBulkAttendanceEmployees(bulkAttendanceMode).length} onClick={() => handleBulkOverride(bulkAttendanceMode)}>
+              {bulkAttendanceMode === 'in' ? 'Chấm vào' : 'Chấm ra'}
+            </button>
+          </div>
+        </TemplateSheet>
+      )}
+
       {showEditModal && selectedEmployee && (
-        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl p-5 w-full max-w-sm animate-in zoom-in-95">
-            <div className="flex justify-between items-center mb-4">
-              <div>
-                <h3 className="font-bold text-lg text-gray-800">Chỉnh sửa chấm công</h3>
-                <p className="text-xs text-gray-500 mt-1">{selectedEmployee.name} • {displayDate}</p>
-              </div>
-              <button type="button" disabled={editSaving} onClick={closeEditModal} aria-label="Đóng chỉnh sửa chấm công" className="text-gray-400 hover:text-gray-600">
-                <X />
-              </button>
+        <TemplateSheet title="Chỉnh sửa chấm công" eyebrow={selectedEmployee.name} onClose={closeEditModal} closeDisabled={editSaving}>
+          <div className="hd-attendance-edit-identity">
+            <span className="hd-attendance-edit-monogram" aria-hidden="true">{selectedEmployee.name?.trim().charAt(0).toLocaleUpperCase("vi-VN") || "•"}</span>
+            <div>
+              <p className="hd-attendance-edit-department">{getEmployeePositionSummary(selectedEmployee)}</p>
+              <p className="hd-attendance-edit-date text-sm text-slate-600">{displayDate}</p>
+            </div>
+          </div>
+          <form onSubmit={handleSubmit} className="hd-attendance-edit-form space-y-4">
+            <AttendanceRoleSelector positions={getEmployeePositionValues(selectedEmployee)} value={editWorkRole} disabled={editSaving} onChange={role => openEditModal(selectedEmployee, getWorkRoleRecord(safeAttendance[`${safeDate}_${selectedEmployee.id}`], selectedEmployee.position, role), role)} />
+            {editError && <p role="alert" className="text-sm text-red-700">{editError}</p>}
+            <div>
+              <label className="block text-xs font-semibold text-gray-700 mb-1">Trạng thái</label>
+              <select
+                disabled={editSaving}
+                value={formData.status}
+                onChange={(e) => setFormData({ ...formData, status: e.target.value })}
+                className="w-full border border-gray-300 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-purple-500 bg-white"
+              >
+                <option value="present">Có mặt</option>
+                <option value="late">Đi trễ</option>
+                <option value="leave">Nghỉ phép</option>
+              </select>
             </div>
 
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <AttendanceRoleSelector positions={getEmployeePositionValues(selectedEmployee)} value={editWorkRole} disabled={editSaving} onChange={role => openEditModal(selectedEmployee, getWorkRoleRecord(safeAttendance[`${safeDate}_${selectedEmployee.id}`], selectedEmployee.position, role), role)} />
-              {editError && <p role="alert" className="text-sm text-red-700">{editError}</p>}
-              <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1">Trạng thái</label>
-                <select
-                  disabled={editSaving}
-                  value={formData.status}
-                  onChange={(e) => setFormData({ ...formData, status: e.target.value })}
-                  className="w-full border border-gray-300 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-purple-500 bg-white"
-                >
-                  <option value="present">Có mặt</option>
-                  <option value="late">Đi trễ</option>
-                  <option value="leave">Nghỉ phép</option>
-                </select>
-              </div>
-
-              {formData.status !== 'leave' && (
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-700 mb-1">Giờ vào</label>
-                    <input
-                      type="time"
-                      disabled={editSaving}
-                      value={formData.checkIn}
-                      onChange={(e) => setFormData({ ...formData, checkIn: e.target.value })}
-                      className="w-full border border-gray-300 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-purple-500"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-700 mb-1">Giờ ra</label>
-                    <input
-                      type="time"
-                      disabled={editSaving}
-                      value={formData.checkOut}
-                      onChange={(e) => setFormData({ ...formData, checkOut: e.target.value })}
-                      className="w-full border border-gray-300 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-purple-500"
-                    />
-                  </div>
+            {formData.status !== 'leave' && (
+              <div className="hd-attendance-edit-times grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 mb-1">Giờ vào</label>
+                  <input
+                    type="time"
+                    disabled={editSaving}
+                    value={formData.checkIn}
+                    onChange={(e) => setFormData({ ...formData, checkIn: e.target.value })}
+                    className="w-full border border-gray-300 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-purple-500"
+                  />
                 </div>
-              )}
-
-              <div className="flex gap-2 pt-2">
-                <button type="button" disabled={editSaving} onClick={closeEditModal} className="flex-1 bg-gray-100 text-gray-700 py-3 rounded-xl font-bold">
-                  Hủy
-                </button>
-                <button type="submit" disabled={editSaving} className="flex-1 bg-purple-600 text-white py-3 rounded-xl font-bold hover:bg-purple-700 transition-colors disabled:opacity-60">
-                  {editSaving ? 'Đang lưu...' : 'Lưu chỉnh sửa'}
-                </button>
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 mb-1">Giờ ra</label>
+                  <input
+                    type="time"
+                    disabled={editSaving}
+                    value={formData.checkOut}
+                    onChange={(e) => setFormData({ ...formData, checkOut: e.target.value })}
+                    className="w-full border border-gray-300 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-purple-500"
+                  />
+                </div>
               </div>
-            </form>
-          </div>
-        </div>
+            )}
+
+            <div className="hd-attendance-sheet-actions flex gap-2 pt-2">
+              <button type="button" disabled={editSaving} onClick={closeEditModal} className="flex-1 bg-gray-100 text-gray-700 py-3 rounded-xl font-bold">
+                Hủy
+              </button>
+              <button type="submit" disabled={editSaving} className="flex-1 bg-purple-600 text-white py-3 rounded-xl font-bold hover:bg-purple-700 transition-colors disabled:opacity-60">
+                {editSaving ? 'Đang lưu...' : 'Lưu chỉnh sửa'}
+              </button>
+            </div>
+          </form>
+        </TemplateSheet>
       )}
     </div>
   );
 }
 
 function ProfileView({ employee, currentUser, currentCompany, isCompanyAccount: companyAccountProp, isAccounting, onEditEmployee, onUpdateCompanySettings, onGetIdentityToken, onLogout }) {
+  const [profilePage, setProfilePage] = useState('personal');
+  const [salaryBankDraft, setSalaryBankDraft] = useState(null);
   const avatarInputRef = useRef(null);
   const logoInputRef = useRef(null);
   const isCompanyAccount = companyAccountProp ?? (currentUser?.isCompanyAccount === true
@@ -27151,8 +27227,8 @@ function ProfileView({ employee, currentUser, currentCompany, isCompanyAccount: 
   );
 
   return (
-    <div className="space-y-4 animate-in fade-in pb-20">
-      {!isCompanyAccount && <div className="bg-gradient-to-br from-emerald-500 to-teal-600 rounded-[28px] p-5 text-white shadow-lg shadow-emerald-500/20">
+    <div className="hd-profile-workspace space-y-4 animate-in fade-in pb-20">
+      {!isCompanyAccount && <div className="hd-profile-banner bg-gradient-to-br from-emerald-500 to-teal-600 rounded-[28px] p-5 text-white shadow-lg shadow-emerald-500/20">
         <div className="flex items-center gap-4">
           <div className="w-16 h-16 rounded-2xl bg-white/15 border border-white/25 flex items-center justify-center overflow-hidden shrink-0">
             {personalAvatarUrl ? (
@@ -27169,47 +27245,15 @@ function ProfileView({ employee, currentUser, currentCompany, isCompanyAccount: 
         </div>
       </div>}
 
-      {!isCompanyAccount && identitySecurityPanel}
+      {!isCompanyAccount && <SectionSelector label="Phần hồ sơ" items={ [['personal', 'Cá nhân'], ['company', 'Doanh nghiệp']] } value={profilePage} onChange={setProfilePage} />}
 
-      {!isCompanyAccount && <form onSubmit={handlePersonalSubmit} className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 space-y-3">
-        <div className="flex items-center justify-between gap-3">
+      {!isCompanyAccount && <form hidden={profilePage !== 'personal'} onSubmit={handlePersonalSubmit} className="hd-profile-editor hd-profile-editor--personal bg-white rounded-2xl border border-gray-100 shadow-sm p-4 space-y-3">
+        <div className="hd-profile-editor-heading flex items-center justify-between gap-3">
           <div>
             <h3 className="font-bold text-lg text-gray-900">Thông tin cá nhân</h3>
             <p className="text-xs text-gray-500 mt-1">Cập nhật thông tin dùng cho tài khoản của bạn.</p>
           </div>
           <span className="text-[11px] px-3 py-1 rounded-full bg-blue-50 text-blue-600 font-bold">{positionLabel}</span>
-        </div>
-
-        <div className="rounded-2xl border border-emerald-100 bg-emerald-50/60 p-3 flex items-center gap-3">
-          <div className="h-16 w-16 shrink-0 overflow-hidden rounded-2xl border border-white bg-white shadow-sm flex items-center justify-center text-lg font-black text-emerald-600">
-            {personalAvatarUrl ? (
-              <img src={personalAvatarUrl} alt="Ảnh đại diện" className="h-full w-full object-cover" />
-            ) : (
-              <span>{(personalForm.name || employee?.name || 'U').trim().charAt(0).toUpperCase() || 'U'}</span>
-            )}
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-black text-gray-900">Ảnh đại diện</p>
-            <p className="mt-1 text-xs leading-5 text-gray-500">Ảnh này dùng cho hồ sơ của từng tài khoản.</p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => avatarInputRef.current?.click()}
-                className="rounded-full bg-emerald-600 px-3 py-1.5 text-[11px] font-bold text-white shadow-sm"
-              >
-                Chọn ảnh
-              </button>
-              <button
-                type="button"
-                disabled={!personalAvatarUrl}
-                onClick={() => setPersonalForm(prev => ({ ...prev, avatarUrl: '' }))}
-                className="rounded-full border border-gray-200 bg-white px-3 py-1.5 text-[11px] font-bold text-gray-600 disabled:opacity-40"
-              >
-                Xóa ảnh
-              </button>
-            </div>
-            <input ref={avatarInputRef} type="file" accept="image/*" onChange={handleAvatarSelect} className="hidden" />
-          </div>
         </div>
 
         <div>
@@ -27248,54 +27292,55 @@ function ProfileView({ employee, currentUser, currentCompany, isCompanyAccount: 
           </div>
         </div>
 
-        <div className="rounded-2xl border border-sky-100 bg-sky-50/70 p-3 space-y-3">
-          <div>
-            <h4 className="text-xs font-black uppercase tracking-[0.14em] text-sky-700">Tài khoản nhận lương</h4>
-            <p className="mt-1 text-xs text-sky-700">Dùng để kế toán chuyển lương cho nhân sự.</p>
+        <button type="button" className="hd-profile-bank" onClick={() => setSalaryBankDraft({
+          salaryBankId: personalForm.salaryBankId,
+          salaryBankName: personalForm.salaryBankName,
+          salaryBankAccountNumber: personalForm.salaryBankAccountNumber,
+          salaryBankAccountName: personalForm.salaryBankAccountName
+        })}>
+          <CreditCard className="hd-profile-bank-icon" size={18} aria-hidden="true" />
+          <span>Tài khoản nhận lương</span>
+          <strong>{[personalForm.salaryBankName, personalForm.salaryBankAccountNumber].filter(Boolean).join(' · ') || 'Chưa thiết lập'}</strong>
+          <ChevronRight className="hd-profile-bank-arrow" size={18} aria-hidden="true" />
+        </button>
+        {salaryBankDraft && <TemplateSheet title="Tài khoản nhận lương" onClose={() => setSalaryBankDraft(null)}>
+          <div className="hd-profile-salary-sheet">
+          <p className="text-sm text-slate-600">Kế toán dùng tài khoản này để chuyển lương.</p>
+          <label className="hd-template-field">
+            <span>Ngân hàng</span>
+            <select value={salaryBankDraft.salaryBankId} onChange={(event) => {
+              const salaryBankId = event.target.value;
+              setSalaryBankDraft(previous => ({
+                ...previous, salaryBankId,
+                salaryBankName: BANK_ID_OPTIONS.find(option => option.value === salaryBankId)?.label || ''
+              }));
+            }} className="w-full rounded-xl border border-slate-200 bg-white p-3 text-sm">
+              <option value="">Chọn ngân hàng</option>
+              {BANK_ID_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+            </select>
+          </label>
+          <label className="hd-template-field">
+            <span>Số tài khoản</span>
+            <input type="text" inputMode="numeric" value={salaryBankDraft.salaryBankAccountNumber}
+              onChange={(event) => setSalaryBankDraft(previous => ({ ...previous, salaryBankAccountNumber: event.target.value.replace(/\s+/g, '') }))}
+              className="w-full rounded-xl border border-slate-200 p-3 text-sm" placeholder="Số tài khoản" />
+          </label>
+          <label className="hd-template-field">
+            <span>Chủ tài khoản</span>
+            <input type="text" value={salaryBankDraft.salaryBankAccountName}
+              onChange={(event) => setSalaryBankDraft(previous => ({ ...previous, salaryBankAccountName: event.target.value.toUpperCase() }))}
+              className="w-full rounded-xl border border-slate-200 p-3 text-sm" placeholder="Tên chủ tài khoản" />
+          </label>
+          <p className="text-xs text-slate-600">Bấm Lưu hồ sơ cá nhân để áp dụng.</p>
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" className="hd-template-secondary" onClick={() => setSalaryBankDraft(null)}>Hủy</button>
+            <button type="button" className="hd-sheet-done" onClick={() => {
+              setPersonalForm(previous => ({ ...previous, ...salaryBankDraft }));
+              setSalaryBankDraft(null);
+            }}>Lưu tài khoản</button>
           </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-bold text-sky-700 uppercase mb-1">Ngân hàng</label>
-              <select
-                value={personalForm.salaryBankId}
-                onChange={(event) => {
-                  const selectedBank = BANK_ID_OPTIONS.find(option => option.value === event.target.value);
-                  setPersonalForm(prev => ({
-                    ...prev,
-                    salaryBankId: event.target.value,
-                    salaryBankName: selectedBank?.label || prev.salaryBankName
-                  }));
-                }}
-                className="w-full border border-sky-200 bg-white p-3 rounded-xl text-sm outline-none focus:ring-2 focus:ring-sky-500"
-              >
-                <option value="">Chọn ngân hàng</option>
-                {BANK_ID_OPTIONS.map(option => (
-                  <option key={option.value} value={option.value}>{option.label}</option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-sky-700 uppercase mb-1">Số TK</label>
-              <input
-                type="text"
-                value={personalForm.salaryBankAccountNumber}
-                onChange={(event) => setPersonalForm(prev => ({ ...prev, salaryBankAccountNumber: event.target.value.replace(/\s+/g, '') }))}
-                className="w-full border border-sky-200 bg-white p-3 rounded-xl text-sm outline-none focus:ring-2 focus:ring-sky-500"
-                placeholder="Số tài khoản"
-              />
-            </div>
           </div>
-          <div>
-            <label className="block text-xs font-bold text-sky-700 uppercase mb-1">Chủ tài khoản</label>
-            <input
-              type="text"
-              value={personalForm.salaryBankAccountName}
-              onChange={(event) => setPersonalForm(prev => ({ ...prev, salaryBankAccountName: event.target.value.toUpperCase() }))}
-              className="w-full border border-sky-200 bg-white p-3 rounded-xl text-sm outline-none focus:ring-2 focus:ring-sky-500"
-              placeholder="Tên chủ tài khoản"
-            />
-          </div>
-        </div>
+        </TemplateSheet>}
 
         <div>
           <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Địa chỉ</label>
@@ -27319,19 +27364,52 @@ function ProfileView({ employee, currentUser, currentCompany, isCompanyAccount: 
           />
         </div>
 
+        <div className="hd-profile-avatar-settings rounded-2xl border border-emerald-100 bg-emerald-50/60 p-3 flex items-center gap-3">
+          <div className="h-16 w-16 shrink-0 overflow-hidden rounded-2xl border border-white bg-white shadow-sm flex items-center justify-center text-lg font-black text-emerald-600">
+            {personalAvatarUrl ? (
+              <img src={personalAvatarUrl} alt="Ảnh đại diện" className="h-full w-full object-cover" />
+            ) : (
+              <span>{(personalForm.name || employee?.name || 'U').trim().charAt(0).toUpperCase() || 'U'}</span>
+            )}
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-black text-gray-900">Ảnh đại diện</p>
+            <p className="mt-1 text-xs leading-5 text-gray-500">Ảnh này dùng cho hồ sơ của từng tài khoản.</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => avatarInputRef.current?.click()}
+                className="rounded-full bg-emerald-600 px-3 py-1.5 text-[11px] font-bold text-white shadow-sm"
+              >
+                Chọn ảnh
+              </button>
+              <button
+                type="button"
+                disabled={!personalAvatarUrl}
+                onClick={() => setPersonalForm(prev => ({ ...prev, avatarUrl: '' }))}
+                className="rounded-full border border-gray-200 bg-white px-3 py-1.5 text-[11px] font-bold text-gray-600 disabled:opacity-40"
+              >
+                Xóa ảnh
+              </button>
+            </div>
+            <input ref={avatarInputRef} type="file" accept="image/*" onChange={handleAvatarSelect} className="hidden" />
+          </div>
+        </div>
+
         {personalStatus && (
           <div className="rounded-xl border border-emerald-100 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700">
             {personalStatus}
           </div>
         )}
 
-        <button type="submit" disabled={isSavingPersonal} className="w-full bg-emerald-500 hover:bg-emerald-600 disabled:opacity-60 text-white py-3 rounded-xl font-bold transition-colors">
+        <button type="submit" disabled={isSavingPersonal} className="hd-template-sticky-actions w-full bg-emerald-500 hover:bg-emerald-600 disabled:opacity-60 text-white py-3 rounded-xl font-bold transition-colors">
           {isSavingPersonal ? 'Đang lưu...' : 'Lưu hồ sơ cá nhân'}
         </button>
       </form>}
+      {!isCompanyAccount && <div hidden={profilePage !== 'personal'}>{identitySecurityPanel}</div>}
 
-      <form onSubmit={handleCompanySubmit} className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 space-y-4">
-        <div className="rounded-2xl border border-gray-100 bg-gray-50 p-4 flex items-center gap-4">
+      <form hidden={!isCompanyAccount && profilePage !== 'company'} onSubmit={handleCompanySubmit} className="hd-profile-editor hd-profile-editor--company bg-white rounded-2xl border border-gray-100 shadow-sm p-4 space-y-4">
+        <div className="hd-profile-company-preview rounded-2xl border border-gray-100 bg-gray-50 p-4 flex items-center gap-4">
           <div className="w-16 h-16 rounded-2xl bg-white border border-gray-200 flex items-center justify-center overflow-hidden shrink-0">
             {companyPreviewLogo ? (
               <img src={companyPreviewLogo} alt="Logo doanh nghiệp" className="w-full h-full object-cover" />
@@ -27350,7 +27428,7 @@ function ProfileView({ employee, currentUser, currentCompany, isCompanyAccount: 
         </div>
 
         <div className="grid grid-cols-2 gap-3">
-          <div className="col-span-2">
+          <div className="hd-profile-company-name col-span-2">
             <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Tên công ty</label>
             <input
               disabled={!canEditCompanyProfile}
@@ -27362,7 +27440,7 @@ function ProfileView({ employee, currentUser, currentCompany, isCompanyAccount: 
               placeholder="Ví dụ: Công ty HD"
             />
           </div>
-          <div className="col-span-2">
+          <div className="hd-profile-company-name col-span-2">
             <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Tên hiển thị</label>
             <input
               disabled={!canEditCompanyProfile}
@@ -27443,7 +27521,7 @@ function ProfileView({ employee, currentUser, currentCompany, isCompanyAccount: 
           </div>
         )}
 
-        <button type="submit" disabled={!canEditCompanyProfile || isSavingCompany} className="w-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white py-3 rounded-xl font-bold transition-colors">
+        <button type="submit" disabled={!canEditCompanyProfile || isSavingCompany} className="hd-template-sticky-actions w-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white py-3 rounded-xl font-bold transition-colors">
           {isSavingCompany ? 'Đang lưu...' : 'Lưu doanh nghiệp'}
         </button>
       </form>
@@ -31558,6 +31636,7 @@ function RolePermissionView({ isSuperAdmin, currentCompany, employees = [], onUp
   const [selectedDepartmentKey, setSelectedDepartmentKey] = useState('accounting');
   const [selectedEmployeeId, setSelectedEmployeeId] = useState('');
   const [expandedPermissionModules, setExpandedPermissionModules] = useState({});
+  const [actionSearch, setActionSearch] = useState('');
   const [saveStatus, setSaveStatus] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const permissionScope = JSON.stringify([readIdentity,currentCompany?.id,canViewRolePermissions,canManageRolePermissions,canManageEmployeePermissionOverride]);
@@ -31627,8 +31706,8 @@ function RolePermissionView({ isSuperAdmin, currentCompany, employees = [], onUp
   const getPermissionModuleExpandKey = (departmentKey, moduleId) => `${departmentKey}:${moduleId}`;
   const togglePermissionModuleExpanded = (departmentKey, moduleId) => {
     const expandKey = getPermissionModuleExpandKey(departmentKey, moduleId);
+    setActionSearch('');
     setExpandedPermissionModules(prev => ({
-      ...prev,
       [expandKey]: !prev[expandKey]
     }));
   };
@@ -31919,9 +31998,9 @@ function RolePermissionView({ isSuperAdmin, currentCompany, employees = [], onUp
   };
 
   return (
-    <div className="space-y-4 animate-in fade-in pb-24">
+    <div className="hd-role-editor space-y-4 animate-in fade-in pb-24">
       <fieldset disabled={isSaving} className="contents">
-      <section className="rounded-3xl border border-gray-100 bg-white p-4 shadow-sm">
+      <section className="hd-pdf-hero hd-pdf-role-scope rounded-3xl border border-gray-100 bg-white p-4 shadow-sm">
         <label htmlFor="role-permission-department" className="block text-xs font-black uppercase tracking-[0.2em] text-emerald-600">Bộ phận</label>
         <select
           id="role-permission-department"
@@ -31952,8 +32031,14 @@ function RolePermissionView({ isSuperAdmin, currentCompany, employees = [], onUp
         </select>
         {selectedEmployeeUnavailable && <p role="status" className="mt-2 text-sm text-amber-700">Nhân sự không còn trong bộ phận này. Vui lòng chọn lại.</p>}
         {!selectedIsOwner && !canEditSelectedPermissionScope && <p className="mt-2 text-sm text-slate-600">Bạn có quyền xem; chưa được cấp quyền sửa phạm vi này.</p>}
-        <div className="mt-3 flex flex-col gap-3 rounded-2xl bg-gray-50 p-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
+        <div className="hd-role-scope-meter">
+          <p className="hd-role-scope-count text-xs font-semibold">{selectedEnabledCount}/{ROLE_PERMISSION_MODULES.length} quyền lớn đang bật</p>
+          <progress aria-hidden="true" max={ROLE_PERMISSION_MODULES.length} value={selectedEnabledCount} />
+        </div>
+      </section>
+
+      <section className="hd-role-scope-actions mt-3 flex flex-col gap-3 rounded-2xl bg-gray-50 p-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="hd-role-scope-copy">
             <h3 className="text-base font-black text-gray-900">{selectedEmployee ? selectedEmployee.name : selectedDepartment.label}</h3>
             <p className="mt-1 text-xs text-gray-500">
               {selectedIsOwner
@@ -31962,7 +32047,7 @@ function RolePermissionView({ isSuperAdmin, currentCompany, employees = [], onUp
                   ? `Đang phân quyền riêng cho nhân sự này. Bật ${selectedEnabledCount}/${ROLE_PERMISSION_MODULES.length} quyền lớn.`
                   : `Không chọn nhân sự thì quyền áp dụng chung cho toàn bộ phận. Bật ${selectedEnabledCount}/${ROLE_PERMISSION_MODULES.length} quyền lớn.`}
             </p>
-            <div className="mt-2 flex flex-wrap gap-1.5">
+            <div className="hd-role-scope-tags mt-2 flex flex-wrap gap-1.5">
               <span className="rounded-full bg-white px-2.5 py-1 text-[10px] font-bold text-gray-500">
                 {selectedEmployee ? 'Quyền riêng nhân sự' : 'Quyền chung bộ phận'}
               </span>
@@ -31976,21 +32061,20 @@ function RolePermissionView({ isSuperAdmin, currentCompany, employees = [], onUp
               <Crown size={20} />
             </div>
           ) : (
-            <div className="flex shrink-0 flex-wrap gap-2">
+            <div className="hd-role-scope-buttons flex shrink-0 flex-wrap gap-2">
               <button type="button" disabled={!canEditSelectedPermissionScope} onClick={() => setDepartmentPermissions(selectedDepartment.key, true)} className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-[11px] font-bold text-emerald-700 disabled:opacity-40">Bật hết</button>
               <button type="button" disabled={!canEditSelectedPermissionScope} onClick={() => resetDepartmentPermissions(selectedDepartment.key)} className="rounded-full border border-blue-200 bg-blue-50 px-3 py-1.5 text-[11px] font-bold text-blue-700 disabled:opacity-40">Mặc định</button>
               <button type="button" disabled={!canEditSelectedPermissionScope} onClick={() => setDepartmentPermissions(selectedDepartment.key, false)} className="rounded-full border border-gray-200 bg-white px-3 py-1.5 text-[11px] font-bold text-gray-500 disabled:opacity-40">Tắt hết</button>
             </div>
           )}
-        </div>
       </section>
 
-      <section className="space-y-3">
+      <section className="hd-role-groups space-y-3">
         {permissionGroupsWithModules.map(group => {
           const groupEnabledCount = group.modules.filter(module => selectedScopePermissions?.[module.id]).length;
           return (
-            <div key={`${selectedDepartment.key}-${group.id}`} className="rounded-3xl border border-gray-100 bg-white p-3 shadow-sm">
-              <div className="flex items-start justify-between gap-3">
+            <details key={`${selectedDepartment.key}-${group.id}`} open={globalThis.matchMedia?.('(min-width: 768px)')?.matches} data-role-group={group.id} className="hd-role-group-card rounded-3xl border border-gray-100 bg-white p-3 shadow-sm">
+              <summary className="hd-role-group-heading flex items-center justify-between gap-3">
                 <div>
                   <h4 className="text-sm font-black text-gray-900">{group.label}</h4>
                   <p className="mt-0.5 text-[11px] leading-5 text-gray-500">{group.note}</p>
@@ -31998,7 +32082,8 @@ function RolePermissionView({ isSuperAdmin, currentCompany, employees = [], onUp
                 <span className="shrink-0 rounded-full bg-gray-50 px-2.5 py-1 text-[10px] font-black text-gray-500">
                   {groupEnabledCount}/{group.modules.length}
                 </span>
-              </div>
+                <ChevronDown className="hd-role-group-chevron shrink-0" size={15} aria-hidden="true" />
+              </summary>
 
               <div className="mt-3 space-y-2">
                 {group.modules.map(module => {
@@ -32007,8 +32092,20 @@ function RolePermissionView({ isSuperAdmin, currentCompany, employees = [], onUp
                   const enabledActionCount = actionItems.filter(action => selectedScopeActions?.[module.id]?.[action.id]).length;
                   const moduleExpanded = Boolean(expandedPermissionModules[getPermissionModuleExpandKey(selectedDepartment.key, module.id)]);
                   return (
-                    <div key={module.id} data-role-module={module.id} className={`rounded-2xl border p-3 transition-colors ${moduleChecked ? 'border-emerald-200 bg-emerald-50/40' : 'border-gray-200 bg-gray-50'}`}>
+                    <div key={module.id} data-role-module={module.id} data-role-granted={moduleChecked} data-role-sensitive={module.sensitive ? true : undefined} className={`rounded-2xl border p-3 transition-colors ${moduleChecked ? 'border-emerald-200 bg-emerald-50/40' : 'border-gray-200 bg-gray-50'}`}>
                       <div className="flex items-start gap-2.5">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <h5 className={`text-sm font-black ${moduleChecked ? 'text-gray-900' : 'text-gray-500'}`}>{module.label}</h5>
+                            {module.sensitive && (
+                              <span className="rounded-full bg-red-50 px-2 py-0.5 text-[9px] font-black uppercase tracking-wide text-red-500">Nhạy cảm</span>
+                            )}
+                            <span className="hd-role-module-count rounded-full bg-white px-2 py-0.5 text-[9px] font-black text-gray-500">
+                              {enabledActionCount}/{actionItems.length} quyền nhỏ
+                            </span>
+                          </div>
+                          <p className="mt-1 text-[11px] leading-5 text-gray-500">{module.description}</p>
+                        </div>
                         <button
                           type="button"
                           disabled={!canEditSelectedPermissionScope}
@@ -32019,18 +32116,6 @@ function RolePermissionView({ isSuperAdmin, currentCompany, employees = [], onUp
                         >
                           {moduleChecked && <Check size={14} />}
                         </button>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <h5 className={`text-sm font-black ${moduleChecked ? 'text-gray-900' : 'text-gray-500'}`}>{module.label}</h5>
-                            {module.sensitive && (
-                              <span className="rounded-full bg-red-50 px-2 py-0.5 text-[9px] font-black uppercase tracking-wide text-red-500">Nhạy cảm</span>
-                            )}
-                            <span className="rounded-full bg-white px-2 py-0.5 text-[9px] font-black text-gray-500">
-                              {enabledActionCount}/{actionItems.length} quyền nhỏ
-                            </span>
-                          </div>
-                          <p className="mt-1 text-[11px] leading-5 text-gray-500">{module.description}</p>
-                        </div>
                         <button
                           type="button"
                           aria-expanded={moduleExpanded}
@@ -32043,8 +32128,9 @@ function RolePermissionView({ isSuperAdmin, currentCompany, employees = [], onUp
                       </div>
 
                       {moduleExpanded && (
-                        <div className="mt-3 rounded-2xl border border-white/80 bg-white p-2">
-                          <div className="flex items-center justify-between gap-2">
+                        <TemplateSheet title={module.label} onClose={() => togglePermissionModuleExpanded(selectedDepartment.key, module.id)}>
+                          <fieldset disabled={isSaving} className="hd-role-action-list space-y-3">
+                          <div className="hd-role-sheet-toolbar flex items-center justify-between gap-2">
                             <p className="text-[10px] font-black uppercase tracking-[0.16em] text-gray-400">Quyền nhỏ</p>
                             {!selectedIsOwner && (
                               <div className="flex gap-1.5">
@@ -32067,8 +32153,10 @@ function RolePermissionView({ isSuperAdmin, currentCompany, employees = [], onUp
                               </div>
                             )}
                           </div>
-                          <div className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-                            {actionItems.map(action => {
+                          <input type="search" aria-label="Tìm quyền nhỏ" placeholder="Tìm quyền" data-hd-search-input="true" value={actionSearch}
+                            onChange={event => setActionSearch(event.target.value)} className="hd-sheet-search" />
+                          <div className="hd-role-sheet-results mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                            {actionItems.filter(action => normalizeLookupText(action.label).includes(normalizeLookupText(actionSearch))).map(action => {
                               const actionChecked = Boolean(selectedScopeActions?.[module.id]?.[action.id]);
                               return (
                                 <button
@@ -32087,31 +32175,37 @@ function RolePermissionView({ isSuperAdmin, currentCompany, employees = [], onUp
                               );
                             })}
                           </div>
-                        </div>
+                          </fieldset>
+                          <button type="button" className="hd-sheet-done" onClick={() => togglePermissionModuleExpanded(selectedDepartment.key, module.id)}>Xong</button>
+                        </TemplateSheet>
                       )}
                     </div>
                   );
                 })}
               </div>
-            </div>
+            </details>
           );
         })}
       </section>
 
-      {saveStatus && (
-        <div role="status" className="rounded-xl border border-emerald-100 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-700">
-          {saveStatus}
-        </div>
-      )}
+      <div className="hd-template-sticky-actions hd-role-save-actions">
+        <p className="text-xs font-semibold text-slate-600">{changedPermissionScopes.current.departments.size || changedPermissionScopes.current.employees.size
+          ? 'Có thay đổi chưa lưu' : 'Chưa có thay đổi'}</p>
+        {saveStatus && (
+          <div role="status" className="rounded-xl border border-emerald-100 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-700">
+            {saveStatus}
+          </div>
+        )}
 
-      <button
-        type="button"
-        onClick={handleSavePermissions}
-        disabled={isSaving || !(changedPermissionScopes.current.departments.size || changedPermissionScopes.current.employees.size)}
-        className="w-full rounded-xl bg-emerald-600 py-3.5 text-sm font-black text-white shadow-md shadow-emerald-500/20 disabled:opacity-60"
-      >
-        {isSaving ? 'Đang lưu phân quyền...' : 'Lưu phân quyền vai trò'}
-      </button>
+        <button
+          type="button"
+          onClick={handleSavePermissions}
+          disabled={isSaving || !(changedPermissionScopes.current.departments.size || changedPermissionScopes.current.employees.size)}
+          className="w-full rounded-xl bg-emerald-600 py-3.5 text-sm font-black text-white shadow-md shadow-emerald-500/20 disabled:opacity-60"
+        >
+          {isSaving ? 'Đang lưu phân quyền...' : 'Lưu phân quyền vai trò'}
+        </button>
+      </div>
       </fieldset>
     </div>
   );
@@ -33187,6 +33281,7 @@ function AssetManagementView({
         assetCostLogs={assetCostLogs}
         metricsByAsset={metricsByAsset}
         canViewAssets={canViewAssets}
+        canViewAssetWarnings={canViewAssetWarnings}
         canCreateAsset={canCreateAsset}
         canEditAsset={canEditAsset}
         canViewAssetCostLogs={canViewAssetCostLogs}
@@ -34244,6 +34339,7 @@ const normalizeTodayInputPriceOverrides = (overrides = {}) => {
 };
 
 const normalizePricingRuleDraft = (rules = {}) => {
+  const ruleDraft = Object.fromEntries(Object.entries(rules).filter(([key]) => !isTodayPriceCellField(key)));
   const defaults = createDefaultPricingRuleDraft();
   const baseRules = {
     minMargin: rules.minMargin ?? defaults.minMargin,
@@ -34252,7 +34348,7 @@ const normalizePricingRuleDraft = (rules = {}) => {
   };
   return {
     ...defaults,
-    ...rules,
+    ...ruleDraft,
     id: rules.id || defaults.id,
     targetMargin: rules.targetMargin ?? defaults.targetMargin,
     standardMargin: rules.standardMargin ?? defaults.standardMargin,
@@ -34920,6 +35016,11 @@ const buildPricingTodayPriceMatrix = ({
           price: roundPricingToThousand(stageSalePrice > 0 ? stageSalePrice : matchingProduct?.price || 0),
           productName: matchingStage.name || column.label,
           source: 'Giá nguyên con theo hao hụt',
+          ...(stageSalePrice > 0 && {
+            costPerKg: groupCostPerKg,
+            lossPercent: inputWeight > 0 ? effectiveLossWeight / inputWeight * 100 : 0,
+            marginPercent: productMargin,
+          }),
         };
       }
 
@@ -34942,6 +35043,9 @@ const buildPricingTodayPriceMatrix = ({
       if (column.key === 'live' && groupCostPerKg > 0) {
         return {
           price: roundPricingToThousand(groupCostPerKg * (1 + productMargin / 100)),
+          costPerKg: groupCostPerKg,
+          lossPercent: 0,
+          marginPercent: productMargin,
           productName: `${group.label} sống`,
           source: latestGroupInput?.date ? `Phiếu ${formatDateLabel(latestGroupInput.date)}` : 'Phiếu nhập gần nhất',
         };
@@ -35777,6 +35881,9 @@ function SimplePricingEngineView({
   const [openPricingSections, setOpenPricingSections] = useState({});
   const [openMarginGroupKeys, setOpenMarginGroupKeys] = useState({ duck: true });
   const [todayPriceOverrideGroupKey, setTodayPriceOverrideGroupKey] = useState('');
+  const [priceEditorBackup, setPriceEditorBackup] = useState(null);
+  const [priceCellDraft, setPriceCellDraft] = useState(null);
+  const [priceCellError, setPriceCellError] = useState('');
   const [inputDraft, setInputDraft] = useState({
     date: getTodayString(),
     poultryType: 'Vịt',
@@ -36195,7 +36302,7 @@ function SimplePricingEngineView({
     });
   };
 
-  const todayPriceMatrix = useMemo(() => buildPricingTodayPriceMatrix({
+  const automaticTodayPriceMatrix = useMemo(() => buildPricingTodayPriceMatrix({
     groupPresets: visiblePricingGroupRows,
     typeColumns: PRICING_TODAY_PRICE_COLUMNS,
     lossStageGroups: parsedRules.lossStageGroups,
@@ -36221,6 +36328,9 @@ function SimplePricingEngineView({
     parsedRules.cutParts,
     parsedRules.cutPartGroups,
   ]);
+  const todayPriceMatrix = useMemo(() => applyTodayPriceCellOverrides(
+    automaticTodayPriceMatrix, PRICING_TODAY_PRICE_COLUMNS, savedRules,
+  ), [automaticTodayPriceMatrix, savedRules]);
   const todayPriceGridTemplate = {
     gridTemplateColumns: `minmax(70px,0.8fr) repeat(${Math.max(todayPriceMatrix.length, 1)}, minmax(52px,1fr))`,
   };
@@ -36693,6 +36803,7 @@ function SimplePricingEngineView({
       setStatusText(receipt?.queued
         ? 'Đã lưu tạm hao hụt và biên lợi nhuận cho ngành giết mổ. Đang đồng bộ.'
         : 'Đã lưu hao hụt và biên lợi nhuận cho ngành giết mổ.');
+      return true;
     } catch (error) {
       setStatusText(`Lưu cấu hình giá lỗi: ${getFriendlyFirebaseErrorMessage(error, 'Vui lòng thử lại.')}`);
     } finally {
@@ -36885,71 +36996,140 @@ function SimplePricingEngineView({
 
   const togglePricingSection = (sectionKey) => {
     setOpenPricingSections(prev => ({
-      ...prev,
       [sectionKey]: !prev[sectionKey],
     }));
   };
+  const pricingPanels = [
+    ...(canManageInputCosts ? [['input-cost', 'Giá nhập']] : []),
+    ...(canViewLossPricingSetup ? [['margin-by-product', 'Biên LN'], ['product-formulas', 'Công thức'], ['loss-standards', 'Hao hụt']] : [])
+  ];
+  const selectedPricingPanel = pricingPanels.find(([key]) => openPricingSections[key])?.[0];
 
 
+
+  const closePriceCellEditor = () => {
+    setPriceCellDraft(null);
+    setPriceCellError('');
+  };
+  const openPriceCellEditor = (group, column, cell) => {
+    if (!canEditTodayPriceTable || pricingSaveInFlightRef.current) return;
+    setPriceCellError('');
+    setPriceCellDraft({
+      groupKey: group.groupKey,
+      columnKey: column.key,
+      name: cell.productName || `${group.groupLabel} · ${column.label}`,
+      price: cell.overridePrice == null ? '' : String(cell.overridePrice),
+      hidden: cell.hidden === true,
+    });
+  };
+  const savePriceCell = async (event) => {
+    event.preventDefault();
+    if (!priceCellDraft || !canEditTodayPriceTable || !pricingActivityReady || !onSavePricingRules || pricingSaveInFlightRef.current) return;
+    const text = priceCellDraft.price.trim();
+    const isCurrencyNumber = /^\d+$|^\d{1,3}(?:\.\d{3})+$/.test(text);
+    const price = text ? Number(text.replaceAll('.', '')) : null;
+    if (price !== null && (!isCurrencyNumber || !Number.isSafeInteger(price) || price <= 0)) {
+      setPriceCellError('Nhập giá nguyên dương hoặc để trống để dùng giá tự tính.');
+      return;
+    }
+    const key = todayPriceCellKey(priceCellDraft.groupKey, priceCellDraft.columnKey);
+    const previous = savedRules[key];
+    const next = { price, hidden: canModifyTodayPriceProducts ? priceCellDraft.hidden : previous?.hidden === true };
+    pricingSaveInFlightRef.current = true;
+    setIsSavingPricing(true);
+    setPriceCellError('');
+    try {
+      const result = await onSavePricingRules({
+        id: savedRules.id || 'pricing_engine_rules',
+        [key]: next,
+      });
+      if (result?.queued) {
+        setStatusText('Đã lưu tạm giá sản phẩm. Đang đồng bộ.');
+      } else {
+        setStatusText('Đã lưu giá và trạng thái hiển thị của sản phẩm.');
+      }
+      closePriceCellEditor();
+    } catch (error) {
+      setPriceCellError(getFriendlyFirebaseErrorMessage(error, 'Chưa lưu được giá sản phẩm. Vui lòng thử lại.'));
+    } finally {
+      pricingSaveInFlightRef.current = false;
+      setIsSavingPricing(false);
+    }
+  };
+  const editedPriceGroup = todayPriceMatrix.find(group => group.groupKey === priceCellDraft?.groupKey);
+  const editedPriceCell = editedPriceGroup?.cells[PRICING_TODAY_PRICE_COLUMNS.findIndex(column => column.key === priceCellDraft?.columnKey)];
+  const editedLatestInput = editedPriceGroup?.latestInput;
+  const editingPriceGroup = visiblePricingGroupRows.find(group => group.key === todayPriceOverrideGroupKey);
+  const priceGroupLatestInput = latestWarehouseInputsByGroup[todayPriceOverrideGroupKey];
+  const closeTodayPriceEditor = () => {
+    setRulesDraft(previous => ({ ...previous, todayInputPriceOverrides: priceEditorBackup }));
+    setPriceEditorBackup(null);
+  };
+  const openTodayPriceEditor = (groupKey) => {
+    if (!canEditTodayPriceTable || isSavingPricing) return;
+    setTodayPriceOverrideGroupKey(groupKey);
+    setPriceEditorBackup(todayInputPriceOverrides);
+  };
 
   const todayPriceMatrixCard = (
-    <div className="rounded-[1.8rem] border border-emerald-100 bg-white p-4 shadow-sm">
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <h3 className="text-lg font-black text-gray-900">Bảng giá hôm nay</h3>
-          <p className="mt-1 text-xs font-semibold text-gray-500">
-            Nhóm hàng nằm ngang, loại sản phẩm nằm dọc. Giá tự tính từ lô nhập mới nhất, hao hụt và biên lợi nhuận theo sản phẩm.
-          </p>
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
-          <button
-            type="button"
-            onClick={handleShareTodayPriceTable}
-            disabled={!hasShareableTodayPrices || isSharingTodayPriceTable}
-            className="inline-flex items-center gap-1.5 rounded-2xl bg-emerald-600 px-3 py-2 text-xs font-black text-white shadow-sm shadow-emerald-100 transition active:scale-95 disabled:bg-gray-200 disabled:text-gray-400 disabled:shadow-none"
-          >
-            {isSharingTodayPriceTable ? <Loader2 className="animate-spin" size={15} /> : <Send size={15} />}
-            Chia sẻ
-          </button>
-          <TrendingUp className="hidden shrink-0 text-emerald-500 min-[390px]:block" size={22} />
-        </div>
-      </div>
-      {canEditTodayPriceTable && !!visiblePricingGroupRows.length && (
-        <div className="mt-3 grid grid-cols-[minmax(92px,0.9fr)_minmax(116px,1fr)_auto] items-center gap-2 rounded-3xl border border-emerald-100 bg-emerald-50/70 p-2">
-          <select
-            value={todayPriceOverrideGroupKey}
-            onChange={e => setTodayPriceOverrideGroupKey(e.target.value)}
-            className="min-w-0 rounded-2xl border border-white bg-white px-3 py-2 text-sm font-black text-emerald-800 outline-none"
-          >
-            {visiblePricingGroupRows.map(group => (
-              <option key={`manual-price-group-${group.key}`} value={group.key}>{group.label}</option>
-            ))}
-          </select>
-          <input
-            inputMode="decimal"
-            value={todayInputPriceOverrides[todayPriceOverrideGroupKey]?.pricePerKg || ''}
-            onChange={e => updateTodayInputPriceOverride(todayPriceOverrideGroupKey, e.target.value)}
-            className="min-w-0 rounded-2xl border border-white bg-white px-3 py-2 text-center text-sm font-black text-gray-900 outline-none placeholder:text-gray-400"
-            placeholder="Giá mới/kg"
-          />
-          <button
-            type="button"
-            onClick={handleSavePricingRules}
-            disabled={isSavingPricing}
-            className="rounded-2xl bg-emerald-600 px-3 py-2 text-xs font-black text-white shadow-sm shadow-emerald-100 transition active:scale-95 disabled:bg-gray-200 disabled:text-gray-400 disabled:shadow-none"
-          >
-            {isSavingPricing ? 'Lưu...' : 'Lưu'}
-          </button>
-        </div>
+    <div className="hd-price-matrix-card rounded-[1.8rem] border border-emerald-100 bg-white p-4 shadow-sm">
+      {priceCellDraft && editedPriceCell && (
+        <TemplateSheet title={priceCellDraft.name} onClose={closePriceCellEditor} closeDisabled={isSavingPricing}>
+          <form className="hd-pdf-price-editor space-y-3" onSubmit={savePriceCell}>
+            <div className="hd-pdf-price-editor-summary">
+              <span>Nhóm {editedPriceGroup.groupLabel}</span>
+              <strong>{editedPriceCell.hidden ? 'Đang ẩn' : editedPriceCell.price > 0 ? formatPricingVnd(editedPriceCell.price) : 'Chưa có giá'}</strong>
+            </div>
+            <section className="hd-template-inset" aria-label="Cách tính giá bán">
+              <h3 className="hd-template-section-caption">Cách tính</h3>
+              <dl className="space-y-1 text-sm">
+                <div className="flex justify-between gap-2"><dt>Giá nhập{editedLatestInput?.date ? ' (' + formatDateLabel(editedLatestInput.date) + ')' : ''}</dt>
+                  <dd>{editedPriceCell.costPerKg > 0 ? formatPricingVnd(editedPriceCell.costPerKg)
+                    : editedLatestInput ? formatPricingVnd(editedLatestInput.rawKgPrice || editedLatestInput.unitPrice) : 'Chưa có phiếu nhập'}</dd></div>
+                {typeof editedPriceCell.lossPercent === 'number' && (
+                  <div className="flex justify-between gap-2"><dt>Hao hụt</dt><dd>{formatPricingNumber(editedPriceCell.lossPercent)}%</dd></div>
+                )}
+                {typeof editedPriceCell.marginPercent === 'number' && (
+                  <div className="flex justify-between gap-2"><dt>Biên lợi nhuận</dt><dd>{formatPricingNumber(editedPriceCell.marginPercent)}%</dd></div>
+                )}
+                <div className="flex justify-between gap-2 font-bold"><dt>Giá tự tính</dt>
+                  <dd>{formatPricingVnd(editedPriceCell.automaticPrice ?? editedPriceCell.price)}</dd></div>
+              </dl>
+            </section>
+            <label className="hd-template-field">
+              <span>Đặt giá riêng / kg</span>
+              <input value={priceCellDraft.price} inputMode="numeric" disabled={isSavingPricing}
+                placeholder="Nhập giá mới"
+                onChange={event => setPriceCellDraft(previous => ({ ...previous, price: event.target.value }))}
+                className="rounded-xl border border-slate-200 px-3 py-2 text-sm" />
+            </label>
+            <p className="text-xs text-slate-600">Để trống để dùng giá tự tính.</p>
+            {canModifyTodayPriceProducts && (
+              <label className="hd-pdf-price-visibility flex min-h-11 items-center justify-between gap-2 text-sm">
+                <span>Ẩn sản phẩm khỏi bảng giá</span>
+                <input type="checkbox" checked={priceCellDraft.hidden} disabled={isSavingPricing}
+                  onChange={event => setPriceCellDraft(previous => ({ ...previous, hidden: event.target.checked }))} />
+              </label>
+            )}
+            {priceCellError && <p role="alert" className="text-sm text-rose-700">{priceCellError}</p>}
+            <div className="grid grid-cols-[1fr_2fr] gap-2">
+              <button type="button" disabled={isSavingPricing} className="hd-template-secondary" onClick={closePriceCellEditor}>Hủy</button>
+              <button type="submit" disabled={isSavingPricing || !onSavePricingRules} className="hd-sheet-done">{isSavingPricing ? 'Đang lưu...' : 'Lưu giá'}</button>
+            </div>
+          </form>
+        </TemplateSheet>
       )}
-      <div className="mt-4 overflow-hidden rounded-3xl border border-emerald-100">
+      <div className="hd-price-matrix mt-3 overflow-hidden rounded-3xl border border-emerald-100">
         <div className="w-full">
           <div style={todayPriceGridTemplate} className="grid bg-emerald-50 text-center text-[8px] font-black uppercase leading-tight tracking-[0.03em] text-emerald-800 min-[390px]:text-[9px] sm:text-[11px]">
             <div className="min-w-0 border-r border-emerald-100 px-1.5 py-2 text-left sm:px-3 sm:py-3">Sản phẩm</div>
             {todayPriceMatrix.map(group => (
               <div key={`price-head-${group.groupKey}`} className="min-w-0 border-r border-emerald-100 px-1 py-2 last:border-r-0 sm:px-3 sm:py-3">
                 <div className="flex min-w-0 flex-col items-center justify-center gap-1">
-                  <span className="min-w-0 break-words">{group.groupLabel}</span>
+                  {canEditTodayPriceTable
+                    ? <button type="button" className="hd-price-group-control" aria-label={'Sửa giá nhập ' + group.groupLabel}
+                        disabled={isSavingPricing} onClick={() => openTodayPriceEditor(group.groupKey)}>{group.groupLabel}</button>
+                    : <span className="min-w-0 break-words">{group.groupLabel}</span>}
                   {canModifyTodayPriceGroups && (
                     <button
                       type="button"
@@ -36985,12 +37165,18 @@ function SimplePricingEngineView({
                 const cell = group.cells[typeIndex] || {};
                 return (
                 <div key={`${typeColumn.key}-${group.groupKey}`} className="min-w-0 border-r border-emerald-100 px-1 py-2 last:border-r-0 sm:px-2 sm:py-3">
-                  {cell.price > 0 ? (
+                  {canEditTodayPriceTable ? (
+                    <button type="button" disabled={isSavingPricing}
+                      aria-label={`Sửa giá ${group.groupLabel} · ${typeColumn.label}`}
+                      data-price-kind={cell.hidden ? "hidden" : cell.price > 0 ? "priced" : "empty"}
+                      onClick={() => openPriceCellEditor(group, typeColumn, cell)}
+                      className="min-h-10 w-full rounded-lg text-[10px] font-bold text-emerald-700 focus-visible:outline-emerald-600">
+                      {cell.hidden ? 'Đang ẩn' : cell.price > 0 ? formatPricingVnd(cell.price) : 'Thêm giá'}
+                    </button>
+                  ) : cell.price > 0 ? (
                     <p className="whitespace-nowrap text-[10px] font-black leading-tight text-emerald-700 min-[390px]:text-[11px] sm:text-sm">{formatPricingVnd(cell.price)}</p>
                   ) : (
-                    <div className="rounded-xl border border-dashed border-gray-200 px-1 py-2 text-[8px] font-bold leading-tight text-gray-400 sm:rounded-2xl sm:px-2 sm:py-3 sm:text-[11px]">
-                      Chưa có giá
-                    </div>
+                    <span className="text-xs text-slate-400">{cell.hidden ? '—' : 'Chưa có giá'}</span>
                   )}
                 </div>
                 );
@@ -37048,6 +37234,58 @@ function SimplePricingEngineView({
           </div>
         </div>
       )}
+      <div className="hd-price-matrix-actions flex flex-wrap justify-end gap-2">
+        <button
+          type="button"
+          onClick={handleShareTodayPriceTable}
+          disabled={!hasShareableTodayPrices || isSharingTodayPriceTable}
+          className="inline-flex items-center gap-1.5 rounded-2xl bg-emerald-600 px-3 py-2 text-xs font-black text-white shadow-sm shadow-emerald-100 transition active:scale-95 disabled:bg-gray-200 disabled:text-gray-400 disabled:shadow-none"
+        >
+          {isSharingTodayPriceTable ? <Loader2 className="animate-spin" size={15} /> : <Send size={15} />}
+          Chia sẻ
+        </button>
+      {canEditTodayPriceTable && visiblePricingGroupRows.length > 0 && (
+        <>
+          <button type="button" className="rounded-xl border border-emerald-200 px-3 py-2 text-sm font-bold text-emerald-800"
+            onClick={() => openTodayPriceEditor(editingPriceGroup?.key || visiblePricingGroupRows[0].key)}>
+            Sửa giá nhập
+          </button>
+          {priceEditorBackup && (
+            <TemplateSheet title="Sửa giá nhập" onClose={closeTodayPriceEditor} closeDisabled={isSavingPricing}>
+              <label className="hd-template-field">
+                <span>Nhóm hàng</span>
+                <select disabled={isSavingPricing} value={todayPriceOverrideGroupKey}
+                  onChange={event => setTodayPriceOverrideGroupKey(event.target.value)}
+                  className="min-w-0 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm">
+                  {visiblePricingGroupRows.map(group => <option key={group.key} value={group.key}>{group.label}</option>)}
+                </select>
+              </label>
+              <section className="hd-template-inset" aria-label="Cách tính giá">
+                <h3 className="hd-template-section-caption">Cách tính</h3>
+                <p className="text-sm font-semibold">Giá nhập {editingPriceGroup?.label}</p>
+                <p className="text-xs text-slate-600">{priceGroupLatestInput
+                  ? formatDateLabel(priceGroupLatestInput.date) + ' · ' + formatPricingVnd(priceGroupLatestInput.rawKgPrice || priceGroupLatestInput.unitPrice) + ' / kg'
+                  : 'Chưa có phiếu nhập cho nhóm này.'}</p>
+              </section>
+              <label className="hd-template-field">
+                <span>Giá mới / kg</span>
+                <input disabled={isSavingPricing} inputMode="decimal"
+                  value={todayInputPriceOverrides[todayPriceOverrideGroupKey]?.pricePerKg || ''}
+                  onChange={event => updateTodayInputPriceOverride(todayPriceOverrideGroupKey, event.target.value)}
+                  className="rounded-xl border border-slate-200 px-3 py-2 text-sm" placeholder="Giá mới/kg" />
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                <button type="button" disabled={isSavingPricing} className="hd-template-secondary" onClick={closeTodayPriceEditor}>Hủy</button>
+                <button type="button" className="hd-sheet-done" disabled={isSavingPricing || !editingPriceGroup}
+                  onClick={async () => { if (await handleSavePricingRules()) setPriceEditorBackup(null); }}>
+                  {isSavingPricing ? 'Đang lưu...' : 'Lưu giá'}
+                </button>
+              </div>
+            </TemplateSheet>
+          )}
+        </>
+      )}
+      </div>
     </div>
   );
 
@@ -37056,10 +37294,11 @@ function SimplePricingEngineView({
       pendingContent={<div data-hd-pricing-loading role="status" aria-busy="true" className="p-4 text-sm text-slate-600">Đang chuẩn bị bảng giá…</div>}
       errorContent="Chưa chuẩn bị được bảng giá. Vui lòng thử lại."
       onRetry={() => setPricingActivityAttempt(value => value + 1)}>{() => <div className="premium-pricing-module space-y-4 pb-28">
-      <div className="relative overflow-hidden rounded-[2rem] bg-gradient-to-br from-orange-500 via-amber-500 to-emerald-500 p-5 text-white shadow-xl">
+      <div className="hd-pdf-pricing-hero hd-pdf-hero relative overflow-hidden rounded-[2rem] bg-gradient-to-br from-orange-500 via-amber-500 to-emerald-500 p-5 text-white shadow-xl">
         <div className="absolute -right-12 -top-12 h-40 w-40 rounded-full bg-white/20 blur-2xl" />
         <div className="relative text-center">
-          <h2 className="text-2xl font-black tracking-[0.16em]">BÁO GIÁ GIA CẦM</h2>
+          <h2 className="text-2xl font-black">{selectedPricingPanel ? 'Thiết lập giá' : 'Bảng giá hôm nay'}</h2>
+          <p className="mt-1 text-sm text-white/90">{selectedPricingPanel ? 'Thiết lập cách app tự tính giá.' : 'Tự tính từ lô nhập mới nhất, hao hụt và biên lợi nhuận.'}</p>
         </div>
         {statusText && (
           <div className="relative mt-4 rounded-2xl bg-white/18 px-4 py-3 text-sm font-bold">
@@ -37068,7 +37307,11 @@ function SimplePricingEngineView({
         )}
       </div>
 
-      {todayPriceMatrixCard}
+      {!selectedPricingPanel && todayPriceMatrixCard}
+      {pricingPanels.length > 0 && (selectedPricingPanel ? <>
+        <button type="button" className="hd-pricing-return" onClick={() => setOpenPricingSections({})}><ChevronLeft size={18} /> Bảng giá hôm nay</button>
+        <SectionSelector label="Thiết lập giá" items={pricingPanels} value={selectedPricingPanel} onChange={key => setOpenPricingSections({[key]: true})} />
+      </> : <button type="button" className="hd-pricing-setup" onClick={() => setOpenPricingSections({[pricingPanels[0][0]]: true})}>Thiết lập cách tính giá <ChevronRight size={18} /></button>)}
 
       {canManageInputCosts && (
       <PricingSectionShell
@@ -37079,7 +37322,7 @@ function SimplePricingEngineView({
         <div className="space-y-2">
           {latestWarehouseInputRowsByGroup.length ? (
             latestWarehouseInputRowsByGroup.slice(0, 8).map(row => (
-              <div key={row.id || `${row.groupKey}-${row.date}-${row.amount}`} className="rounded-2xl border border-gray-100 bg-slate-50 p-3">
+              <div key={row.id || `${row.groupKey}-${row.date}-${row.amount}`} className="hd-pricing-input-row rounded-2xl border border-gray-100 bg-slate-50 p-3">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <p className="truncate font-black text-gray-900">{row.groupName || 'Nhập kho'}</p>
@@ -37113,40 +37356,31 @@ function SimplePricingEngineView({
           title="2. Biên độ lợi nhuận theo sản phẩm"
           icon={<Percent className="text-emerald-500" size={20} />}
          isOpen={Boolean(openPricingSections["margin-by-product"])} onToggle={() => togglePricingSection("margin-by-product")}>{() => <>
-          <p className="mb-3 text-xs font-semibold text-gray-500">
-            Mở từng nhóm để cài biên độ cho từng sản phẩm. Chỉ sản phẩm có biên độ lớn hơn 0 mới xuất hiện trong bảng giá hôm nay.
-          </p>
-          <div className="space-y-2">
-            {pricingGroupRows.map(group => {
-              const productRows = pricingProductMarginRowsByGroup[group.key] || [];
-              const isOpen = Boolean(openMarginGroupKeys[group.key]);
-              return (
-                <div key={`margin-${group.key}`} className="overflow-hidden rounded-2xl border border-emerald-50 bg-emerald-50/40">
-                  <button
-                    type="button"
-                    onClick={() => toggleMarginGroup(group.key)}
-                    className="flex w-full items-center justify-between gap-3 px-3 py-3 text-left"
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate font-black text-gray-900">{group.label}</p>
-                      <p className="mt-0.5 text-[11px] font-bold text-gray-500">{productRows.length} sản phẩm</p>
-                    </div>
-                    {isOpen ? <ChevronUp className="shrink-0 text-emerald-700" size={18} /> : <ChevronDown className="shrink-0 text-emerald-700" size={18} />}
+          {pricingGroupRows.length > 0 ? (
+            <>
+              <div className="hd-pricing-margin-groups" role="group" aria-label="Nhóm biên lợi nhuận">
+                {pricingGroupRows.map(group => (
+                  <button key={group.key} type="button" aria-expanded={Boolean(openMarginGroupKeys[group.key])}
+                    onClick={() => toggleMarginGroup(group.key)}>
+                    {group.label} · {(pricingProductMarginRowsByGroup[group.key] || []).length}
                   </button>
-                  {isOpen && (
-                    <div className="space-y-2 border-t border-emerald-100 bg-white/70 p-2">
-                      <PricingProductMarginList rows={productRows} groupLabel={group.label} canEdit={canEditMarginRules} onChange={updateProductMarginDraft}/>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-            {!pricingGroupRows.length && (
-              <div className="rounded-2xl border border-dashed border-gray-200 bg-slate-50 px-3 py-4 text-center text-sm font-bold text-gray-500">
-                Chưa có nhóm hoặc sản phẩm trong catalog để cài biên lợi nhuận.
+                ))}
               </div>
-            )}
-          </div>
+              {pricingGroupRows.filter(group => openMarginGroupKeys[group.key]).map(group => (
+                <section key={group.key} className="mt-3" aria-label={group.label}>
+                  <PricingProductMarginList rows={pricingProductMarginRowsByGroup[group.key] || []}
+                    groupLabel={group.label} canEdit={canEditMarginRules} onChange={updateProductMarginDraft} />
+                </section>
+              ))}
+              <p className="mt-3 text-xs font-semibold text-gray-500">
+                Chỉ sản phẩm có biên độ lớn hơn 0 mới xuất hiện trong bảng giá hôm nay.
+              </p>
+            </>
+          ) : (
+            <p className="rounded-2xl border border-dashed border-gray-200 bg-slate-50 px-3 py-4 text-center text-sm font-bold text-gray-500">
+              Chưa có nhóm hoặc sản phẩm trong catalog để cài biên lợi nhuận.
+            </p>
+          )}
           <button type="button" disabled={!canEditRules || isSavingPricing} onClick={handleSavePricingRules} className="mt-4 w-full rounded-2xl bg-gray-900 py-3 font-black text-white disabled:bg-gray-200">
             <Save className="mr-2 inline" size={18} /> Lưu biên lợi nhuận
           </button>
@@ -37174,6 +37408,9 @@ function SimplePricingEngineView({
             </button>
           </div>
 
+          <div className="hd-pricing-formula-diagram" aria-hidden="true">
+            <span>Sản phẩm phụ</span><span className="hd-pricing-formula-arrow">↓</span><strong>Sản phẩm gốc</strong>
+          </div>
           {!activePricingProducts.length && (
             <div className="mt-3 rounded-2xl border border-dashed border-gray-200 bg-slate-50 px-3 py-4 text-center text-sm font-bold text-gray-500">
               Chưa có sản phẩm trong kho sản phẩm để tạo công thức.
@@ -37243,7 +37480,7 @@ function SimplePricingEngineView({
                         const childSummary = summary?.children?.find(item => item.id === childId || item.productId === child.productId);
                         return (
                           <div key={`${formulaId}-${childId}`} className="rounded-2xl border border-sky-50 bg-white p-2 shadow-sm">
-                            <div className="grid grid-cols-[minmax(0,1.25fr)_72px_72px_52px_38px] items-center gap-2">
+                            <div className="hd-pricing-formula-fields grid grid-cols-[minmax(0,1.25fr)_72px_72px_52px_38px] items-center gap-2">
                               <SearchableProductPicker products={pricingPickerProducts} value={child.productId||''}
                                 label={`Sản phẩm phụ ${childIndex+1}`} disabled={!canManageProductFormulas} allowClear
                                 onChange={value=>updateProductFormulaChildProduct(formulaId,childId,value)}/>
@@ -37324,8 +37561,7 @@ function SimplePricingEngineView({
           title="4. Định mức hao hụt"
           icon={<Target className="text-amber-500" size={20} />}
          isOpen={Boolean(openPricingSections["loss-standards"])} onToggle={() => togglePricingSection("loss-standards")}>{() => <>
-          <div className="flex items-start justify-between gap-3">
-            <div />
+          <div className="hd-pricing-loss-tools flex items-start justify-end gap-3">
             <div className="flex shrink-0 gap-2">
               <button
                 type="button"
@@ -37334,14 +37570,6 @@ function SimplePricingEngineView({
                 className="rounded-2xl bg-orange-50 px-3 py-2 text-xs font-black text-orange-700 disabled:bg-gray-100 disabled:text-gray-400"
               >
                 Mẫu
-              </button>
-              <button
-                type="button"
-                onClick={addLossStageDraft}
-                disabled={!canManageLossStandards || !pricingGroupRows.length}
-                className="rounded-2xl bg-amber-100 px-3 py-2 text-xs font-black text-amber-800 disabled:bg-gray-100 disabled:text-gray-400"
-              >
-                + SP
               </button>
             </div>
           </div>
@@ -37598,9 +37826,19 @@ function SimplePricingEngineView({
               })}
             </div>
           </div>
-            <button type="button" disabled={!canEditRules || isSavingPricing} onClick={handleSavePricingRules} className="mt-4 w-full rounded-2xl bg-gray-900 py-3 font-black text-white disabled:bg-gray-200">
-              <Save className="mr-2 inline" size={18} /> Lưu định mức hao hụt
-            </button>
+            <div className="hd-pricing-loss-actions">
+              <button
+                type="button"
+                onClick={addLossStageDraft}
+                disabled={!canManageLossStandards || !pricingGroupRows.length}
+                className="hd-pricing-loss-add mt-3 w-full rounded-2xl bg-amber-100 px-3 py-2 text-xs font-black text-amber-800 disabled:bg-gray-100 disabled:text-gray-400"
+              >
+                + Thêm sản phẩm
+              </button>
+              <button type="button" disabled={!canEditRules || isSavingPricing} onClick={handleSavePricingRules} className="mt-4 w-full rounded-2xl bg-gray-900 py-3 font-black text-white disabled:bg-gray-200">
+                <Save className="mr-2 inline" size={18} /> Lưu định mức hao hụt
+              </button>
+            </div>
         </>}</PricingSectionShell>
       </>
       )}
@@ -37627,6 +37865,7 @@ function PriceQuoteBroadcastView({ dataReady=false, dataFresh=false, shareReady=
     }), [customers, employee?.id, isAccounting, isOwnerAccount, salesVisibleEmployeeIdSet]);
 
 const [quoteStatus, setQuoteStatus] = useState('');
+  const [reviewingQuote, setReviewingQuote] = useState(false);
   useEffect(()=>{if(shareReady)setQuoteStatus(previous=>previous===shareWaitMessage?'Đã đối chiếu công nợ. Kiểm tra giá và khách đã chọn rồi bấm Gửi thông báo Zalo.':previous);},[shareReady]);
   const [isSharing, setIsSharing] = useState(false);
   const [showBatchPricePanel, setShowBatchPricePanel] = useState(true);
@@ -37842,18 +38081,18 @@ const toggleBatchCustomer = (customerId) => {
   };
 
 return (
-    <div className="space-y-4 animate-in fade-in pb-20" data-hd-essential-data-ready={dataReady?'true':undefined}>
+    <div className="hd-quote-workspace space-y-4 animate-in fade-in pb-20" data-hd-essential-data-ready={dataReady?'true':undefined}>
       {!dataReady&&<p role="status" aria-busy="true">Đang mở khách hàng và sản phẩm đã được cấp quyền…</p>}
       {dataReady&&!dataFresh&&<p role="status">Đang cập nhật ở nền. Có thể xem danh sách và nhập bản nháp; lưu giá sau khi xác minh lại nguồn.</p>}
-      <fieldset disabled={!dataReady} className="min-w-0 space-y-4">
+      <div className="hd-pdf-quote-intro hd-pdf-hero">
+        <p className="text-xs leading-5 text-slate-500">Mỗi lần chỉ chọn 1 sản phẩm và 1 giá. Danh sách bên dưới chỉ áp dụng cho khách đã gắn sản phẩm này trong sản phẩm cố định.</p>
+      </div>
+      <fieldset disabled={!dataReady} className="hd-quote-fields min-w-0 space-y-4">
 
-<div className="rounded-3xl border border-amber-100 bg-white p-4 shadow-sm space-y-3">
+<div className="hd-quote-editor rounded-3xl border border-amber-100 bg-white p-4 shadow-sm space-y-3">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <p className="text-sm font-black text-slate-900">Chọn sản phẩm và giá mới</p>
-            <p className="mt-1 text-xs leading-5 text-slate-500">
-              Mỗi lần chỉ chọn 1 sản phẩm và 1 giá. Danh sách bên dưới chỉ áp dụng cho khách đã gắn sản phẩm này trong sản phẩm cố định.
-            </p>
+            <h2 className="hd-template-section-caption">1. Sản phẩm và giá mới</h2>
           </div>
           <button
             type="button"
@@ -37867,7 +38106,6 @@ return (
         {showBatchPricePanel && (
           <div className="space-y-3">
             <div>
-              <label className="mb-1 block text-[11px] font-black uppercase text-slate-400">1. Chọn sản phẩm</label>
               <SearchableProductPicker
                 products={activeProducts} value={batchPriceProductId} label="Chọn sản phẩm báo giá"
                 onChange={(productId) => {
@@ -37901,6 +38139,7 @@ return (
               </div>
             </div>
 
+            <h2 className="hd-template-section-caption">2. Chọn khách hàng</h2>
             <div className="flex items-center gap-2 rounded-2xl border border-gray-100 bg-gray-50 px-3 py-2">
               <Search size={16} className="shrink-0 text-gray-400" />
               <input
@@ -37908,7 +38147,7 @@ return (
                 value={batchCustomerSearch}
                 onChange={(event) => setBatchCustomerSearch(event.target.value)}
                 className="w-full bg-transparent text-sm outline-none"
-                placeholder="2. Tìm và tick nhiều khách hàng"
+                placeholder="Tìm tên hoặc số điện thoại"
               />
               {batchCustomerSearch && (
                 <button
@@ -37922,7 +38161,7 @@ return (
               )}
             </div>
 
-            <div className="flex items-center justify-between gap-2">
+            <div className="hd-quote-selection flex items-center justify-between gap-2">
               <p className="text-xs font-bold text-slate-500">
                 Đã chọn {selectedFixedBatchCustomerCount} khách • Đang tìm: {fixedBatchProductCustomers.length}/{allFixedBatchProductCustomers.length}
               </p>
@@ -37939,7 +38178,7 @@ return (
               </div>
             </div>
 
-            <div className="max-h-52 overflow-y-auto space-y-2 pr-1">
+            <div className="hd-quote-customers max-h-52 overflow-y-auto space-y-2 pr-1">
               {selectedFixedBatchCustomerCount > 0 && (
                 <div className="rounded-2xl border border-emerald-100 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-700">
                   Đã tick {selectedFixedBatchCustomerCount} khách. Bạn có thể tiếp tục tìm thêm khách khác rồi tick tiếp.
@@ -37986,28 +38225,51 @@ return (
               </div>
             )}
 
-            <button
-              type="button"
-              onClick={handleApplyBatchCustomerPrice}
-              disabled={!dataFresh || isApplyingBatchPrice || !batchPriceProductId || selectedBatchCustomerIds.length === 0}
-              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-amber-500 px-4 py-3 text-sm font-black text-white shadow-lg shadow-amber-500/20 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {isApplyingBatchPrice ? <Loader2 size={18} className="animate-spin" /> : <CheckCircle size={18} />}
-              Áp dụng giá mới
-            </button>
-            <button
-              type="button"
-              onClick={handleShareBatchPriceNotice}
-              disabled={isSharing || isApplyingBatchPrice || !batchPriceProductId || selectedBatchCustomerIds.length === 0 || parseLooseMoneyValue(batchPriceValue) <= 0}
-              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-500 px-4 py-3 text-sm font-black text-white shadow-lg shadow-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {isSharing ? <Loader2 size={18} className="animate-spin" /> : <Send size={18} />}
-              Gửi thông báo Zalo
-            </button>
+            {reviewingQuote && <TemplateSheet title="Xác nhận đổi giá" onClose={() => setReviewingQuote(false)}>
+              <div className="hd-quote-review hd-template-inset">
+                <p><strong>{activeProducts.find(product => product.id === batchPriceProductId)?.name}</strong>
+                  {batchPriceSize && ' · ' + batchPriceSize}</p>
+                <p className="hd-quote-review-totals text-sm"><span>{selectedFixedBatchCustomerCount} khách</span><strong>{formatCurrency(parseLooseMoneyValue(batchPriceValue))} đ</strong></p>
+              </div>
+              <ul className="hd-quote-recipients">{getBatchPriceTargetCustomers().map(customer => <li key={customer.id}>{customer.name}</li>)}</ul>
+              <button type="button" className="hd-quote-share-in-sheet"
+                disabled={isSharing || isApplyingBatchPrice || !batchPriceProductId || !selectedFixedBatchCustomerCount || parseLooseMoneyValue(batchPriceValue) <= 0}
+                onClick={() => { setReviewingQuote(false); void handleShareBatchPriceNotice(); }}>
+                <Send size={17} aria-hidden="true" /> Gửi thông báo Zalo cho khách
+              </button>
+              <div className="grid grid-cols-2 gap-2">
+                <button type="button" className="hd-template-secondary" onClick={() => setReviewingQuote(false)}>Quay lại</button>
+                <button type="button" className="hd-sheet-done"
+                  disabled={!dataReady || !dataFresh || isApplyingBatchPrice || !selectedFixedBatchCustomerCount || parseLooseMoneyValue(batchPriceValue) <= 0}
+                  onClick={() => { setReviewingQuote(false); void handleApplyBatchCustomerPrice(); }}>Xác nhận</button>
+              </div>
+            </TemplateSheet>}
           </div>
         )}
       </div>
 
+{showBatchPricePanel && (
+      <div className="hd-quote-actions">
+      <button
+        type="button"
+        onClick={handleShareBatchPriceNotice}
+        disabled={isSharing || isApplyingBatchPrice || !batchPriceProductId || selectedBatchCustomerIds.length === 0 || parseLooseMoneyValue(batchPriceValue) <= 0}
+        className="flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-500 px-4 py-3 text-sm font-black text-white shadow-lg shadow-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-60"
+      >
+        {isSharing ? <Loader2 size={18} className="animate-spin" /> : <Send size={18} />}
+        Gửi thông báo Zalo
+      </button>
+      <button
+        type="button"
+        onClick={() => setReviewingQuote(true)}
+        disabled={!dataFresh || isApplyingBatchPrice || !batchPriceProductId || selectedBatchCustomerIds.length === 0}
+        className="flex w-full items-center justify-center gap-2 rounded-2xl bg-amber-500 px-4 py-3 text-sm font-black text-white shadow-lg shadow-amber-500/20 disabled:cursor-not-allowed disabled:opacity-60"
+      >
+        {isApplyingBatchPrice ? <Loader2 size={18} className="animate-spin" /> : <CheckCircle size={18} />}
+        Áp dụng giá mới
+      </button>
+      </div>
+      )}
 </fieldset></div>
   );
 }
@@ -42183,8 +42445,8 @@ function FinanceViewLegacy({ isAccounting, employee, expenses, payments, onAddEx
       </div>
 
       {editingCashflowTransaction && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-          <div className="w-full max-w-sm animate-in zoom-in-95 rounded-3xl bg-white p-5 shadow-2xl">
+        <div className="hd-finance-sheet-layer fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+          <div role="dialog" aria-modal="true" aria-label="Chi tiết thu chi" className="w-full max-w-sm animate-in zoom-in-95 rounded-3xl bg-white p-5 shadow-2xl">
             <div className="mb-4 flex items-start justify-between gap-3">
               <div>
                 <p className="text-[11px] font-black uppercase tracking-[0.16em] text-emerald-600">
@@ -43240,7 +43502,7 @@ function FinanceView({ isAccounting, isDriver = false, employee, expenses, payme
         </div>
       )}
 
-      <div className="rounded-xl bg-gradient-to-r from-emerald-800 to-teal-700 px-2 py-3 text-white shadow-sm">
+      <div className="hd-finance-summary rounded-xl bg-gradient-to-r from-emerald-800 to-teal-700 px-2 py-3 text-white shadow-sm">
         <div className="finance-summary-metrics grid grid-cols-2 divide-x divide-white/20 text-center">
           {[
             { type: 'payment', label: 'Tổng thu', amount: totalIncome, tone: 'text-emerald-100' },
@@ -43287,11 +43549,21 @@ function FinanceView({ isAccounting, isDriver = false, employee, expenses, payme
             </div>
           )}
         </div>
+        <div className="px-3 pt-3">
+          <ListPagination pagination={transactionPage} label="Phân trang thu chi" />
+          <SectionSelector
+            label="Loại giao dịch"
+            items={transactionTypeFilter === 'pending'
+              ? [['all', 'Tất cả'], ['payment', 'Thu'], ['expense', 'Chi'], ['pending', 'Chờ xác nhận']]
+              : [['all', 'Tất cả'], ['payment', 'Thu'], ['expense', 'Chi']]}
+            value={transactionTypeFilter}
+            onChange={type => { if (type !== transactionTypeFilter) selectSummaryType(type); }}
+          />
+        </div>
         {filteredTransactions.length === 0 ? (
           <p className="p-4 text-center text-sm text-gray-400">Chưa có giao dịch nào trong ngày đã chọn.</p>
         ) : (
           <div className="space-y-2 bg-slate-50/70 p-3">
-            <ListPagination pagination={transactionPage} label="Phân trang thu chi" />
             {transactionPage.items.map(transaction => {
                         const isExpense = transaction.transactionType === 'expense';
                         const empName = employeeNameMap[transaction.empId] || 'Kế toán';
@@ -43396,42 +43668,36 @@ function FinanceView({ isAccounting, isDriver = false, employee, expenses, payme
       </div>
 
       {editingCashflowTransaction && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-          <div className="w-full max-w-sm animate-in zoom-in-95 rounded-3xl bg-white p-5 shadow-2xl">
-            <div className="mb-4 flex items-start justify-between gap-3">
-              <div>
-                <p className="text-[11px] font-black uppercase tracking-[0.16em] text-emerald-600">
-                  {editingCashflowTransaction.transactionType === 'expense' ? 'Phiếu chi' : 'Phiếu thu'}
-                </p>
-                <h3 className="mt-1 text-lg font-black text-slate-900">Chi tiết thu chi</h3>
-              </div>
-              <button type="button" onClick={closeCashflowEditor} className="rounded-full bg-slate-100 p-2 text-slate-500">
-                <X size={18} />
-              </button>
-            </div>
-            <form onSubmit={handleSaveCashflowEdit} className="space-y-3">
-              {editingCashflowTransaction.transactionType === 'expense' && isFuelExpenseCategory(cashflowEditForm.category) && (
-                <label className="block text-sm font-medium">Xe / tài sản
-                  <select aria-label="Xe / tài sản" value={cashflowEditForm.assetId || ''} disabled={!canEditCashflowTransaction(editingCashflowTransaction)} onChange={event => setCashflowEditForm(previous => ({ ...previous, assetId: event.target.value }))} className="mt-1 w-full rounded-xl border bg-white p-3 text-sm">
-                    <option value="">Không gắn tài sản</option>
-                    {assets.filter(asset => !asset.isArchived).map(asset => <option key={asset.id} value={asset.id}>{getAssetDisplayLabel(asset)}</option>)}
-                  </select>
-                </label>
-              )}
-              {editingCashflowTransaction.transactionType === 'expense' ? (
-                <>
-                  <ExpenseCategoryPicker value={cashflowEditForm.category} options={expenseCategories} disabled={!canEditCashflowTransaction(editingCashflowTransaction)} onChange={category => setCashflowEditForm(previous => changeExpenseCategory(previous, capitalizeFirstPreservingSpacing(category)))} />
-                  <input
-                    type="text"
-                    value={cashflowEditForm.note}
-                    disabled={!canEditCashflowTransaction(editingCashflowTransaction)}
-                    onChange={event => setCashflowEditForm(prev => ({ ...prev, note: capitalizeFirstPreservingSpacing(event.target.value) }))}
-                    className="w-full rounded-xl border border-slate-200 p-3 text-sm outline-none focus:ring-2 focus:ring-emerald-500 disabled:bg-slate-50"
-                    placeholder="Nội dung chi"
-                  />
-                </>
-              ) : (
-                <>
+        <TemplateSheet
+          title="Chi tiết thu chi"
+          eyebrow={editingCashflowTransaction.transactionType === 'expense' ? 'Phiếu chi' : 'Phiếu thu'}
+          onClose={closeCashflowEditor}
+        >
+          <form onSubmit={handleSaveCashflowEdit} className="hd-finance-detail-form space-y-3">
+            {editingCashflowTransaction.transactionType === 'expense' && isFuelExpenseCategory(cashflowEditForm.category) && (
+              <label className="block text-sm font-medium">Xe / tài sản
+                <select aria-label="Xe / tài sản" value={cashflowEditForm.assetId || ''} disabled={!canEditCashflowTransaction(editingCashflowTransaction)} onChange={event => setCashflowEditForm(previous => ({ ...previous, assetId: event.target.value }))} className="mt-1 w-full rounded-xl border bg-white p-3 text-sm">
+                  <option value="">Không gắn tài sản</option>
+                  {assets.filter(asset => !asset.isArchived).map(asset => <option key={asset.id} value={asset.id}>{getAssetDisplayLabel(asset)}</option>)}
+                </select>
+              </label>
+            )}
+            {editingCashflowTransaction.transactionType === 'expense' ? (
+              <>
+                <ExpenseCategoryPicker value={cashflowEditForm.category} options={expenseCategories} disabled={!canEditCashflowTransaction(editingCashflowTransaction)} onChange={category => setCashflowEditForm(previous => changeExpenseCategory(previous, capitalizeFirstPreservingSpacing(category)))} />
+                <input
+                  type="text"
+                  value={cashflowEditForm.note}
+                  disabled={!canEditCashflowTransaction(editingCashflowTransaction)}
+                  onChange={event => setCashflowEditForm(prev => ({ ...prev, note: capitalizeFirstPreservingSpacing(event.target.value) }))}
+                  className="w-full rounded-xl border border-slate-200 p-3 text-sm outline-none focus:ring-2 focus:ring-emerald-500 disabled:bg-slate-50"
+                  placeholder="Nội dung chi"
+                />
+              </>
+            ) : (
+              <>
+                <label className="hd-template-field">
+                  <span>Khách hàng</span>
                   <select
                     required
                     value={cashflowEditForm.customerId}
@@ -43444,6 +43710,9 @@ function FinanceView({ isAccounting, isDriver = false, employee, expenses, payme
                       <option key={customer.id} value={customer.id}>{getCustomerDisplayName(customer) || customer.name}</option>
                     ))}
                   </select>
+                </label>
+                <label className="hd-template-field">
+                  <span>Hình thức</span>
                   <select
                     value={cashflowEditForm.method}
                     disabled={!canEditCashflowTransaction(editingCashflowTransaction)}
@@ -43453,6 +43722,9 @@ function FinanceView({ isAccounting, isDriver = false, employee, expenses, payme
                     <option value="Tiền mặt">Tiền mặt</option>
                     <option value="Chuyển khoản">Chuyển khoản</option>
                   </select>
+                </label>
+                <label className="hd-template-field">
+                  <span>Loại thu</span>
                   <select
                     value={cashflowEditForm.sourceType}
                     disabled={!canEditCashflowTransaction(editingCashflowTransaction)}
@@ -43461,6 +43733,9 @@ function FinanceView({ isAccounting, isDriver = false, employee, expenses, payme
                   >
                     {paymentSourceOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
                   </select>
+                </label>
+                <label className="hd-template-field">
+                  <span>Nội dung</span>
                   <input
                     type="text"
                     value={cashflowEditForm.note}
@@ -43469,9 +43744,12 @@ function FinanceView({ isAccounting, isDriver = false, employee, expenses, payme
                     className="w-full rounded-xl border border-slate-200 p-3 text-sm outline-none focus:ring-2 focus:ring-emerald-500 disabled:bg-slate-50"
                     placeholder="Ghi chú"
                   />
-                </>
-              )}
-              <div className="grid grid-cols-2 gap-3">
+                </label>
+              </>
+            )}
+            <div className="grid grid-cols-2 gap-3">
+              <label className="hd-template-field">
+                <span>Số tiền</span>
                 <input
                   required
                   type="tel"
@@ -43481,6 +43759,9 @@ function FinanceView({ isAccounting, isDriver = false, employee, expenses, payme
                   className="w-full rounded-xl border border-slate-200 p-3 text-sm outline-none focus:ring-2 focus:ring-emerald-500 disabled:bg-slate-50"
                   placeholder="Số tiền"
                 />
+              </label>
+              <label className="hd-template-field">
+                <span>Ngày</span>
                 <input
                   type="date"
                   value={cashflowEditForm.date}
@@ -43488,23 +43769,23 @@ function FinanceView({ isAccounting, isDriver = false, employee, expenses, payme
                   onChange={event => setCashflowEditForm(prev => ({ ...prev, date: event.target.value }))}
                   className="w-full rounded-xl border border-slate-200 bg-white p-3 text-sm outline-none focus:ring-2 focus:ring-emerald-500 disabled:bg-slate-50"
                 />
-              </div>
-              <div className="flex gap-2 pt-2">
-                {canDeleteCashflowTransaction(editingCashflowTransaction) && (
-                  <button type="button" onClick={handleDeleteEditingCashflow} className="rounded-xl border border-rose-100 bg-rose-50 px-4 py-3 font-black text-rose-600">
-                    Xóa
-                  </button>
-                )}
-                <button type="button" onClick={closeCashflowEditor} className="flex-1 rounded-xl bg-slate-100 py-3 font-black text-slate-700">Đóng</button>
-                {canEditCashflowTransaction(editingCashflowTransaction) && (
-                  <button type="submit" className="flex-1 rounded-xl bg-emerald-500 py-3 font-black text-white shadow-sm">
-                    Lưu
-                  </button>
-                )}
-              </div>
-            </form>
-          </div>
-        </div>
+              </label>
+            </div>
+            <div className="flex gap-2 pt-2">
+              {canDeleteCashflowTransaction(editingCashflowTransaction) && (
+                <button type="button" onClick={handleDeleteEditingCashflow} className="rounded-xl border border-rose-100 bg-rose-50 px-4 py-3 font-black text-rose-600">
+                  Xóa
+                </button>
+              )}
+              <button type="button" onClick={closeCashflowEditor} className="flex-1 rounded-xl bg-slate-100 py-3 font-black text-slate-700">Đóng</button>
+              {canEditCashflowTransaction(editingCashflowTransaction) && (
+                <button type="submit" className="flex-1 rounded-xl bg-emerald-500 py-3 font-black text-white shadow-sm">
+                  Lưu
+                </button>
+              )}
+            </div>
+          </form>
+        </TemplateSheet>
       )}
 
       {rejectingCashflowTransaction && (
@@ -43902,6 +44183,7 @@ function WarehouseDispatchView({ sourceReady = true, isVpsMode = false, vpsWareh
   const canDelete = isViewingPastDispatchDate ? canDeleteHistoryDispatch : canDeleteCurrentDispatch;
   const canManageDispatchRows = canEdit || canDelete;
   const dispatchListRef = useRef(null);
+  const [dispatchPanel, setDispatchPanel] = useState('entry');
   const [dispatchDraft, setDispatchDraft] = useState(() => createEmptyDispatchDraft());
   const [dispatchDriverSelectionTouched, setDispatchDriverSelectionTouched] = useState(false);
   const [dispatchActionError, setDispatchActionError] = useState('');
@@ -43969,6 +44251,7 @@ function WarehouseDispatchView({ sourceReady = true, isVpsMode = false, vpsWareh
       onQuickActionHandled();
       return;
     }
+    setDispatchPanel('entry');
     setDispatchPickerOpen('customer');
     window.requestAnimationFrame?.(() => {
       dispatchCustomerSearchInputRef.current?.focus?.({ preventScroll: true });
@@ -45102,17 +45385,36 @@ function WarehouseDispatchView({ sourceReady = true, isVpsMode = false, vpsWareh
 
 
   const dispatchCellEditorConfig = getDispatchCellEditorConfig();
+  const dispatchPanels = [
+    ...(canCreate ? [['entry', 'Nhập phiếu']] : []),
+    ['list', 'Danh sách'],
+    ['history', 'Lịch sử']
+  ];
+  const selectedDispatchPanel = dispatchPanel === 'entry' && !canCreate ? 'list' : dispatchPanel;
 
   if (!canAccess) {
     return <div className="p-4 text-center text-sm text-gray-500">Ban khong co quyen xem phieu xuat kho.</div>;
   }
 
   return (
-    <div className="premium-data-module premium-inventory-module premium-dispatch-module animate-in fade-in pb-16" aria-busy={!dispatchShortageReady || historyProjection.pending || Boolean(historyProjection.error)}>
+    <div className="premium-data-module premium-inventory-module premium-dispatch-module animate-in fade-in pb-16" data-dispatch-panel={selectedDispatchPanel} aria-busy={!dispatchShortageReady || historyProjection.pending || Boolean(historyProjection.error)}>
       {(dispatchShortageProjection.error || historyProjection.error) && <p role="alert" className="p-3 text-sm text-amber-800">Chưa tính xong đối chiếu hoặc lịch sử.
         <button type="button" onClick={()=>setDispatchProjectionAttempt(n=>n+1)} className="ml-3 font-bold underline">Thử lại</button>
       </p>}
       {(!sourceReady || dispatchShortageProjection.pending || historyProjection.pending) && <p role="status" className="p-3 text-sm text-slate-500">Đang đối chiếu đơn đặt và chuẩn bị lịch sử…</p>}
+      <div className="hd-dispatch-summary">
+        {selectedDispatchPanel === 'history' ? <>
+          <span>Tổng tháng {selectedHistoryMonthNumber}/{selectedHistoryYear}</span>
+          <div className="hd-dispatch-history-metrics">
+            <strong>{historyProjection.pending || historyProjection.error || !sourceReady ? '—' : formatNumber(selectedHistoryMonthSummary.totalWeight) + ' kg'}</strong>
+            <span>Tổng đơn <b>{historyProjection.pending || historyProjection.error || !sourceReady ? '—' : selectedHistoryMonthSummary.totalLines}</b></span>
+            <span>Ngày có phiếu <b>{historyProjection.pending || historyProjection.error || !sourceReady ? '—' : selectedHistoryMonthSummary.totalDays}</b></span>
+          </div>
+        </> : <>
+          <strong>{employee?.name}</strong>
+          <span>{formatCompactDateLabel(workingDate)}{sourceReady && ' · ' + todayDispatchRows.length + ' dòng xuất'}</span>
+        </>}
+      </div>
       {dispatchActionError && <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-600">{dispatchActionError}</div>}
       {dispatchListWeightEditor && (
         <WarehouseWeightEntriesModal
@@ -45153,8 +45455,11 @@ function WarehouseDispatchView({ sourceReady = true, isVpsMode = false, vpsWareh
         />
       )}
 
+      <div className="order-2">
+        <SectionSelector label="Phiếu xuất kho" items={dispatchPanels} value={selectedDispatchPanel} onChange={setDispatchPanel} />
+      </div>
       {canCreate && (
-        <div className="order-2 bg-white rounded-2xl border border-gray-100 shadow-sm p-4">
+        <div hidden={selectedDispatchPanel !== 'entry'} className="order-2 bg-white rounded-2xl border border-gray-100 shadow-sm p-4">
           <form onSubmit={handleSubmitDispatch} className="space-y-3">
             {isVpsMode && (
               <div className="grid grid-cols-1 gap-2 rounded-2xl border border-blue-100 bg-blue-50/60 p-3 sm:grid-cols-2">
@@ -45199,6 +45504,8 @@ function WarehouseDispatchView({ sourceReady = true, isVpsMode = false, vpsWareh
               </div>
             )}
             <div className="hd-dispatch-picker-pair">
+              <div className="hd-dispatch-field">
+                <span className="hd-dispatch-field-caption">Tên khách hàng</span>
               <DispatchSearchPicker
                 value={dispatchDraft.customerSearch || ''}
                 selectedId={dispatchDraft.customerId}
@@ -45221,6 +45528,9 @@ function WarehouseDispatchView({ sourceReady = true, isVpsMode = false, vpsWareh
                 }}
                 onSelect={handleDispatchCustomerChange}
               />
+              </div>
+              <div className="hd-dispatch-field">
+                <span className="hd-dispatch-field-caption">Loại hàng</span>
               <DispatchSearchPicker
                 value={dispatchDraft.productSearch || ''}
                 selectedId={dispatchDraft.productId}
@@ -45250,6 +45560,7 @@ function WarehouseDispatchView({ sourceReady = true, isVpsMode = false, vpsWareh
                 }}
                 onSelect={handleDispatchProductChange}
               />
+              </div>
             </div>
 
             <DispatchQuantityFields
@@ -45292,7 +45603,7 @@ function WarehouseDispatchView({ sourceReady = true, isVpsMode = false, vpsWareh
       )}
 
       {todayDispatchRows.length > 0 ? (
-        <div ref={dispatchListRef} className="order-3 bg-white rounded-2xl border border-gray-100 shadow-sm p-4">
+        <div hidden={selectedDispatchPanel !== 'list'} ref={dispatchListRef} className="order-3 bg-white rounded-2xl border border-gray-100 shadow-sm p-4">
           <div className="space-y-2">
             <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
               <div className="flex w-full min-w-0 flex-wrap items-center justify-end gap-2 sm:w-auto sm:shrink-0">
@@ -45332,8 +45643,8 @@ function WarehouseDispatchView({ sourceReady = true, isVpsMode = false, vpsWareh
             </div>
           </div>
 
-          <div className="mt-4 overflow-hidden rounded-2xl border-2 border-slate-800">
-            <table id="warehouse-dispatch-results" aria-busy={preparedDispatchSearch.pending} className="w-full table-fixed border-collapse text-center text-[12px] text-slate-900">
+          <div className="hd-dispatch-card-list mt-4 overflow-hidden rounded-2xl border-2 border-slate-800">
+            <table id="warehouse-dispatch-results" role="table" aria-busy={preparedDispatchSearch.pending} className="w-full table-fixed border-collapse text-center text-[12px] text-slate-900">
               <colgroup>
                 <col className="w-[18%]" />
                 <col className="w-[26%]" />
@@ -45365,8 +45676,8 @@ function WarehouseDispatchView({ sourceReady = true, isVpsMode = false, vpsWareh
           )}
         </div>
       ) : (
-        <div className="order-3 bg-white rounded-2xl border border-dashed border-slate-200 shadow-sm p-6 text-center text-sm font-medium text-slate-500">
-          {sourceReady ? 'Chua co dong xuat kho nao trong ngay.' : 'Đang mở phiếu xuất kho…'}
+        <div hidden={selectedDispatchPanel !== 'list'} className="order-3 bg-white rounded-2xl border border-dashed border-slate-200 shadow-sm p-6 text-center text-sm font-medium text-slate-500">
+          {sourceReady ? 'Chưa có dòng xuất kho nào trong ngày.' : 'Đang mở phiếu xuất kho…'}
         </div>
       )}
 
@@ -45392,11 +45703,13 @@ function WarehouseDispatchView({ sourceReady = true, isVpsMode = false, vpsWareh
         />
       )}
 
-      {historyDispatchGroups.length > 0 && (
+      {selectedDispatchPanel === 'history' && sourceReady && !historyProjection.pending && !historyProjection.error && historyDispatchGroups.length === 0 && (
+        <p className="order-3 p-4 text-center text-sm text-slate-500">Chưa có lịch sử xuất kho.</p>
+      )}
+      {selectedDispatchPanel === 'history' && sourceReady && !historyProjection.pending && !historyProjection.error && (
         <DispatchHistoryCalendar month={selectedHistoryMonthNumber} year={selectedHistoryYear}
-          years={historyYearOptions} summary={selectedHistoryMonthSummary} cells={historyCalendarCells}
-          onMonthChange={setSelectedHistoryMonth} onSelect={setSelectedHistoryDate}
-          formatNumber={formatNumber} />
+          years={historyYearOptions} cells={historyCalendarCells}
+          onMonthChange={setSelectedHistoryMonth} onSelect={setSelectedHistoryDate} />
       )}
 
       {selectedHistoryDispatchGroup && (
@@ -45578,8 +45891,9 @@ const OrderRequestSelectableProductGroup = React.memo(function OrderRequestSelec
 }) {
   if (!product || variants.length === 0) return null;
   return (
-    <div className="rounded-2xl border border-emerald-100 bg-white px-3 py-2.5 shadow-sm">
-      <div className="flex items-center justify-between gap-3">
+    <div className="hd-order-quick-product rounded-2xl border border-emerald-100 bg-white px-3 py-2.5 shadow-sm">
+      <div className="hd-order-quick-product-heading flex items-center justify-between gap-3">
+        <span aria-hidden="true" className="hd-order-quick-product-mark">{getInitials(product.name)}</span>
         <div className="min-w-0">
           <p className="truncate text-sm font-bold text-slate-900">{product.name}</p>
           <p className="mt-0.5 truncate text-[10px] font-semibold text-slate-400">
@@ -45588,7 +45902,7 @@ const OrderRequestSelectableProductGroup = React.memo(function OrderRequestSelec
         </div>
         <span className="shrink-0 text-[10px] font-bold text-slate-400">Chọn thuộc tính</span>
       </div>
-      <div className="mt-2 flex flex-wrap gap-1.5">
+      <div className="hd-order-quick-variants mt-2 flex flex-wrap gap-1.5">
         {variants.map(({ variant, key, selectionKey, product: optionProduct, displayAttributeLabel, displayPrice }) => {
           const isSelected = selectedQuickVariantKeys.has(selectionKey);
           const isPending = pendingQuickProductSelectionKeys.has(selectionKey);
@@ -45597,7 +45911,7 @@ const OrderRequestSelectableProductGroup = React.memo(function OrderRequestSelec
             displayAttributeLabel || variant.attributeLabel || '',
           ].filter(Boolean).join(' • ') || variant.unit || optionProduct?.unit || 'Mặc định';
           return (
-            <div key={key} className="flex min-w-0 flex-wrap items-center gap-2">
+            <div key={key} className="hd-order-quick-variant flex min-w-0 flex-wrap items-center gap-2">
             <button
               key={key}
               type="button"
@@ -45621,7 +45935,7 @@ const OrderRequestSelectableProductGroup = React.memo(function OrderRequestSelec
               {isPending && <Loader2 size={13} className="animate-spin" aria-hidden="true" />}
             </button>
             {isSelected && selectedItems?.get(selectionKey) && (
-              <label className="flex items-center gap-1 text-xs text-slate-600">
+              <label className="hd-order-quick-quantity flex items-center gap-1 text-xs text-slate-600">
                 <input
                   aria-label={'Số lượng ' + product.name + ' - ' + variantLabel}
                   type="number"
@@ -48542,9 +48856,10 @@ function DebtManagementView({ sourceFresh=true, searchStore = null, isAccounting
       <div className="premium-data-module premium-debt-module premium-debt-detail space-y-4 animate-in fade-in pb-16" data-hd-essential-data-ready="true">
         {!sourceFresh&&<p role="status" className="text-xs text-slate-600">Bản đã đối chiếu · Đang xác minh cập nhật ở nền. Chỉ đọc cho đến khi đối chiếu hoàn tất.</p>}
         {debtPaymentStatus && !showPaymentModal && <p role="status" className="text-sm text-slate-600">{debtPaymentStatus}</p>}
-        <div className="bg-white p-5 rounded-2xl shadow-sm border border-gray-100">
-          <div className="flex items-start justify-between gap-3">
-            <div>
+        <div className="hd-debt-customer-overview bg-white p-5 rounded-2xl shadow-sm border border-gray-100">
+          <div className="hd-debt-customer-identity flex items-start justify-between gap-3">
+            <div className="hd-debt-customer-name">
+              <span className="hd-debt-customer-mark" aria-hidden="true">{getInitials(selectedCustomer.name)}</span>
               <h2 className="font-bold text-xl text-gray-800">{selectedCustomer.name}</h2>
               <p className="text-sm text-gray-500 mt-1">{selectedCustomer.phone || 'Chưa có số điện thoại'} • {selectedCustomer.managerName}</p>
               <p className="text-sm text-gray-500 mt-1">{selectedCustomer.address || 'Chưa có địa chỉ'}</p>
@@ -48566,30 +48881,22 @@ function DebtManagementView({ sourceFresh=true, searchStore = null, isAccounting
             </div>
           </div>
 
-          {selectedCustomer.debtLimitStatus?.enabled && (
-            <div className={`mt-4 rounded-2xl border px-4 py-3 ${
-              selectedCustomer.debtLimitStatus.exceeded
-                ? 'border-rose-200 bg-rose-50 text-rose-700'
-                : 'border-emerald-100 bg-emerald-50 text-emerald-700'
-            }`}>
-              <p className="text-[11px] font-black uppercase tracking-wide">{selectedCustomer.debtLimitStatus.exceeded ? 'Vượt hạn mức công nợ' : 'Hạn mức công nợ'}</p>
-              <p className="mt-1 text-sm font-bold leading-5">{selectedCustomer.debtLimitStatus.message}</p>
-            </div>
-          )}
-
-          <div className="mt-4 grid grid-cols-[minmax(0,1fr)_auto] items-stretch gap-2" data-debt-actions="true">
-          {(ledger.creditBalance > 0 ? canRecordRepayment : canRecordCustomerPayment) ? (
-            <button type="button" onClick={() => openPaymentModal()} className="min-h-12 min-w-0 px-3 py-2 rounded-lg text-sm font-bold text-white flex justify-center items-center gap-2 bg-blue-600 hover:bg-blue-700">
-              <Wallet size={18} className="shrink-0"/> <span>{ledger.creditBalance > 0 ? 'Ghi nhận khoản chi trả nợ' : 'Ghi nhận khoản thu'}</span>
-            </button>
-          ) : (
-            <div className="min-w-0 bg-blue-50 border border-blue-100 text-blue-700 rounded-lg p-3 text-sm leading-relaxed">
-              {ledger.creditBalance > 0 ? 'Tài khoản này chưa được cấp quyền ghi nhận khoản chi. Hãy báo kế toán hoặc chủ doanh nghiệp xác nhận.' : 'Tài khoản này chưa được cấp quyền ghi nhận thu nợ. Nếu đã nhận tiền, hãy báo kế toán hoặc chủ doanh nghiệp xác nhận trên hệ thống.'}
-            </div>
-          )}
-          <DebtBalanceShareButton key={selectedCustomer.id} customer={selectedCustomer} shareText={shareTextContent} />
-          </div>
         </div>
+
+        <div className="hd-debt-detail-share" data-debt-actions="true">
+          <DebtBalanceShareButton key={selectedCustomer.id} customer={selectedCustomer} shareText={shareTextContent} />
+        </div>
+
+        {selectedCustomer.debtLimitStatus?.enabled && (
+          <div className={`hd-debt-limit-notice rounded-2xl border px-4 py-3 ${
+            selectedCustomer.debtLimitStatus.exceeded
+              ? 'border-rose-200 bg-rose-50 text-rose-700'
+              : 'border-emerald-100 bg-emerald-50 text-emerald-700'
+          }`}>
+            <p className="text-[11px] font-black uppercase tracking-wide">{selectedCustomer.debtLimitStatus.exceeded ? 'Vượt hạn mức công nợ' : 'Hạn mức công nợ'}</p>
+            <p className="mt-1 text-sm font-bold leading-5">{selectedCustomer.debtLimitStatus.message}</p>
+          </div>
+        )}
 
         <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
           <div className="px-4 py-3 border-b border-gray-100 flex items-center justify-between gap-3">
@@ -48763,6 +49070,18 @@ function DebtManagementView({ sourceFresh=true, searchStore = null, isAccounting
           </section>
         )}
 
+        <div className="hd-template-sticky-actions hd-debt-detail-footer">
+            {(ledger.creditBalance > 0 ? canRecordRepayment : canRecordCustomerPayment) ? (
+              <button type="button" onClick={() => openPaymentModal()} className="min-h-12 min-w-0 px-3 py-2 rounded-lg text-sm font-bold text-white flex justify-center items-center gap-2 bg-blue-600 hover:bg-blue-700">
+                <Wallet size={18} className="shrink-0"/> <span>{ledger.creditBalance > 0 ? 'Ghi nhận khoản chi trả nợ' : 'Ghi nhận khoản thu'}</span>
+              </button>
+            ) : (
+              <div className="min-w-0 bg-blue-50 border border-blue-100 text-blue-700 rounded-lg p-3 text-sm leading-relaxed">
+                {ledger.creditBalance > 0 ? 'Tài khoản này chưa được cấp quyền ghi nhận khoản chi. Hãy báo kế toán hoặc chủ doanh nghiệp xác nhận.' : 'Tài khoản này chưa được cấp quyền ghi nhận thu nợ. Nếu đã nhận tiền, hãy báo kế toán hoặc chủ doanh nghiệp xác nhận trên hệ thống.'}
+              </div>
+            )}
+        </div>
+
         {showPaymentModal && (newPayment.kind === 'repayment' ? canRecordRepayment : canRecordCustomerPayment) && (
           <div className="hd-modal-layer fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4" data-hd-modal-root="true">
             <div className="hd-modal-surface bg-white rounded-2xl p-5 w-full max-w-sm" role="dialog" aria-modal="true" aria-label="Ghi nhận thanh toán">
@@ -48803,33 +49122,73 @@ function DebtManagementView({ sourceFresh=true, searchStore = null, isAccounting
     <div className="premium-data-module premium-debt-module space-y-4 animate-in fade-in pb-16" data-hd-essential-data-ready={!preparedDebtSearch.pending&&!preparedDebtSearch.error?'true':undefined}>
       {!sourceFresh&&<p role="status" className="text-xs text-slate-600">Bản đã đối chiếu · Đang xác minh cập nhật ở nền. Chỉ đọc cho đến khi đối chiếu hoàn tất.</p>}
       {(canViewAllDebtRecords || accessibleCustomers.length > 0) && (
-        <div className="-mt-4 -mx-4 grid grid-cols-2 overflow-hidden border-y border-slate-100 shadow-sm">
-          <button type="button" onClick={() => { setDebtViewFilter('debt'); setSearchKeyword(''); setDebtDateFilterMode('all'); }} aria-pressed={debtViewFilter === 'debt'} className="flex min-h-[96px] flex-col justify-center bg-gradient-to-r from-rose-600 to-orange-500 px-4 py-3 text-left text-white">
-            <div className="flex items-center justify-between gap-2 text-[11px] font-bold leading-tight">
-              <span>Khách nợ</span>
-              <span className="whitespace-nowrap text-white/85">{debtOverviewSummary.debtCustomerCount} khách</span>
-            </div>
-            <p className="mt-2 w-full whitespace-nowrap text-center text-[12px] font-black leading-tight">{formatCurrency(debtOverviewSummary.totalDebt)} đ</p>
-          </button>
-          <button type="button" onClick={() => { setDebtViewFilter('credit'); setSearchKeyword(''); setDebtDateFilterMode('all'); }} aria-pressed={debtViewFilter === 'credit'} className="flex min-h-[96px] flex-col items-end justify-center bg-gradient-to-l from-sky-600 to-cyan-500 px-4 py-3 text-right text-white">
-            <div className="flex w-full items-center justify-between gap-2 text-[11px] font-bold leading-tight">
-              <span className="whitespace-nowrap text-white/85">{debtOverviewSummary.creditCustomerCount} khách</span>
-              <span>Nợ khách</span>
-            </div>
-            <p className="mt-2 w-full whitespace-nowrap text-center text-[12px] font-black leading-tight">{formatCurrency(debtOverviewSummary.totalCredit)} đ</p>
-          </button>
+        <div className="hd-debt-overview">
+          <dl className="hd-debt-summary">
+            <div><dt>Khách đang nợ</dt><dd>{formatCurrency(debtOverviewSummary.totalDebt)} đ</dd></div>
+            <div><dt>Công ty đang nợ khách</dt><dd>{formatCurrency(debtOverviewSummary.totalCredit)} đ</dd></div>
+          </dl>
+          <SectionSelector label="Loại công nợ"
+            items={[
+              ['debt', `Cần thu ${debtOverviewSummary.debtCustomerCount}`],
+              ['credit', `Nợ khách ${debtOverviewSummary.creditCustomerCount}`],
+              ['all', 'Tất cả']
+            ]}
+            value={debtViewFilter}
+            onChange={type => {
+              setDebtViewFilter(type);
+              setSearchKeyword('');
+              setDebtDateFilterMode('all');
+            }}
+          />
+          <div className="hd-debt-list-filters" aria-label="Bộ lọc danh sách công nợ">
+            <select aria-label="Sắp xếp công nợ"
+              value={debtTransactionSort}
+              onChange={event => setDebtTransactionSort(event.target.value)}
+              className="min-w-0 rounded-xl border border-gray-200 bg-white px-2 py-3 text-[11px] font-black text-gray-700 outline-none"
+            >
+              <option value="latest">Mới nhất</option>
+              <option value="oldest">Giao dịch cũ</option>
+              <option value="debt_desc">Nợ giảm dần</option>
+              <option value="debt_asc">Nợ tăng dần</option>
+            </select>
+            <select aria-label="Lọc theo nhân viên kinh doanh"
+              value={debtSalesEmpId}
+              onChange={event => setDebtSalesEmpId(event.target.value)}
+              className="min-w-0 rounded-xl border border-gray-200 bg-white px-2 py-3 text-[11px] font-black text-gray-700 outline-none"
+            >
+              <option value="all">Tất cả NVKD</option>
+              {debtManagerOptions.map(emp => (
+                <option key={emp.id} value={emp.id}>{emp.name || emp.phone || 'Nhân viên'}</option>
+              ))}
+            </select>
+            <button type="button" onClick={() => setShowFilterPanel(true)} className="hd-template-secondary">Lọc</button>
+          </div>
         </div>
       )}
 
       {showFilterPanel && (
-        <div className="premium-data-toolbar bg-white rounded-2xl shadow-sm border border-gray-100 p-4 space-y-3">
-          <div className="space-y-3">
-            <div className="grid grid-cols-3 gap-2">
+        <TemplateSheet title="Lọc và sắp xếp" onClose={() => setShowFilterPanel(false)}>
+          <div className="hd-debt-filter-sheet space-y-3">
+            <div className="hd-debt-filter-category grid grid-cols-3 gap-2">
               <button type="button" onClick={() => setDebtViewFilter('all')} className={`rounded-xl border px-3 py-3 text-xs font-bold transition-colors ${debtViewFilter === 'all' ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50'}`}>Tất cả</button>
               <button type="button" onClick={() => setDebtViewFilter('debt')} className={`rounded-xl border px-3 py-3 text-xs font-bold transition-colors ${debtViewFilter === 'debt' ? 'border-rose-200 bg-rose-50 text-rose-700' : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50'}`}>Cần thu</button>
               <button type="button" onClick={() => setDebtViewFilter('credit')} className={`rounded-xl border px-3 py-3 text-xs font-bold transition-colors ${debtViewFilter === 'credit' ? 'border-blue-200 bg-blue-50 text-blue-700' : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50'}`}>Nợ khách</button>
             </div>
-            <div className="grid grid-cols-3 gap-2">
+            <label className="hd-template-field">
+              <span>Sắp xếp</span>
+              <select aria-label="Sắp xếp công nợ"
+                value={debtTransactionSort}
+                onChange={event => setDebtTransactionSort(event.target.value)}
+                className="min-w-0 rounded-xl border border-gray-200 bg-white px-2 py-3 text-[11px] font-black text-gray-700 outline-none"
+              >
+                <option value="latest">Mới nhất</option>
+                <option value="oldest">Giao dịch cũ</option>
+                <option value="debt_desc">Nợ giảm dần</option>
+                <option value="debt_asc">Nợ tăng dần</option>
+              </select>
+            </label>
+            <label className="hd-template-field">
+              <span>Thời gian</span>
               <select
                 value={debtDateFilterMode}
                 onChange={event => setDebtDateFilterMode(event.target.value)}
@@ -48842,27 +49201,7 @@ function DebtManagementView({ sourceFresh=true, searchStore = null, isAccounting
                 <option value="year">Theo năm</option>
                 <option value="custom">Ngày tự do</option>
               </select>
-              <select
-                value={debtTransactionSort}
-                onChange={event => setDebtTransactionSort(event.target.value)}
-                className="min-w-0 rounded-xl border border-gray-200 bg-white px-2 py-3 text-[11px] font-black text-gray-700 outline-none"
-              >
-                <option value="latest">Giao dịch mới</option>
-                <option value="oldest">Giao dịch cũ</option>
-                <option value="debt_desc">Nợ giảm dần</option>
-                <option value="debt_asc">Nợ tăng dần</option>
-              </select>
-              <select
-                value={debtSalesEmpId}
-                onChange={event => setDebtSalesEmpId(event.target.value)}
-                className="min-w-0 rounded-xl border border-gray-200 bg-white px-2 py-3 text-[11px] font-black text-gray-700 outline-none"
-              >
-                <option value="all">Tất cả NVKD</option>
-                {debtManagerOptions.map(emp => (
-                  <option key={emp.id} value={emp.id}>{emp.name || emp.phone || 'Nhân viên'}</option>
-                ))}
-              </select>
-            </div>
+            </label>
             {debtDateFilterMode !== 'all' && (
               <div className="rounded-2xl border border-cyan-100 bg-cyan-50/50 p-3">
                 {debtDateFilterMode === 'day' && (
@@ -48910,6 +49249,19 @@ function DebtManagementView({ sourceFresh=true, searchStore = null, isAccounting
                 )}
               </div>
             )}
+            <label className="hd-template-field">
+              <span>Nhân viên kinh doanh</span>
+              <select aria-label="Lọc theo nhân viên kinh doanh"
+                value={debtSalesEmpId}
+                onChange={event => setDebtSalesEmpId(event.target.value)}
+                className="min-w-0 rounded-xl border border-gray-200 bg-white px-2 py-3 text-[11px] font-black text-gray-700 outline-none"
+              >
+                <option value="all">Tất cả NVKD</option>
+                {debtManagerOptions.map(emp => (
+                  <option key={emp.id} value={emp.id}>{emp.name || emp.phone || 'Nhân viên'}</option>
+                ))}
+              </select>
+            </label>
             <div className="flex items-center justify-between gap-3">
               <p className="text-[11px] text-gray-500">Đang hiển thị {filteredCustomers.length} khách phù hợp với bộ lọc hiện tại.</p>
               <button
@@ -48921,7 +49273,8 @@ function DebtManagementView({ sourceFresh=true, searchStore = null, isAccounting
               </button>
             </div>
           </div>
-        </div>
+          <button type="button" className="hd-sheet-done" onClick={() => setShowFilterPanel(false)}>Xem kết quả</button>
+        </TemplateSheet>
       )}
 
       <div className="min-h-5 text-xs text-slate-500" role={preparedDebtSearch.error?'alert':'status'}>
@@ -48934,8 +49287,9 @@ function DebtManagementView({ sourceFresh=true, searchStore = null, isAccounting
         onClickCapture={event=>{if(preparedDebtSearch.pending||preparedDebtSearch.error){event.preventDefault();event.stopPropagation();}}}
         className="m-0 min-w-0 space-y-3 border-0 p-0">
         {displayedDebtPage.items.map(customer => (
-          <div key={customer.id} onClick={() => openDebtCustomerDetail(customer)} className="hd-render-contained bg-white p-4 rounded-xl shadow-sm border border-gray-50 flex justify-between items-center cursor-pointer hover:bg-gray-50 transition">
-            <div>
+          <div key={customer.id} onClick={() => openDebtCustomerDetail(customer)} className="hd-debt-dashboard-row hd-render-contained bg-white p-4 rounded-xl shadow-sm border border-gray-50 flex justify-between items-center cursor-pointer hover:bg-gray-50 transition">
+            <span className="hd-debt-row-mark" aria-hidden="true" data-credit={customer.ledger.currentDebt <= 0 || undefined}>{getInitials(customer.name)}</span>
+            <div className="hd-debt-row-identity">
               <h3 className="font-bold text-gray-800 text-sm">{customer.name}</h3>
               <span className="text-[10px] text-gray-500 flex items-center mt-1"><MapPin size={10} className="mr-1"/> {customer.address || 'Chưa có địa chỉ'}</span>
               {customer.debtLimitStatus?.exceeded && (
@@ -49116,6 +49470,36 @@ function VpsEmailOtpInput({ value, onChange, disabled = false }) {
   );
 }
 
+function AuthHeadingBack({ onClick, disabled }) {
+  return <button type="button" className="hd-auth-heading-back" onClick={onClick} disabled={disabled} aria-label="Quay lại">
+    <ChevronLeft size={22} aria-hidden="true" />
+  </button>;
+}
+
+function AuthChoiceButtons({ label, options, value, onChange, disabled }) {
+  return (
+    <div className="hd-auth-choices" role="group" aria-label={label}>
+      {options.map(option => (
+        <button key={option.value} type="button" aria-pressed={value === option.value}
+          disabled={disabled} onClick={() => onChange(option.value)}>
+          {option.icon && <option.icon size={16} aria-hidden="true" />}
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+const VPS_LOGIN_CHANNELS = [
+  { value: 'phone', label: 'Số điện thoại', icon: Phone },
+  { value: 'email', label: 'Email', icon: Mail },
+];
+
+const PHONE_RECOVERY_METHODS = [
+  { value: 'device', label: 'Thiết bị tin cậy', icon: Fingerprint },
+  { value: 'owner', label: 'Xin lại mật khẩu', icon: Lock },
+];
+
 function VpsEmailAuthView({
   onLogin,
   onVpsEmailRegistrationStart,
@@ -49127,6 +49511,8 @@ function VpsEmailAuthView({
   onVpsInitialPasswordChange,
 }) {
   const [screen, setScreen] = useState('login');
+  const [loginChannel, setLoginChannel] = useState('email');
+  const [loginIdentifier, setLoginIdentifier] = useState('');
   const [email, setEmail] = useState('');
   const [otp, setOtp] = useState('');
   const [challengeId, setChallengeId] = useState('');
@@ -49141,6 +49527,10 @@ function VpsEmailAuthView({
   const [resendAfter, setResendAfter] = useState(0);
   const [temporaryPassword, setTemporaryPassword] = useState('');
 
+  const isLoginIdentifier = screen === 'login';
+  const isLoginPassword = screen === 'login-password';
+  const isLoginScreen = isLoginIdentifier || isLoginPassword;
+  const isPhoneLogin = loginChannel === 'phone';
   const isRegister = screen.startsWith('register');
   const isReset = screen.startsWith('reset');
   const isOtpScreen = screen === 'register-otp' || screen === 'reset-otp';
@@ -49168,7 +49558,12 @@ function VpsEmailAuthView({
   const showScreen = (nextScreen) => {
     setError('');
     setMessage('');
-    if (nextScreen === 'login') clearSensitiveState();
+    if (nextScreen === 'login' || isLoginScreen) {
+      clearSensitiveState();
+      setFullName('');
+      setCompanyName('');
+      setEmail(nextScreen === 'reset-email' && !isPhoneLogin ? loginIdentifier : '');
+    }
     setScreen(nextScreen);
   };
 
@@ -49268,6 +49663,8 @@ function VpsEmailAuthView({
         setProof('');
         setChallengeId('');
         setMessage(result.message || 'Đổi mật khẩu thành công. Bạn có thể đăng nhập lại.');
+        setLoginChannel('email');
+        setLoginIdentifier(email);
         setScreen('login');
       }
     } catch (nextError) {
@@ -49279,16 +49676,20 @@ function VpsEmailAuthView({
 
   const login = async (event) => {
     event.preventDefault();
-    const normalizedIdentifier = `${email || ''}`.trim();
-    const isEmailIdentifier = normalizedIdentifier.includes('@');
-    const normalizedLogin = isEmailIdentifier
-      ? normalizedIdentifier.toLowerCase()
-      : normalizeEmployeeLoginPhone(normalizedIdentifier);
-    const isValidIdentifier = isEmailIdentifier
-      ? /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedLogin)
-      : normalizedLogin.length >= 9 && normalizedLogin.length <= 11;
+    const normalizedLogin = isPhoneLogin
+      ? normalizeEmployeeLoginPhone(loginIdentifier)
+      : loginIdentifier.trim().toLowerCase();
+    const isValidIdentifier = isPhoneLogin
+      ? normalizedLogin.length >= 9 && normalizedLogin.length <= 11
+      : /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedLogin);
     if (!isValidIdentifier) {
-      setError('Vui lòng nhập email hoặc số điện thoại hợp lệ.');
+      setError(isPhoneLogin ? 'Vui lòng nhập số điện thoại hợp lệ.' : 'Vui lòng nhập email hợp lệ.');
+      return;
+    }
+    if (isLoginIdentifier) {
+      setLoginIdentifier(normalizedLogin);
+      setError('');
+      setScreen('login-password');
       return;
     }
     if (!password) {
@@ -49338,14 +49739,18 @@ function VpsEmailAuthView({
   };
 
   const maskedEmail = email ? email.replace(/^(.)(.*)(@.*)$/, (_match, first, middle, domain) => `${first}${'*'.repeat(Math.min(Math.max(middle.length, 3), 8))}${domain}`) : 'email của bạn';
-  const title = screen === 'login'
-    ? 'Đăng nhập'
-    : isInitialPasswordChange
+  const title = isLoginIdentifier
+    ? 'Chào mừng bạn'
+    : isLoginPassword
+      ? 'Chào mừng trở lại'
+      : isInitialPasswordChange
       ? 'Đổi mật khẩu lần đầu'
-      : isRegister ? 'Tạo tài khoản' : 'Đặt lại mật khẩu';
-  const submitLabel = screen === 'login'
+      : isRegister ? 'Tạo tài khoản' : screen === 'reset-email' ? 'Quên mật khẩu?' : 'Đặt lại mật khẩu';
+  const submitLabel = isLoginPassword
     ? 'Đăng nhập'
-    : isInitialPasswordChange
+    : screen === 'reset-email'
+      ? 'Gửi mã xác thực'
+      : isInitialPasswordChange
       ? 'Đổi mật khẩu và tiếp tục'
       : isOtpScreen
       ? 'Xác minh mã'
@@ -49354,27 +49759,67 @@ function VpsEmailAuthView({
         : 'Tiếp tục';
 
   return (
-    <AppShell className="ios-web-login-shell hd-shell--auth flex flex-col items-center justify-center" data-auth-runtime="vps-staging">
-      <div className="ios-web-login-card bg-white w-full p-5 sm:p-7 rounded-3xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-gray-50 animate-in fade-in zoom-in-95 duration-300">
-        <div className="flex flex-col items-center justify-center mb-6">
+    <AppShell className="ios-web-login-shell hd-shell--auth hd-auth-layout" data-auth-screen={isLoginPassword ? 'password' : isLoginScreen ? 'login' : screen} data-auth-runtime="vps-staging">
+      <header className="hd-auth-intro">
           <img src="/brand/hd-manager-logo-compact.png?v=20261128-logo3" alt="HD Manager" className="hd-login-brand-logo" />
-        </div>
-        <h1 className="text-xl font-bold text-center text-gray-800">{title}</h1>
+        {(isLoginPassword || screen === 'register-email' || screen === 'reset-email' || isOtpScreen || isPasswordScreen) && (
+          <AuthHeadingBack onClick={() => showScreen(isOtpScreen ? (isRegister ? 'register-email' : 'reset-email') : 'login')} disabled={busy} />
+        )}
+        <h1>{isOtpScreen ? 'Nhập mã xác thực' : title}</h1>
+        {isLoginIdentifier && <p>Chọn cách bạn muốn đăng nhập.</p>}
+        {isLoginPassword && <p>Nhập mật khẩu để tiếp tục.</p>}
+        {screen === 'reset-email' && <p>Nhập email để nhận mã đặt lại mật khẩu.</p>}
         {screen === 'register-email' && <p className="mt-2 text-center text-xs text-gray-500">Xác minh email trước khi tạo tài khoản và công ty.</p>}
         {isOtpScreen && <p className="mt-2 text-center text-xs text-gray-500">Mã đã được gửi tới <strong>{maskedEmail}</strong>.</p>}
         {isPasswordScreen && <p className="mt-2 text-center text-xs text-gray-500">Email đã được xác minh. Hãy hoàn tất thông tin an toàn.</p>}
+      </header>
+      <div className="ios-web-login-card hd-auth-sheet">
         <form onSubmit={(event) => {
           event.preventDefault();
-          if (screen === 'login') return login(event);
+          if (isLoginScreen) return login(event);
           if (screen === 'register-email') return beginOtp('register');
           if (screen === 'reset-email') return beginOtp('reset');
           if (isOtpScreen) return verifyOtp();
           if (isInitialPasswordChange) return completeInitialPasswordChange();
           return completePasswordStep();
         }} className="mt-6 space-y-4">
-          {(screen === 'login' || screen === 'register-email' || screen === 'reset-email') && <>
-            <input type={screen === 'login' ? 'text' : 'email'} value={email} onChange={(event) => { setEmail(event.target.value); setError(''); }} className="w-full rounded-2xl border-2 border-gray-100 p-4 text-sm font-medium outline-none focus:border-emerald-500" placeholder={screen === 'login' ? 'Email hoặc số điện thoại' : 'Email'} autoComplete={screen === 'login' ? 'username' : 'email'} inputMode={screen === 'login' ? 'text' : 'email'} disabled={busy} />
-            {screen === 'login' && <input type="password" value={password} onChange={(event) => { setPassword(event.target.value); setError(''); }} className="w-full rounded-2xl border-2 border-gray-100 p-4 text-sm font-medium outline-none focus:border-emerald-500" placeholder="Mật khẩu" autoComplete="current-password" disabled={busy} />}
+          {screen === 'register-email' && (
+            <label className="block">
+              <span className="hd-auth-field-label">Họ và tên</span>
+              <input type="text" value={fullName} onChange={(event) => { setFullName(event.target.value); setError(''); }} className="w-full rounded-2xl border-2 border-gray-100 p-4 text-sm font-medium outline-none focus:border-emerald-500" placeholder="Họ và tên" autoComplete="name" disabled={busy} />
+            </label>
+          )}
+          {isLoginIdentifier && (
+            <AuthChoiceButtons label="Cách đăng nhập" options={VPS_LOGIN_CHANNELS} value={loginChannel} disabled={busy}
+              onChange={channel => {
+                if (channel === loginChannel) return;
+                setLoginChannel(channel);
+                setLoginIdentifier('');
+                setError('');
+              }} />
+          )}
+          {isLoginScreen && <>
+            <label className="hd-auth-field-label" htmlFor="hd-vps-login-identifier">{isPhoneLogin ? 'Số điện thoại' : 'Email'}</label>
+            <div className={`hd-auth-identity-line flex items-center gap-2 ${isLoginIdentifier ? 'hd-auth-input-with-icon' : ''}`}>
+              {isLoginIdentifier && (isPhoneLogin ? <Phone size={16} aria-hidden="true" /> : <Mail size={16} aria-hidden="true" />)}
+              <input id="hd-vps-login-identifier" type={isPhoneLogin ? 'tel' : 'email'} value={loginIdentifier}
+                readOnly={isLoginPassword} autoComplete="username" disabled={busy}
+                onChange={event => { setLoginIdentifier(event.target.value); setError(''); }}
+                className="min-w-0 flex-1 rounded-2xl border-2 border-gray-100 p-4 text-sm outline-none focus:border-emerald-500" />
+              {isLoginPassword && <button type="button" disabled={busy} className="p-2 text-sm font-bold text-emerald-700"
+                onClick={() => showScreen('login')}>Đổi</button>}
+            </div>
+            {isLoginPassword && <>
+              <label className="hd-auth-field-label" htmlFor="hd-vps-password">Mật khẩu</label>
+              <input id="hd-vps-password" type="password" value={password} onChange={(event) => { setPassword(event.target.value); setError(''); }} className="w-full rounded-2xl border-2 border-gray-100 p-4 text-sm font-medium outline-none focus:border-emerald-500" placeholder="Mật khẩu" autoComplete="current-password" autoFocus disabled={busy} />
+            </>}
+          </>}
+          {(screen === 'register-email' || screen === 'reset-email') && <>
+            <label className="hd-auth-field-label" htmlFor="hd-vps-identifier">Email</label>
+            <div className="hd-auth-input-with-icon">
+              <Mail size={16} aria-hidden="true" />
+              <input id="hd-vps-identifier" type="email" value={email} onChange={(event) => { setEmail(event.target.value); setError(''); }} className="w-full rounded-2xl border-2 border-gray-100 p-4 text-sm font-medium outline-none focus:border-emerald-500" placeholder="Email" autoComplete="email" disabled={busy} />
+            </div>
           </>}
           {isOtpScreen && <>
             <VpsEmailOtpInput value={otp} onChange={(nextValue) => { setOtp(nextValue); setError(''); }} disabled={busy} />
@@ -49388,8 +49833,12 @@ function VpsEmailAuthView({
               <input type="text" value={fullName} onChange={(event) => { setFullName(event.target.value); setError(''); }} className="w-full rounded-2xl border-2 border-gray-100 p-4 text-sm font-medium outline-none focus:border-emerald-500" placeholder="Họ và tên" autoComplete="name" disabled={busy} />
               <input type="text" value={companyName} onChange={(event) => { setCompanyName(event.target.value); setError(''); }} className="w-full rounded-2xl border-2 border-gray-100 p-4 text-sm font-medium outline-none focus:border-emerald-500" placeholder="Tên công ty" autoComplete="organization" disabled={busy} />
             </>}
-            <input type="password" value={password} onChange={(event) => { setPassword(event.target.value); setError(''); }} className="w-full rounded-2xl border-2 border-gray-100 p-4 text-sm font-medium outline-none focus:border-emerald-500" placeholder={isRegister ? 'Tạo mật khẩu' : 'Mật khẩu mới'} autoComplete="new-password" disabled={busy} />
-            <input type="password" value={passwordConfirm} onChange={(event) => { setPasswordConfirm(event.target.value); setError(''); }} className="w-full rounded-2xl border-2 border-gray-100 p-4 text-sm font-medium outline-none focus:border-emerald-500" placeholder="Nhập lại mật khẩu" autoComplete="new-password" disabled={busy} />
+          </>}
+          {(screen === 'register-email' || isPasswordScreen) && <>
+            <label className="hd-auth-field-label" htmlFor="hd-vps-new-password">{screen === 'register-email' ? 'Mật khẩu' : 'Mật khẩu mới'}</label>
+            <input id="hd-vps-new-password" type="password" value={password} onChange={(event) => { setPassword(event.target.value); setError(''); }} className="w-full rounded-2xl border-2 border-gray-100 p-4 text-sm font-medium outline-none focus:border-emerald-500" placeholder={isRegister ? 'Tạo mật khẩu' : 'Mật khẩu mới'} autoComplete="new-password" disabled={busy} />
+            <label className="hd-auth-field-label" htmlFor="hd-vps-confirm-password">Nhập lại mật khẩu</label>
+            <input id="hd-vps-confirm-password" type="password" value={passwordConfirm} onChange={(event) => { setPasswordConfirm(event.target.value); setError(''); }} className="w-full rounded-2xl border-2 border-gray-100 p-4 text-sm font-medium outline-none focus:border-emerald-500" placeholder="Nhập lại mật khẩu" autoComplete="new-password" disabled={busy} />
           </>}
           {isInitialPasswordChange && <>
             <p className="rounded-xl bg-amber-50 p-3 text-xs font-semibold leading-relaxed text-amber-800">Đây là lần đăng nhập đầu tiên bằng mật khẩu tạm. Hãy đặt mật khẩu riêng trước khi vào ứng dụng.</p>
@@ -49400,11 +49849,11 @@ function VpsEmailAuthView({
           {message && <p className="rounded-xl bg-emerald-50 p-3 text-center text-xs font-semibold text-emerald-700" role="status">{message}</p>}
           <button type="submit" disabled={busy} className="w-full rounded-2xl bg-emerald-600 py-4 text-sm font-bold text-white shadow-lg shadow-emerald-500/20 transition active:scale-[0.98] disabled:bg-emerald-300">{busy ? 'Đang xử lý...' : submitLabel}</button>
         </form>
-        {screen === 'login' && <div className="mt-5 flex items-center justify-between gap-3 text-xs">
+        {isLoginScreen && <div className="hd-auth-account-links mt-5 flex items-center justify-between gap-3 text-xs">
           <button type="button" onClick={() => showScreen('reset-email')} className="font-extrabold text-emerald-700 hover:text-emerald-800">Quên mật khẩu?</button>
           <button type="button" onClick={() => showScreen('register-email')} className="font-extrabold text-emerald-700 hover:text-emerald-800">Tạo tài khoản</button>
         </div>}
-        {screen !== 'login' && <button type="button" onClick={() => showScreen('login')} className="mt-5 w-full text-center text-xs font-extrabold text-gray-500 hover:text-gray-700">Quay lại đăng nhập</button>}
+        {!isLoginScreen && <button type="button" onClick={() => showScreen('login')} className="hd-auth-return-link mt-5 w-full text-center text-xs font-extrabold text-gray-500 hover:text-gray-700">Quay lại đăng nhập</button>}
       </div>
     </AppShell>
   );
@@ -49415,6 +49864,7 @@ function LoginRegisterView({ offlineRestoreError='', onLogin, onBiometricLogin, 
   const [loginPhone, setLoginPhone] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [showLoginPassword, setShowLoginPassword] = useState(false);
+  const [loginIdentityConfirmed, setLoginIdentityConfirmed] = useState(false);
   const [loginError, setLoginError] = useState('');
   const [loginMessage, setLoginMessage] = useState('');
   const [showForgotPassword, setShowForgotPassword] = useState(false);
@@ -49427,6 +49877,7 @@ function LoginRegisterView({ offlineRestoreError='', onLogin, onBiometricLogin, 
   const [forgotError, setForgotError] = useState('');
   const [forgotMessage, setForgotMessage] = useState('');
   const [isRequestingRecovery, setIsRequestingRecovery] = useState(false);
+  const [regOwnerName, setRegOwnerName] = useState('');
   const [regCompanyName, setRegCompanyName] = useState('');
   const [regPhone, setRegPhone] = useState('');
   const [regPassword, setRegPassword] = useState('');
@@ -49599,6 +50050,7 @@ function LoginRegisterView({ offlineRestoreError='', onLogin, onBiometricLogin, 
         const nextLoginPassword = recoveryPassword;
         setLoginPhone(nextLoginIdentifier);
         setLoginPassword(nextLoginPassword);
+        setLoginIdentityConfirmed(true);
         setShowLoginPassword(false);
         setLoginError('');
         setLoginMessage(result.message || 'Đổi mật khẩu thành công. Bạn có thể đăng nhập bằng mật khẩu mới.');
@@ -49619,7 +50071,17 @@ function LoginRegisterView({ offlineRestoreError='', onLogin, onBiometricLogin, 
   };
 
   const handleAuthFormSubmit = (event) => {
-    if (!showForgotPassword) return handleLoginSubmit(event);
+    if (!showForgotPassword) {
+      if (loginIdentityConfirmed) return handleLoginSubmit(event);
+      event.preventDefault();
+      if (!loginPhone.trim()) {
+        setLoginError('Vui lòng nhập số điện thoại');
+        return;
+      }
+      setLoginError('');
+      setLoginIdentityConfirmed(true);
+      return;
+    }
     if (!recoveryToken) return handleForgotPasswordSubmit(event);
     event.preventDefault();
     return handleCompleteRecoverySubmit();
@@ -49631,12 +50093,12 @@ function LoginRegisterView({ offlineRestoreError='', onLogin, onBiometricLogin, 
       setRegError('VPS staging accounts are provisioned through the identity invitation flow.');
       return;
     }
-    if (!regCompanyName.trim() || !regPhone.trim()) { setRegError('Vui lòng điền đủ thông tin'); return; }
+    if (!regOwnerName.trim() || !regCompanyName.trim() || !regPhone.trim()) { setRegError('Vui lòng điền đủ thông tin'); return; }
     const passwordError = validateAccountPasswordInput(regPassword, regPasswordConfirm);
     if (passwordError) { setRegError(passwordError); return; }
     setIsRegistering(true);
     try {
-      const result = await onRegister(toTitleCase(regCompanyName), regPhone, regPassword);
+      const result = await onRegister(toTitleCase(regCompanyName), regPhone, regPassword, regOwnerName.trim());
       if (!result.success) setRegError(result.message);
       else if (result.requiresSetup) setIdentitySetupContext(result);
     } catch (error) {
@@ -49645,6 +50107,15 @@ function LoginRegisterView({ offlineRestoreError='', onLogin, onBiometricLogin, 
       setIsRegistering(false);
     }
   };
+
+  const returnFromPassword = () => {
+    setLoginIdentityConfirmed(false);
+    setLoginPassword('');
+    setShowLoginPassword(false);
+    setLoginError('');
+  };
+  const returnFromRecovery = () => { setShowForgotPassword(false); setRequestOwnerReset(false); };
+  const returnFromRegistration = () => { setIsLogin(true); setRegError(''); };
 
   if (identitySetupContext) {
     return <IdentitySetupWizard context={identitySetupContext} onComplete={onCompleteIdentitySetup} />;
@@ -49666,18 +50137,22 @@ function LoginRegisterView({ offlineRestoreError='', onLogin, onBiometricLogin, 
   }
 
   return (
-    <AppShell className="ios-web-login-shell hd-shell--auth flex flex-col items-center justify-center">
-      <div className="ios-web-login-card bg-white w-full p-5 sm:p-7 rounded-3xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-gray-50 animate-in fade-in zoom-in-95 duration-300">
-        
-        {/* --- KHU VUC LOGO & THUONG HIEU --- */}
-        <div className="flex flex-col items-center justify-center mb-6">
+    <AppShell className="ios-web-login-shell hd-shell--auth hd-auth-layout" data-auth-screen={!isLogin ? 'register' : showForgotPassword ? 'recover' : loginIdentityConfirmed ? 'password' : 'login'}>
+      <header className="hd-auth-intro">
           <img
             src="/brand/hd-manager-logo-compact.png?v=20261128-logo3"
             alt="HD Manager - Quản lý toàn diện, vận hành hiệu quả"
             className="hd-login-brand-logo"
           />
-        </div>
-        
+        {!isLogin ? <AuthHeadingBack onClick={returnFromRegistration} disabled={isRegistering} />
+          : showForgotPassword ? <AuthHeadingBack onClick={returnFromRecovery} disabled={isRequestingRecovery} />
+            : loginIdentityConfirmed && <AuthHeadingBack onClick={returnFromPassword} disabled={isLoggingIn} />}
+        <h1>{!isLogin ? 'Tạo tài khoản' : showForgotPassword ? (recoveryToken ? 'Tạo mật khẩu mới' : 'Quên mật khẩu?') : loginIdentityConfirmed ? 'Chào mừng trở lại' : 'Chào mừng bạn'}</h1>
+        {isLogin && !showForgotPassword && <p>{loginIdentityConfirmed ? 'Nhập mật khẩu để tiếp tục.' : 'Nhập số điện thoại để đăng nhập.'}</p>}
+        {!isLogin && <p>Tạo công ty và tài khoản chủ doanh nghiệp đầu tiên</p>}
+        {isLogin && showForgotPassword && !recoveryToken && <p>Chọn cách khôi phục tài khoản.</p>}
+      </header>
+      <div className="ios-web-login-card hd-auth-sheet">
         {isLogin ? (
           <div>
             {!showForgotPassword && offlineRestoreError && <p role="alert" className="mb-4 text-xs text-amber-900 bg-amber-50 p-3 rounded-xl">Không thể khôi phục Offline: {offlineRestoreError}</p>}
@@ -49685,13 +50160,21 @@ function LoginRegisterView({ offlineRestoreError='', onLogin, onBiometricLogin, 
             {!showForgotPassword && loginError && <div className="mb-4 text-xs text-red-500 bg-red-50/50 p-3 rounded-xl text-center font-semibold">{loginError}</div>}
             <form onSubmit={handleAuthFormSubmit} className="space-y-4">
               {!showForgotPassword && <>
-                <div className="hd-login-3d-field">
-                  <input type={vpsStagingMode ? 'email' : 'tel'} value={loginPhone} onChange={(e) => { setLoginPhone(e.target.value); setLoginError(''); setLoginMessage(''); }} className="hd-login-3d-field__control w-full border-0 bg-transparent rounded-2xl p-4 outline-none focus:border-0 focus:ring-0 text-sm font-medium transition-colors" placeholder={vpsStagingMode ? 'Email' : 'Số điện thoại'} autoComplete={vpsStagingMode ? 'email' : 'username'} inputMode={vpsStagingMode ? 'email' : 'tel'} />
+                <label className="hd-auth-field-label" htmlFor="hd-login-identifier">{vpsStagingMode ? 'Email' : 'Số điện thoại'}</label>
+                <div className={`hd-auth-identity-line hd-login-3d-field relative ${loginIdentityConfirmed ? '' : 'hd-auth-input-with-icon'}`}>
+                  {!loginIdentityConfirmed && <Phone size={16} aria-hidden="true" />}
+                  <input readOnly={loginIdentityConfirmed} id="hd-login-identifier" type={vpsStagingMode ? 'email' : 'tel'} value={loginPhone} onChange={(e) => { setLoginPhone(e.target.value); setLoginError(''); setLoginMessage(''); }} className="hd-login-3d-field__control w-full border-0 bg-transparent rounded-2xl p-4 outline-none focus:border-0 focus:ring-0 text-sm font-medium transition-colors" placeholder={vpsStagingMode ? 'Email' : 'Số điện thoại'} autoComplete={vpsStagingMode ? 'email' : 'username'} inputMode={vpsStagingMode ? 'email' : 'tel'} />
+                  {loginIdentityConfirmed && (
+                    <button type="button" className="absolute right-3 top-1/2 z-[2] -translate-y-1/2 rounded-lg bg-white px-3 py-2 text-xs font-bold text-emerald-700"
+                      onClick={returnFromPassword} disabled={isLoggingIn}>Đổi</button>
+                  )}
                 </div>
+                {loginIdentityConfirmed && <>
+                <label className="hd-auth-field-label" htmlFor="hd-login-password">Mật khẩu</label>
                 <div className="hd-login-3d-field relative">
                   <Lock size={17} className="pointer-events-none absolute left-4 top-1/2 z-[2] -translate-y-1/2 text-gray-400" />
                   <input
-                    type={showLoginPassword ? 'text' : 'password'}
+                    id="hd-login-password" type={showLoginPassword ? 'text' : 'password'} autoFocus
                     value={loginPassword}
                     onChange={(e) => { setLoginPassword(e.target.value); setLoginError(''); setLoginMessage(''); }}
                     className="hd-login-3d-field__control w-full border-0 bg-transparent rounded-2xl py-4 pl-11 pr-12 outline-none focus:border-0 focus:ring-0 text-sm font-medium transition-colors"
@@ -49708,32 +50191,27 @@ function LoginRegisterView({ offlineRestoreError='', onLogin, onBiometricLogin, 
                     {showLoginPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                   </button>
                 </div>
-                <div className="-mt-2 flex items-center justify-between gap-3 px-1">
-                  <p className="text-[11px] leading-relaxed text-gray-400">{vpsStagingMode ? 'HD CONNECT VPS uses the platform identity service.' : 'Tối thiểu 8 ký tự, gồm chữ và số.'}</p>
+                </>}
+                <div className="-mt-2 flex items-center justify-end gap-3 px-1">
                   <button type="button" onClick={openForgotPassword} className="shrink-0 text-[11px] font-extrabold text-emerald-700 hover:text-emerald-800">Quên mật khẩu?</button>
                 </div>
               </>}
               {showForgotPassword && (
-                <div className="rounded-2xl border border-emerald-100 bg-emerald-50/60 p-3.5">
+                <div className="hd-auth-recovery-card rounded-2xl border border-emerald-100 bg-emerald-50/60 p-3.5">
                   <div className="mb-1 text-xs font-extrabold text-emerald-800">Khôi phục mật khẩu</div>
                   <p className="mb-2 text-[11px] leading-relaxed text-gray-500">{vpsStagingMode ? 'Request a password reset from the HD CONNECT identity service. The frontend never receives or stores a reset token.' : 'App ưu tiên sinh trắc học trên thiết bị tin cậy. Nếu sinh trắc học không khả dụng, hãy nhập PIN 6 số.'}</p>
                   <div className="space-y-2.5">
-                    <input type={vpsStagingMode ? 'email' : 'tel'} value={forgotPhone} onChange={(e) => { setForgotPhone(e.target.value); setForgotError(''); }} className="w-full rounded-xl border border-emerald-100 bg-white px-3 py-2.5 text-sm outline-none focus:border-emerald-500" placeholder={vpsStagingMode ? 'Email' : 'Số điện thoại'} autoComplete={vpsStagingMode ? 'email' : 'tel'} />
                     {!vpsStagingMode && !recoveryToken && (
-                      <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-emerald-100 bg-white px-3 py-2.5 text-xs font-semibold text-gray-600">
-                        <input
-                          type="checkbox"
-                          checked={requestOwnerReset}
-                          onChange={(e) => {
-                            setRequestOwnerReset(e.target.checked);
-                            setForgotError('');
-                            setForgotMessage('');
-                          }}
-                          className="h-4 w-4 accent-emerald-600"
-                        />
-                        <span>Xin lại mật khẩu</span>
-                      </label>
+                      <AuthChoiceButtons label="Cách khôi phục" options={PHONE_RECOVERY_METHODS}
+                        value={requestOwnerReset ? 'owner' : 'device'} disabled={isRequestingRecovery}
+                        onChange={value => {
+                          setRequestOwnerReset(value === 'owner');
+                          setForgotError('');
+                          setForgotMessage('');
+                        }} />
                     )}
+                    <label className="hd-auth-field-label" htmlFor="hd-recovery-identifier">Số điện thoại</label>
+                    <input id="hd-recovery-identifier" type={vpsStagingMode ? 'email' : 'tel'} value={forgotPhone} onChange={(e) => { setForgotPhone(e.target.value); setForgotError(''); }} className="w-full rounded-xl border border-emerald-100 bg-white px-3 py-2.5 text-sm outline-none focus:border-emerald-500" placeholder={vpsStagingMode ? 'Email' : 'Số điện thoại'} autoComplete={vpsStagingMode ? 'email' : 'tel'} />
                     {!vpsStagingMode && !recoveryToken && !requestOwnerReset && <input type="password" inputMode="numeric" maxLength={6} value={forgotPin} onChange={(e) => { setForgotPin(e.target.value.replace(/\D/g, '').slice(0, 6)); setForgotError(''); }} className="w-full rounded-xl border border-emerald-100 bg-white px-3 py-2.5 text-sm tracking-[0.35em] outline-none focus:border-emerald-500" placeholder="PIN 6 số (nếu không dùng sinh trắc học)" autoComplete="one-time-code" />}
                     {requestOwnerReset && !recoveryToken && <p className="rounded-xl bg-amber-50 px-3 py-2 text-[11px] font-semibold leading-relaxed text-amber-700">Chủ doanh nghiệp sẽ nhận thông báo và đặt lại tài khoản về mật khẩu mặc định.</p>}
                     {recoveryToken && <>
@@ -49742,16 +50220,16 @@ function LoginRegisterView({ offlineRestoreError='', onLogin, onBiometricLogin, 
                     </>}
                     {forgotError && <p className="text-[11px] font-semibold text-red-600" role="alert">{forgotError}</p>}
                     {forgotMessage && <p className="text-[11px] font-semibold leading-relaxed text-emerald-700" role="status">{forgotMessage}</p>}
-                    <div className="flex gap-2">
-                      <button type="button" onClick={() => { setShowForgotPassword(false); setRequestOwnerReset(false); }} className="flex-1 rounded-xl bg-white px-3 py-2.5 text-xs font-bold text-gray-500">Quay lại đăng nhập</button>
-                      <button type="button" onClick={recoveryToken ? handleCompleteRecoverySubmit : handleForgotPasswordSubmit} disabled={isRequestingRecovery} className="flex-1 rounded-xl bg-emerald-600 px-3 py-2.5 text-xs font-bold text-white disabled:bg-emerald-300">{isRequestingRecovery ? 'Đang xử lý...' : recoveryToken ? 'Đặt mật khẩu mới' : (requestOwnerReset || vpsStagingMode ? 'Gửi yêu cầu' : 'Xác minh thiết bị')}</button>
+                    <div className="hd-auth-recovery-actions flex gap-2">
+                      <button type="button" onClick={recoveryToken ? handleCompleteRecoverySubmit : handleForgotPasswordSubmit} disabled={isRequestingRecovery} className="hd-auth-recovery-primary flex-1 rounded-xl bg-emerald-600 px-3 py-2.5 text-xs font-bold text-white disabled:bg-emerald-300">{isRequestingRecovery ? 'Đang xử lý...' : recoveryToken ? 'Đặt mật khẩu mới' : (requestOwnerReset || vpsStagingMode ? 'Gửi yêu cầu' : 'Xác minh thiết bị')}</button>
+                      <button type="button" onClick={returnFromRecovery} className="hd-auth-recovery-back flex-1 rounded-xl bg-white px-3 py-2.5 text-xs font-bold text-gray-500">Quay lại đăng nhập</button>
                     </div>
                   </div>
                 </div>
               )}
               {!showForgotPassword && (
                 <button type="submit" disabled={isLoggingIn} className={`w-full text-white py-4 rounded-2xl font-bold shadow-lg transition-all active:scale-[0.98] ${isLoggingIn ? 'bg-emerald-300 cursor-not-allowed shadow-emerald-200/30' : 'bg-emerald-500 hover:bg-emerald-600 shadow-emerald-500/30'}`}>
-                  {isLoggingIn ? 'Đang đăng nhập...' : 'Vào Ứng Dụng'}
+                  {isLoggingIn ? 'Đang đăng nhập...' : loginIdentityConfirmed ? 'Đăng nhập' : 'Tiếp tục'}
                 </button>
               )}
             </form>
@@ -49760,16 +50238,27 @@ function LoginRegisterView({ offlineRestoreError='', onLogin, onBiometricLogin, 
           </div>
         ) : (
           <div>
-            <h2 className="text-xl font-bold text-center text-gray-800 mb-2">Tạo Mới</h2>
-            <p className="text-center text-xs text-gray-500 mb-6 font-medium">Tạo công ty và tài khoản chủ doanh nghiệp đầu tiên</p>
             {regError && <div className="mb-4 text-xs text-red-500 bg-red-50/50 p-3 rounded-xl text-center font-semibold">{regError}</div>}
             <form onSubmit={handleRegisterSubmit} className="space-y-4">
-              <input type="text" value={regCompanyName} onChange={(e) => { setRegCompanyName(toTitleCase(e.target.value)); setRegError(''); }} className="w-full border-2 border-gray-100 rounded-2xl p-4 outline-none focus:border-emerald-500 text-sm font-medium transition-colors" placeholder="Tên Doanh Nghiệp (VD: Cty HD)" />
-              <input type="tel" value={regPhone} onChange={(e) => { setRegPhone(e.target.value); setRegError(''); }} className="w-full border-2 border-gray-100 rounded-2xl p-4 outline-none focus:border-emerald-500 text-sm font-medium transition-colors" placeholder="SĐT Chủ Doanh Nghiệp" />
+              <label className="hd-auth-field-label" htmlFor="hd-register-name">Họ và tên</label>
+              <input id="hd-register-name" type="text" value={regOwnerName} maxLength={160} autoComplete="name"
+                onChange={event => { setRegOwnerName(event.target.value); setRegError(''); }}
+                className="w-full rounded-2xl border-2 border-gray-100 p-4 text-sm outline-none focus:border-emerald-500" />
+              <div className="hd-auth-signup-identity">
+                <div>
+                  <label className="hd-auth-field-label" htmlFor="hd-register-company">Tên doanh nghiệp</label>
+              <input id="hd-register-company" type="text" value={regCompanyName} onChange={(e) => { setRegCompanyName(toTitleCase(e.target.value)); setRegError(''); }} className="w-full border-2 border-gray-100 rounded-2xl p-4 outline-none focus:border-emerald-500 text-sm font-medium transition-colors" placeholder="Tên Doanh Nghiệp (VD: Cty HD)" />
+                </div>
+                <div>
+                  <label className="hd-auth-field-label" htmlFor="hd-register-phone">Số điện thoại</label>
+              <input id="hd-register-phone" type="tel" value={regPhone} onChange={(e) => { setRegPhone(e.target.value); setRegError(''); }} className="w-full border-2 border-gray-100 rounded-2xl p-4 outline-none focus:border-emerald-500 text-sm font-medium transition-colors" placeholder="SĐT Chủ Doanh Nghiệp" />
+                </div>
+              </div>
+              <label className="hd-auth-field-label" htmlFor="hd-register-password">Mật khẩu</label>
               <div className="relative">
                 <Lock size={17} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" />
                 <input
-                  type={showRegPassword ? 'text' : 'password'}
+                  id="hd-register-password" type={showRegPassword ? 'text' : 'password'}
                   value={regPassword}
                   onChange={(e) => { setRegPassword(e.target.value); setRegError(''); }}
                   className={`w-full border-2 rounded-2xl py-4 pl-11 pr-12 outline-none text-sm font-medium transition-colors ${registrationPasswordStatusClass}`}
@@ -49786,10 +50275,11 @@ function LoginRegisterView({ offlineRestoreError='', onLogin, onBiometricLogin, 
                   {showRegPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                 </button>
               </div>
+              <label className="hd-auth-field-label" htmlFor="hd-register-confirm">Nhập lại mật khẩu</label>
               <div className="relative">
                 <Lock size={17} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" />
                 <input
-                  type={showRegPasswordConfirm ? 'text' : 'password'}
+                  id="hd-register-confirm" type={showRegPasswordConfirm ? 'text' : 'password'}
                   value={regPasswordConfirm}
                   onChange={(e) => { setRegPasswordConfirm(e.target.value); setRegError(''); }}
                   className={`w-full border-2 rounded-2xl py-4 pl-11 pr-12 outline-none text-sm font-medium transition-colors ${registrationPasswordStatusClass}`}
@@ -49818,11 +50308,11 @@ function LoginRegisterView({ offlineRestoreError='', onLogin, onBiometricLogin, 
               </button>
             </form>
             <p className="mt-4 text-[11px] text-gray-500 leading-relaxed text-center">Sau khi tạo công ty, chủ doanh nghiệp đăng nhập rồi vào mục <strong>Nhân sự</strong> để tạo các tài khoản <strong>Kế toán & nhân sự</strong>, <strong>Tài xế</strong>, <strong>Sản xuất</strong>, <strong>Kinh doanh</strong>.</p>
-            <p className="mt-4 text-center text-xs text-gray-500">Đã có tài khoản? <button type="button" onClick={() => { setIsLogin(true); setRegError(''); }} className="font-extrabold text-emerald-700 hover:text-emerald-800">Đăng nhập</button></p>
+            <p className="hd-auth-register-return mt-4 text-center text-xs text-gray-500">Đã có tài khoản? <button type="button" onClick={returnFromRegistration} className="font-extrabold text-emerald-700 hover:text-emerald-800">Đăng nhập</button></p>
           </div>
         )}
       </div>
-      <p className="text-[10px] text-gray-400 mt-6 text-center px-8 font-medium leading-relaxed">Bằng việc đăng nhập, bạn đồng ý với Chính sách Bảo mật. Dữ liệu được mã hóa trên Cloud.</p>
+      <p className="hd-pdf-auth-footer text-[10px] text-gray-400 mt-6 text-center px-8 font-medium leading-relaxed">Bằng việc đăng nhập, bạn đồng ý với Chính sách Bảo mật. Dữ liệu được mã hóa trên Cloud.</p>
     </AppShell>
   );
 }

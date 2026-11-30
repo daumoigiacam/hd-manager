@@ -1,0 +1,293 @@
+.hd-chat-search-row--titled { flex-wrap: wrap; }
+.hd-chat-search-row--titled > .hd-chat-screen-title { flex: 0 0 100%; }
+.hd-attendance-monogram { display: none; }
+
+.hd-chat-payment-card {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  width: min(100%, 355px);
+  padding: 15px;
+  border: 1px solid #e0eae3;
+  border-radius: 17px;
+  background: #fff;
+  box-shadow: 0 2px 8px #173c2810;
+}
+.hd-chat-payment-mark {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border-radius: 11px;
+  background: #e4f4e9;
+  color: #187540;
+}
+.hd-chat-payment-card > p { margin: 0; overflow-wrap: anywhere; }
+.hd-chat-payment-card > strong { color: #17633a; font-size: 23px; }
+.hd-chat-payment-card > .hd-chat-notice-link {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  min-height: 42px;
+  border-radius: 9px;
+  background: #edf7ef;
+  color: #126236;
+  text-align: center;
+  font-weight: 700;
+}
+.hd-chat-payment-card > small { justify-self: end; color: #566b5e; }
+.hd-chat-conversation-group > h2 {
+  margin: 7px 0 2px;
+  color: #4c6456;
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: .045em;
+  text-transform: uppercase;
+}
+
+@media (max-width: 767px) {
+  [data-mobile-template] .hd-messaging .hd-chat-search-row--titled {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 7px;
+    padding: 5px 14px 9px;
+  }
+  [data-mobile-template] .hd-messaging .hd-chat-search-row--titled > .hd-chat-screen-title {
+    grid-column: 1;
+    grid-row: 1;
+    padding: 0;
+    font-size: 22px;
+  }
+  [data-mobile-template] .hd-chat-search-row--titled > .hd-chat-create {
+    grid-row: 1;
+    width: 42px;
+    height: 42px;
+    background: #ffffff24;
+    color: white;
+  }
+  [data-mobile-template] .hd-chat-search-row--titled > .hd-chat-search-field {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    height: 40px;
+  }
+  [data-mobile-template] .hd-messaging .hd-chat-tabs {
+    align-items: center;
+    min-height: 0;
+    gap: 3px;
+    padding: 6px 12px 4px;
+    border-bottom: 0;
+    background: #fff;
+  }
+  [data-mobile-template] .hd-messaging .hd-chat-tabs > button {
+    min-height: 37px;
+    gap: 2px;
+    border-radius: 99px;
+    padding-inline: 2px;
+    background: #f1f5f2;
+    color: #3a5646;
+    font-size: 12px;
+  }
+  [data-mobile-template] .hd-messaging .hd-chat-tabs > button.is-active {
+    background: var(--template-banner);
+    color: #fff;
+  }
+  [data-mobile-template] .hd-messaging .hd-chat-tabs > button.is-active::after { content: none; }
+  [data-mobile-template] .hd-messaging :is(.hd-chat-list, .hd-chat-results) { padding-inline: 14px; }
+  [data-mobile-template] .hd-messaging .hd-chat-conversation {
+    min-height: 63px;
+    gap: 9px;
+    padding-block: 7px;
+  }
+  [data-mobile-template] .hd-chat-conversation .hd-chat-avatar--list {
+    width: 40px;
+    height: 40px;
+    font-size: 13px;
+  }
+  [data-mobile-template] .hd-chat-conversation[data-chat-type="support"] .hd-chat-avatar { color: #77542a; background: #fbefdc; }
+  [data-mobile-template] .hd-chat-conversation[data-chat-payment] .hd-chat-avatar { color: #187540; background: #e3f3e9; }
+  [data-mobile-template] .hd-chat-conversation .hd-chat-conversation-top strong { font-size: 14px; }
+
+  .hd-template-sheet .hd-chat-create-actions { gap: 9px; }
+  .hd-template-sheet .hd-chat-create-actions > button.hd-chat-create-menu-item {
+    display: grid;
+    min-height: 88px;
+    align-content: center;
+    justify-items: start;
+    gap: 6px;
+    padding: 9px 11px;
+    border-radius: 14px;
+    background: #f4f8f5;
+  }
+  .hd-chat-create-actions > button > svg { width: 20px; height: 20px; }
+  .hd-chat-create-actions > button small { font-size: 11px; }
+
+  [data-mobile-template] .hd-messaging[data-chat-screen="conversation"] > .hd-chat-toolbar {
+    min-height: calc(var(--hd-safe-top, 0px) + 82px);
+    gap: 3px;
+    padding: calc(var(--hd-safe-top, 0px) + 12px) 10px 14px;
+    border: 0;
+  }
+  [data-mobile-template] .hd-messaging .hd-chat-toolbar .hd-chat-icon-button {
+    width: clamp(28px, 9vw, 38px);
+    height: 39px;
+  }
+  [data-mobile-template] .hd-messaging .hd-chat-toolbar .hd-chat-icon-button:first-child {
+    border-radius: 50%;
+    background: #ffffff22;
+  }
+  [data-mobile-template] .hd-messaging .hd-chat-toolbar-identity {
+    gap: 3px;
+    padding-left: 3px;
+  }
+  [data-mobile-template] .hd-chat-toolbar-identity > span { font-size: 11px; }
+  [data-mobile-template] .hd-messaging[data-chat-screen="conversation"] > .hd-chat-message-list {
+    margin-top: -8px;
+    padding-top: 18px;
+    border-radius: 20px 20px 0 0;
+    position: relative;
+  }
+  [data-mobile-template] .hd-messaging .hd-chat-bubble:not(.hd-chat-bubble--mine) { background: #f0f5f1; }
+  [data-mobile-template] .hd-messaging .hd-chat-compose-primary { background: var(--template-banner); }
+  [data-mobile-template] .hd-messaging .hd-chat-composer { gap: 7px; padding-inline: 12px; }
+  [data-mobile-template] .hd-messaging .hd-chat-quick-replies { padding-inline: 14px; }
+  [data-mobile-template] .hd-messaging .hd-chat-notice-footer {
+    margin: 5px 12px;
+    padding: 9px 10px;
+    border-radius: 13px;
+    background: #f1f6f2;
+  }
+
+  [data-mobile-template] .hd-attendance-summary {
+    position: sticky;
+    top: 0;
+    z-index: 4;
+    padding-block: 4px 9px;
+  }
+  [data-mobile-template] .hd-attendance-summary .hd-attendance-summary-date {
+    min-height: 33px;
+    margin: 0 0 5px;
+    align-items: center;
+    padding-block: 5px;
+    letter-spacing: .035em;
+    text-transform: none;
+  }
+  [data-mobile-template] .hd-attendance-summary > .grid > div {
+    min-width: 0;
+    min-height: 49px;
+    flex-direction: column-reverse;
+    justify-content: center;
+    gap: 1px;
+    padding: 3px;
+  }
+  [data-mobile-template] .hd-attendance-summary > .grid > div > p:first-child {
+    margin: 0;
+    font-size: 9px;
+    line-height: 1.15;
+    text-transform: none;
+  }
+  [data-mobile-template] .hd-attendance-summary > .grid > div > p:last-child { font-size: 19px; line-height: 1.12; }
+  [data-mobile-template] .hd-attendance-roster {
+    scroll-margin-block-start: 104px;
+  }
+  [data-mobile-template] [data-attendance-self],
+  [data-mobile-template] .hd-attendance-roster-card {
+    padding: 10px;
+    border-radius: 14px;
+    box-shadow: none;
+  }
+  [data-mobile-template] .hd-attendance-self-identity,
+  [data-mobile-template] .hd-attendance-roster-identity > div:first-child {
+    display: grid;
+    grid-template-columns: 33px minmax(0, 1fr);
+    column-gap: 7px;
+    align-items: start;
+  }
+  [data-mobile-template] .hd-attendance-monogram {
+    grid-column: 1;
+    grid-row: 1 / span 4;
+    display: grid;
+    width: 33px;
+    height: 33px;
+    place-items: center;
+    border-radius: 10px;
+    background: #e4f1e7;
+    color: #195e3a;
+    font-weight: 800;
+  }
+  [data-mobile-template] .hd-attendance-self-identity > :not(.hd-attendance-monogram),
+  [data-mobile-template] .hd-attendance-roster-identity > div:first-child > :not(.hd-attendance-monogram) { grid-column: 2; }
+  [data-mobile-template] .hd-attendance-self-identity > span:last-child,
+  [data-mobile-template] .hd-attendance-roster-identity > div:first-child > span:last-child {
+    justify-self: start;
+    margin-top: 4px;
+  }
+  [data-mobile-template] .hd-attendance-roster-card .hd-attendance-roster-times {
+    gap: 7px;
+    margin-top: 6px;
+  }
+  [data-mobile-template] .hd-attendance-roster-times > div,
+  [data-mobile-template] .hd-attendance-self-times > span {
+    border-radius: 11px;
+    padding: 6px 8px;
+    background: #f6f8f6;
+    text-align: start;
+  }
+  [data-mobile-template] .hd-attendance-self-times strong { display: block; margin-top: 3px; }
+  [data-mobile-template] .hd-attendance-self-methods {
+    margin-top: 8px;
+    gap: 7px;
+  }
+  [data-mobile-template] .hd-attendance-self-methods > button {
+    min-height: 39px;
+    padding-block: 4px;
+  }
+  [data-mobile-template] .hd-attendance-roster-card > .flex:last-child { margin-top: 7px; }
+  [data-mobile-template] .hd-attendance-roster-identity > button {
+    border-color: #dbeae0;
+    background: #f1f7f2;
+    color: #23623f;
+  }
+  [data-mobile-template] [data-attendance-self] > .flex:last-child > button:first-child:not(:disabled),
+  [data-mobile-template] .hd-attendance-roster-card > .flex:last-child > button:first-child:not(:disabled),
+  [data-mobile-template] .hd-attendance-bulk-actions > button:first-of-type:not(:disabled) {
+    background: var(--template-banner) !important;
+    color: white;
+  }
+  [data-mobile-template] .hd-attendance-roster-footer { z-index: 3; }
+  .hd-template-sheet:has(.hd-attendance-edit-form, .hd-attendance-bulk-time) {
+    gap: 8px;
+  }
+  .hd-template-sheet:has(.hd-attendance-edit-form) .hd-template-sheet__eyebrow { color: #276349; }
+  .hd-attendance-edit-date {
+    margin: 0;
+    padding: 6px 9px;
+    border-radius: 10px;
+    background: #eef6ef;
+  }
+  .hd-attendance-edit-form > * + * { margin-top: 8px; }
+  .hd-attendance-edit-form select, .hd-attendance-edit-times input {
+    min-width: 0;
+    border-color: #dce8df;
+    border-radius: 11px;
+    background: #f7faf8;
+  }
+  .hd-attendance-edit-times { gap: 7px; }
+  .hd-attendance-edit-times > div { min-width: 0; }
+  .hd-attendance-sheet-actions { gap: 6px; }
+  .hd-attendance-sheet-actions > button { min-height: 42px; }
+  .hd-attendance-sheet-actions > button[type="submit"]:not(:disabled) {
+    background: #176b3b;
+    color: white;
+  }
+  .hd-attendance-bulk-scope, .hd-attendance-bulk-time { padding: 8px; }
+  .hd-attendance-bulk-scope > p:first-child { font-weight: 650; }
+  .hd-attendance-bulk-time > div {
+    min-width: 0;
+    padding: 5px 6px;
+    border-radius: 9px;
+    background: #fff;
+  }
+  .hd-attendance-bulk-time dt { color: #52665b; font-size: 11px; }
+  .hd-attendance-bulk-time dd { color: #244834; font-size: 15px; }
+}
+

@@ -1,3 +1,4 @@
+import SectionSelector from '../../design-system/SectionSelector.jsx';
 import { useState, useEffect, useMemo, useRef } from "react";
 import { withSalesRevenueIndex } from "../../utils/salesRevenuePeriod.js";
 import { summarizeEmployeeSalesRevenueForMonth } from "../../utils/salesRevenuePeriod.js";
@@ -91,6 +92,7 @@ export function createEmployeeView(runtime) {
   const [editingCompanyDepartmentId, setEditingCompanyDepartmentId] = useState('');
   const [companyDepartmentStatus, setCompanyDepartmentStatus] = useState('');
   const [isSavingCompanyDepartment, setIsSavingCompanyDepartment] = useState(false);
+  const [profileSection, setProfileSection] = useState('identity');
   const [employeeSettingsSection, setEmployeeSettingsSection] = useState('');
   const [reviewMonth, setReviewMonth] = useState(getTodayString().slice(0, 7));
   const salesRevenueMonth = getTodayString().slice(0, 7);
@@ -151,6 +153,14 @@ export function createEmployeeView(runtime) {
   };
   const isSalesAccountDraft = isEmployeeSalesPosition(draftEmployeeShape);
   const isSalesCollaboratorDraft = isSalesCollaboratorPosition(empData.position);
+  const profileSections = [
+    ['identity', 'Hồ sơ'], ['shift', 'Ca làm'],
+    ...(!isSalesCollaboratorDraft ? [['salary', 'Lương'], ['overtime', 'Phạt & tăng ca']] : []),
+    ...(isSalesAccountDraft ? [['commission', 'Hoa hồng']] : []), ['bank', 'Ngân hàng'],
+  ];
+  const selectedSection = profileSections.some(([key]) => key === profileSection) ? profileSection : 'identity';
+  const sectionProps = key => ({'data-editor-section': key, hidden: Boolean(editingEmp) && selectedSection !== key});
+
   const canWriteCurrentEmployee = editingEmp ? canEditEmployee : canCreateEmployee;
   const canManageDocuments = canEditEmployee && canManageEmployeeDocuments;
   const canManageSalaryPolicy = canWriteCurrentEmployee && canEditEmployeeSalaryPolicy && !isSalesCollaboratorDraft;
@@ -506,6 +516,7 @@ export function createEmployeeView(runtime) {
 
   const handleOpenEdit = (emp) => {
     if (!canEditEmployee) return;
+    setProfileSection('identity');
     setEditingEmp(emp);
     setEmployeeStatus('');
     const shiftPolicy = resolveEmployeeShiftPolicy(emp);
@@ -1130,7 +1141,12 @@ export function createEmployeeView(runtime) {
           </section>
         </div>
       )}
-      <div className="space-y-3">
+      <div className="hd-pdf-employee-directory space-y-3">
+        <div className="hd-employee-directory-title">
+          <h2 className="font-bold">Danh sách nhân sự</h2>
+          {canCreateEmployee && <button type="button" onClick={openCreateEmployeeForm} aria-label="Thêm nhân viên"
+            className="hd-directory-create"><Plus size={18} aria-hidden="true" /> Thêm</button>}
+        </div>
         {showDepartmentFilter && (
           <div className="flex items-end gap-3 border-b pb-3">
             <label className="min-w-0 flex-1 text-sm font-semibold">Bộ phận
@@ -1161,8 +1177,10 @@ export function createEmployeeView(runtime) {
               <button type="button" onClick={() => handleOpenEdit(emp)} className="min-w-0 flex-1 self-stretch text-left" aria-label={`Mở hồ sơ ${emp.name}`}>
                 <h3 className="break-words text-sm font-semibold text-gray-800">{emp.name}</h3>
                 <p className="mt-1 break-words text-xs text-gray-600">{departmentName}</p>
-                <p className="mt-2 break-words text-xs text-gray-600">{shift.shiftName}</p>
-                <p className="mt-1 text-xs text-gray-600">{formatShiftRangeLabel(shift)}</p>
+                <div className="hd-pdf-employee-row-shift">
+                  <p className="mt-2 break-words text-xs text-gray-600">{shift.shiftName}</p>
+                  <p className="mt-1 text-xs text-gray-600">{formatShiftRangeLabel(shift)}</p>
+                </div>
               </button>
               <EmployeeBankQr payload={qrPayload} name={emp.name} bankName={bankName || bankCode} accountNumber={accountNumber} accountName={accountName} generateImage={buildLocalPaymentQrDataUrl} shareFile={shareBlobFile} />
             </div>
@@ -1171,14 +1189,6 @@ export function createEmployeeView(runtime) {
       </div>
       <input ref={employeeAvatarInputRef} type="file" accept="image/*" onChange={handleEmployeeAvatarSelect} className="hidden" />
       <input ref={employeeDocumentInputRef} type="file" accept="image/*,.pdf,.doc,.docx" onChange={handleEmployeeDocumentSelect} className="hidden" />
-      {canCreateEmployee && (
-      <div className="hd-employee-module-fab fixed right-4 z-40 pointer-events-none flex justify-end">
-        <button type="button" onClick={openCreateEmployeeForm} aria-label="Thêm nhân viên" className="pointer-events-auto h-14 w-14 rounded-full bg-gradient-to-br from-emerald-500 to-blue-600 text-white shadow-2xl shadow-emerald-900/25 flex items-center justify-center border border-white/40 active:scale-95 transition">
-          <Plus size={28} strokeWidth={2.8} />
-        </button>
-      </div>
-      )}
-
       {reviewTargetEmp && canCreateEmployeeReview && (
         <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/60 p-4">
           <form onSubmit={handleSubmitEmployeeReview} className="my-auto w-full max-w-md animate-in zoom-in-95 rounded-3xl bg-white p-5 shadow-2xl">
@@ -1313,7 +1323,7 @@ export function createEmployeeView(runtime) {
               ? 'employee-profile hd-modal-surface flex min-h-0 w-full flex-1 flex-col bg-slate-50'
               : 'my-auto w-full max-w-md animate-in zoom-in-95 rounded-2xl bg-white p-5'}
           >
-            <div className={`mb-4 flex shrink-0 justify-between gap-3 ${editingEmp ? 'items-center border-b border-blue-800 bg-blue-700 px-4 py-3 text-white' : 'items-start'}`}>
+            <div className={`mb-4 flex shrink-0 justify-between gap-3 ${editingEmp ? 'hd-pdf-employee-header items-center border-b border-blue-800 bg-blue-700 px-4 py-3 text-white' : 'items-start'}`}>
               {editingEmp ? (
                 <div className="flex min-w-0 items-center gap-3">
                   <button
@@ -1325,13 +1335,23 @@ export function createEmployeeView(runtime) {
                   ><ChevronLeft size={23} /></button>
                   <div className="min-w-0">
                     <h3 className="text-sm font-bold">Hồ sơ nhân sự</h3>
-                    <p className="truncate text-xs text-blue-100">{editingEmp.name}</p>
+                    <div className="hd-pdf-employee-identity">
+                      <span className="hd-pdf-employee-avatar" aria-hidden="true">
+                        {getEmployeeAvatarUrl(editingEmp)
+                          ? <img src={getEmployeeAvatarUrl(editingEmp)} alt="" />
+                          : String(editingEmp.name || '?').trim().split(/\s+/u).slice(-2).map(part => part.charAt(0)).join('').toLocaleUpperCase('vi')}
+                      </span>
+                      <span className="min-w-0">
+                        <p className="truncate text-xs text-blue-100">{editingEmp.name}</p>
+                        {editingEmp.position && <small>{editingEmp.position}<span className="hd-pdf-employee-header-shift"> · {formatShiftRangeLabel(resolveEmployeeShiftPolicy(editingEmp))}</span></small>}
+                      </span>
+                    </div>
                   </div>
                 </div>
               ) : (
                 <h3 className="font-bold text-lg">Tạo tài khoản bộ phận</h3>
               )}
-              <div className="flex items-center gap-2">
+              <div className="hd-pdf-employee-header-actions flex items-center gap-2">
                 {canDeleteEmployee && editingEmp && !(editingEmp.role === 'super_admin' || isOwnerPosition(editingEmp.position)) && (
                   <button
                     type="button"
@@ -1354,7 +1374,16 @@ export function createEmployeeView(runtime) {
                 )}
               </div>
             </div>
-            <form onSubmit={handleSubmit} className={editingEmp ? 'flex min-h-0 flex-1 flex-col' : ''}>
+            {editingEmp && <SectionSelector label="Nội dung hồ sơ nhân sự" items={profileSections} value={selectedSection} onChange={setProfileSection} />}
+            <form onSubmit={handleSubmit} onInvalidCapture={event => {
+              if (!editingEmp) return;
+              const first = event.currentTarget.querySelector('input:invalid, select:invalid, textarea:invalid');
+              const section = first?.closest('[data-editor-section]')?.dataset.editorSection;
+              if (section && section !== selectedSection) {
+                setProfileSection(section);
+                window.requestAnimationFrame(() => first.focus());
+              }
+            }} className={editingEmp ? 'flex min-h-0 flex-1 flex-col' : ''}>
               <div className={editingEmp
                 ? 'employee-profile-fields min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 pb-4'
                 : 'max-h-[70vh] space-y-3 overflow-y-auto pr-2'}>
@@ -1363,8 +1392,14 @@ export function createEmployeeView(runtime) {
                   {employeeStatus}
                 </div>
               )}
-              <div className="grid grid-cols-2 gap-3">
-                <input required type="text" placeholder={isEditingOwner ? 'Tên chủ doanh nghiệp' : 'Tên nhân sự'} value={empData.name} onChange={e=>setEmpData({...empData, name: toTitleCase(e.target.value)})} className="min-w-0 w-full border p-3 rounded-xl text-sm outline-none focus:ring-2 focus:ring-emerald-500"/>
+              <div {...sectionProps('identity')} className="space-y-3">
+              <div className="hd-pdf-employee-identity-fields grid grid-cols-2 gap-3">
+                <label className="min-w-0">
+                  <span className="hd-pdf-employee-field-label">Họ và tên</span>
+                  <input required type="text" placeholder={isEditingOwner ? 'Tên chủ doanh nghiệp' : 'Tên nhân sự'} value={empData.name} onChange={e=>setEmpData({...empData, name: toTitleCase(e.target.value)})} className="min-w-0 w-full border p-3 rounded-xl text-sm outline-none focus:ring-2 focus:ring-emerald-500"/>
+                </label>
+                <label className="min-w-0">
+                  <span className="hd-pdf-employee-field-label">Bộ phận</span>
                 {isEditingOwner ? (
                   <div className="w-full border border-amber-200 bg-amber-50 px-3 py-3 rounded-xl text-sm font-bold text-amber-700 flex items-center">Chủ doanh nghiệp</div>
                 ) : (
@@ -1372,13 +1407,16 @@ export function createEmployeeView(runtime) {
                     {employeeDepartmentOptions.map(option => <option key={option} value={option}>{option}</option>)}
                   </select>
                 )}
+                </label>
               </div>
-              <div className="grid grid-cols-2 gap-3 items-end">
-                <label className="min-w-0 block space-y-1.5">
+              <div className="hd-pdf-employee-identity-fields grid grid-cols-2 gap-3 items-end">
+                <label className="min-w-0 block">
+                  <span className="hd-pdf-employee-field-label">Số điện thoại</span>
                   <input required aria-label="Số điện thoại" type="tel" placeholder="SĐT (Đăng nhập)" value={empData.phone} onChange={e=>setEmpData({...empData, phone: e.target.value})} className="min-w-0 w-full border p-3 rounded-xl text-sm outline-none focus:ring-2 focus:ring-emerald-500"/>
                 </label>
               {editingEmp && !isEditingOwner && (
-                <label className="min-w-0 block space-y-1.5">
+                <label className="min-w-0 block">
+                  <span className="hd-pdf-employee-field-label">Phân bộ phận</span>
                   <select
                     value={empData.companyDepartmentId || ''}
                     onChange={(event) => {
@@ -1517,32 +1555,9 @@ export function createEmployeeView(runtime) {
                 </div>
               )}
 
-              {isSalesAccountDraft && !isEditingOwner && canAssignSalesLeader && (
-                <div className="bg-emerald-50 p-3 rounded-xl border border-emerald-100 space-y-3">
-                  <div className="employee-leader-row grid grid-cols-2 items-end gap-2">
-                    <label htmlFor="employee-sales-leader" className="text-sm font-bold">Cấp trên</label>
-                    <label htmlFor="employee-sales-leader-percent" className="text-sm font-bold">% cấp trên hưởng</label>
-                    <div>
-                      <select id="employee-sales-leader" aria-label="Cấp trên" value={empData.salesLeaderId || ''} onChange={e=>setEmpData({...empData, salesLeaderId: e.target.value})} className="w-full border border-emerald-200 p-2.5 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-emerald-500">
-                        <option value="">Không có</option>
-                        {salesManagerOptions.map(manager => (
-                          <option key={manager.id} value={manager.id}>{manager.name}</option>
-                        ))}
-                      </select>
-                    </div>
-                    <div>
-                      <input id="employee-sales-leader-percent" type="number" min="0" step="0.01" placeholder="Ví dụ: 0.5" value={empData.salesLeaderCommissionPercent} onChange={e=>setEmpData({...empData, salesLeaderCommissionPercent: e.target.value})} className="w-full border border-emerald-200 p-2.5 rounded-lg text-sm outline-none focus:ring-2 focus:ring-emerald-500" />
-                    </div>
-                  </div>
-                  {isSalesCollaboratorDraft && (
-                    <p className="rounded-lg bg-white/80 border border-emerald-100 px-3 py-2 text-[10px] font-semibold text-emerald-700">
-                      Cộng tác viên kinh doanh thường có lương chính theo % trên tổng doanh thu khách hàng phụ trách.
-                    </p>
-                  )}
-                </div>
-              )}
-              
 
+              </div>
+              <div {...sectionProps('shift')} className="hd-pdf-employee-shift space-y-3">
               {!isSalesCollaboratorDraft && (
               <div className="bg-amber-50 p-3 rounded-xl border border-amber-100 space-y-3">
                 <div>
@@ -1580,8 +1595,9 @@ export function createEmployeeView(runtime) {
                 <label htmlFor="employee-start-date" className="block text-[10px] font-bold text-blue-700 uppercase mb-1">Ngày bắt đầu vào làm (Tính thâm niên)</label>
                 <input id="employee-start-date" required type="date" value={empData.startDate} onChange={e=>setEmpData({...empData, startDate: e.target.value})} className="w-full border border-blue-200 p-2.5 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-blue-500"/>
               </div>
+              </div>
               {!isSalesCollaboratorDraft && (
-              <div className="bg-gray-50 p-3 rounded-xl border border-gray-100 space-y-3 mt-2">
+              <div {...sectionProps('salary')} className="hd-pdf-employee-salary bg-gray-50 p-3 rounded-xl border border-gray-100 space-y-3 mt-2">
                 <div>
                   <label className="mb-1 block text-[10px] font-bold uppercase text-gray-500">Áp dụng chính sách từ ngày</label>
                   <input
@@ -1628,7 +1644,25 @@ export function createEmployeeView(runtime) {
                   </div>
                 </div>
 
-                <div className="rounded-2xl border border-amber-100 bg-amber-50/50 p-3 space-y-3">
+                <div className="employee-experience-row grid grid-cols-2 gap-2 pt-2">
+                  <div className="min-w-0 flex flex-col">
+                    <label className="block text-[10px] font-bold text-gray-500 uppercase mb-1">Lương kinh nghiệm / chu kỳ</label>
+                    <input type="tel" placeholder="Ví dụ: 200.000" value={formatInputCurrency(empData.experienceSalary)} disabled={!canManageSalaryPolicy} onChange={e=>setEmpData({...empData, experienceSalary: parseInputCurrency(e.target.value)})} className="w-full border p-2.5 rounded-lg text-sm outline-none focus:ring-2 focus:ring-emerald-500 disabled:bg-gray-100 disabled:text-gray-500"/>
+                  </div>
+                  <div className="min-w-0 flex flex-col">
+                    <label className="block text-[10px] font-bold text-gray-500 uppercase mb-1">Chu kỳ cộng</label>
+                    <select value={empData.experienceSalaryPeriod} disabled={!canManageSalaryPolicy} onChange={e=>setEmpData({...empData, experienceSalaryPeriod: e.target.value})} className="w-full border p-2.5 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-emerald-500 disabled:bg-gray-100 disabled:text-gray-500">
+                      <option value="months">Hằng tháng</option>
+                      <option value="quarters">Hằng quý</option>
+                      <option value="years">Hằng năm</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+              )}
+
+              {!isSalesCollaboratorDraft && (
+                <div {...sectionProps('overtime')} className="hd-pdf-employee-overtime rounded-2xl border border-amber-100 bg-amber-50/50 p-3 space-y-3">
                   <div className="flex items-center justify-between gap-3">
                     <p className="min-w-0 text-[10px] font-black uppercase text-amber-700">Mốc phạt</p>
                     <button type="button" onClick={addLatePenaltyTier} disabled={!canManageLatePenaltyPolicy} className="shrink-0 whitespace-nowrap px-3 py-2 rounded-xl bg-white border border-amber-200 text-amber-700 text-xs font-bold disabled:opacity-50">
@@ -1675,27 +1709,10 @@ export function createEmployeeView(runtime) {
                     <input id="employee-overtime-rate" type="text" inputMode="numeric" placeholder="Ví dụ: 50.000" value={formatInputCurrency(empData.overtimeRate)} disabled={!canManageSalaryPolicy} onChange={e=>setEmpData({...empData, overtimeRate: parseInputCurrency(e.target.value)})} className="w-full border p-2.5 rounded-lg text-sm outline-none focus:ring-2 focus:ring-emerald-500 disabled:bg-gray-100 disabled:text-gray-500"/>
                   </div>
                 </div>
-
-
-                <div className="employee-experience-row grid grid-cols-2 gap-2 pt-2">
-                  <div className="min-w-0 flex flex-col">
-                    <label className="block text-[10px] font-bold text-gray-500 uppercase mb-1">Lương kinh nghiệm / chu kỳ</label>
-                    <input type="tel" placeholder="Ví dụ: 200.000" value={formatInputCurrency(empData.experienceSalary)} disabled={!canManageSalaryPolicy} onChange={e=>setEmpData({...empData, experienceSalary: parseInputCurrency(e.target.value)})} className="w-full border p-2.5 rounded-lg text-sm outline-none focus:ring-2 focus:ring-emerald-500 disabled:bg-gray-100 disabled:text-gray-500"/>
-                  </div>
-                  <div className="min-w-0 flex flex-col">
-                    <label className="block text-[10px] font-bold text-gray-500 uppercase mb-1">Chu kỳ cộng</label>
-                    <select value={empData.experienceSalaryPeriod} disabled={!canManageSalaryPolicy} onChange={e=>setEmpData({...empData, experienceSalaryPeriod: e.target.value})} className="w-full border p-2.5 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-emerald-500 disabled:bg-gray-100 disabled:text-gray-500">
-                      <option value="months">Hằng tháng</option>
-                      <option value="quarters">Hằng quý</option>
-                      <option value="years">Hằng năm</option>
-                    </select>
-                  </div>
-                </div>
-              </div>
               )}
 
               {isSalesAccountDraft && (
-                <div className="bg-emerald-50 p-3 rounded-xl border border-emerald-100 space-y-3 mt-2">
+                <div {...sectionProps('commission')} className="hd-pdf-employee-commission bg-emerald-50 p-3 rounded-xl border border-emerald-100 space-y-3 mt-2">
                   <h4 className="text-xs font-bold text-emerald-800 border-b border-emerald-200 pb-1">Hoa hồng kinh doanh</h4>
                   {!empData.commissionPolicyForm && <>
                   <div className={`grid ${isSalesCollaboratorDraft ? 'grid-cols-1' : 'grid-cols-2'} gap-2`}>
@@ -1718,10 +1735,34 @@ export function createEmployeeView(runtime) {
                   </>}
                   {!isSalesCollaboratorDraft && !empData.commissionPolicyForm && <CommissionTierEditor rows={empData.commissionTiers||[]} onChange={commissionTiers=>setEmpData(previous=>({...previous,commissionTiers}))} basePercent={empData.commissionRate} targetRevenue={empData.targetRevenue} disabled={!canManageSalaryPolicy}/>}
                   {!isSalesCollaboratorDraft && <CommissionPolicyEditor value={empData.commissionPolicyForm} onReset={()=>setEmpData(previous=>({...previous,commissionPolicyForm:commissionPolicyToDraft(editingEmp?.commissionPolicyDraft||editingEmp?.commissionPolicy)}))} onChange={commissionPolicyForm=>setEmpData(previous=>({...previous,commissionPolicyForm}))} targetRevenue={empData.targetRevenue} baseRate={parseCommissionPercentInput(empData.commissionRate)} effectiveFrom={empData.salaryPolicyEffectiveFrom||getTodayString()} disabled={!canManageSalaryPolicy} usedTierIds={[...new Set((editingEmp?.payrollPolicies||editingEmp?.salaryPolicyHistory||[]).flatMap(policy=>policy.values?.commissionPolicy?.tiers?.map(tier=>tier.id)||[]))]}/>}
+                  {isSalesAccountDraft && !isEditingOwner && canAssignSalesLeader && (
+                    <div className="bg-emerald-50 p-3 rounded-xl border border-emerald-100 space-y-3">
+                      <div className="employee-leader-row grid grid-cols-2 items-end gap-2">
+                        <label htmlFor="employee-sales-leader" className="text-sm font-bold">Cấp trên</label>
+                        <label htmlFor="employee-sales-leader-percent" className="text-sm font-bold">% cấp trên hưởng</label>
+                        <div>
+                          <select id="employee-sales-leader" aria-label="Cấp trên" value={empData.salesLeaderId || ''} onChange={e=>setEmpData({...empData, salesLeaderId: e.target.value})} className="w-full border border-emerald-200 p-2.5 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-emerald-500">
+                            <option value="">Không có</option>
+                            {salesManagerOptions.map(manager => (
+                              <option key={manager.id} value={manager.id}>{manager.name}</option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <input id="employee-sales-leader-percent" type="number" min="0" step="0.01" placeholder="Ví dụ: 0.5" value={empData.salesLeaderCommissionPercent} onChange={e=>setEmpData({...empData, salesLeaderCommissionPercent: e.target.value})} className="w-full border border-emerald-200 p-2.5 rounded-lg text-sm outline-none focus:ring-2 focus:ring-emerald-500" />
+                        </div>
+                      </div>
+                      {isSalesCollaboratorDraft && (
+                        <p className="rounded-lg bg-white/80 border border-emerald-100 px-3 py-2 text-[10px] font-semibold text-emerald-700">
+                          Cộng tác viên kinh doanh thường có lương chính theo % trên tổng doanh thu khách hàng phụ trách.
+                        </p>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
               
-              <div className="bg-sky-50 p-3 rounded-xl border border-sky-100 space-y-3 mt-2">
+              <div {...sectionProps('bank')} className="hd-pdf-employee-bank bg-sky-50 p-3 rounded-xl border border-sky-100 space-y-3 mt-2">
                 <h4 className="text-xs font-bold text-sky-800 border-b border-sky-200 pb-1">Tài khoản ngân hàng nhận lương</h4>
                 <div className="grid grid-cols-2 gap-2">
                   <div>
@@ -1766,7 +1807,8 @@ export function createEmployeeView(runtime) {
                   />
                 </div>
                 {(empData.salaryBankName || empData.salaryBankAccountNumber || empData.salaryBankAccountName) && (
-                  <div className="grid grid-cols-[1fr_auto] gap-3 rounded-xl border border-sky-100 bg-white px-3 py-2 text-[11px] font-semibold text-sky-700">
+                  <div className="hd-pdf-employee-bank-preview grid grid-cols-[1fr_auto] gap-3 rounded-xl border border-sky-100 bg-white px-3 py-2 text-[11px] font-semibold text-sky-700">
+                    <span className="hd-pdf-employee-bank-icon" aria-hidden="true"><Building size={18} /></span>
                     <div className="min-w-0">
                       <p className="truncate">
                         {"\u0110ang l\u01b0u: "}
@@ -1781,7 +1823,7 @@ export function createEmployeeView(runtime) {
               </div>
 
               </div>
-              <div className={`mt-4 flex shrink-0 gap-2 pt-2 ${editingEmp ? 'border-t border-slate-200 bg-white px-4 pb-[calc(12px+env(safe-area-inset-bottom))]' : ''}`}>
+              <div className={`hd-pdf-employee-footer mt-4 flex shrink-0 gap-2 pt-2 ${editingEmp ? 'border-t border-slate-200 bg-white px-4 pb-[calc(12px+env(safe-area-inset-bottom))]' : ''}`}>
                 <button type="button" onClick={closeEmployeeEditor} className="flex-1 rounded-xl bg-gray-100 py-3 font-bold text-gray-700">Hủy</button>
                 <button type="submit" disabled={isSavingEmployee} className="flex-1 rounded-xl bg-emerald-500 py-3 font-bold text-white disabled:opacity-60">{isSavingEmployee ? 'Đang xác nhận...' : 'Lưu'}</button>
               </div>

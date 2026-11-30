@@ -115,7 +115,15 @@ try {
 
   await openModule('Báo cáo giao hàng', 'Giao hàng');
   await page.getByRole('heading', { name: 'Đối chiếu giao hàng' }).waitFor({ state: 'visible' });
-  await page.getByPlaceholder('Chọn hoặc tìm khách hàng').waitFor({ state: 'visible' });
+  const openDeliveryComposer = page.getByRole('button', { name: 'Tạo báo cáo mới', exact: true });
+  if (await openDeliveryComposer.isVisible()) {
+    await openDeliveryComposer.click();
+    await page.getByPlaceholder('Chọn hoặc tìm khách hàng').waitFor({ state: 'visible' });
+    await page.goBack();
+    await openDeliveryComposer.waitFor({ state: 'visible' });
+  } else {
+    await page.getByPlaceholder('Chọn hoặc tìm khách hàng').waitFor({ state: 'visible' });
+  }
   await page.goBack();
   await waitForTitle('Thêm');
 

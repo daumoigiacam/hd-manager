@@ -529,11 +529,23 @@ export function createProductManagementView(runtime) {
       {productTab === 'inventory' && inventoryProjection.error && <p role="alert" className="p-3 text-sm text-amber-800">Chưa tính xong tồn kho.
         <button type="button" onClick={()=>setInventoryCalculationAttempt(n=>n+1)} className="ml-3 font-bold underline">Thử lại</button>
       </p>}
+      {catalogDataReady && <div className="hd-catalog-summary" aria-label="Tổng quan kho sản phẩm">
+        <span>{activeProducts.length} sản phẩm{showArchived ? ' đã lưu trữ' : ''}</span>
+        <span>{productGroupRows.length} nhóm hàng</span>
+        {productTab === 'inventory' && inventoryReady && <span>{inventoryProducts.length} còn tồn theo bộ lọc</span>}
+      </div>}
       <div className="hd-section-tabs hd-product-tabs grid grid-cols-3 border-b border-gray-200" role="tablist" aria-label="Kho sản phẩm">
         <button type="button" role="tab" aria-selected={!showArchived && productTab === 'products'} onClick={() => { setProductTab('products'); setShowArchived(false); }} className={`border-b-2 text-sm font-semibold ${!showArchived && productTab === 'products' ? 'border-emerald-500 text-emerald-600' : 'border-transparent text-gray-500'}`}>Sản phẩm</button>
         <button type="button" role="tab" aria-selected={!showArchived && productTab === 'inventory'} onClick={() => { setProductTab('inventory'); setShowArchived(false); }} className={`border-b-2 text-sm font-semibold ${!showArchived && productTab === 'inventory' ? 'border-emerald-500 text-emerald-600' : 'border-transparent text-gray-500'}`}>Tồn kho</button>
         <button type="button" role="tab" aria-selected={productTab === 'groups'} onClick={() => { setProductTab('groups'); setShowArchived(false); }} className={`border-b-2 text-sm font-semibold ${productTab === 'groups' ? 'border-emerald-500 text-emerald-600' : 'border-transparent text-gray-500'}`}>Nhóm hàng</button>
       </div>
+
+      {catalogDataReady && productTab === 'products' && (
+        <div className="hd-catalog-category-chips" role="group" aria-label="Nhóm hàng lọc nhanh">
+          {categories.map(category => <button key={category} type="button" aria-pressed={activeCategory === category}
+            onClick={() => setActiveCategory(category)}>{category}</button>)}
+        </div>
+      )}
 
       {showFilterPanel && productTab !== 'groups' && (
         <div className="bg-white rounded-2xl border border-emerald-100 p-3 shadow-sm space-y-3 animate-in fade-in slide-in-from-top-1">
@@ -545,18 +557,6 @@ export function createProductManagementView(runtime) {
             <button type="button" onClick={() => setShowFilterPanel(false)} className="rounded-full bg-gray-100 p-1.5 text-gray-500 hover:bg-gray-200" aria-label="Đóng bộ lọc">
               <X size={15} />
             </button>
-          </div>
-
-          <div className="flex gap-2 overflow-x-auto no-scrollbar py-1">
-            {categories.map(cat => (
-              <button 
-                key={cat} 
-                onClick={() => setActiveCategory(cat)}
-                className={`px-4 py-1.5 rounded-full text-xs font-bold shrink-0 transition-colors ${activeCategory === cat ? 'bg-emerald-50 border border-emerald-500 text-emerald-600' : 'bg-white border border-gray-200 text-gray-600'}`}
-              >
-                {cat}
-              </button>
-            ))}
           </div>
 
           <div className="grid grid-cols-2 gap-3">
@@ -596,42 +596,7 @@ export function createProductManagementView(runtime) {
                 <p className="text-sm font-black text-gray-800">Danh sách nhóm hàng</p>
                 <span className="text-[11px] font-bold text-gray-400">{productGroupRows.length} nhóm</span>
               </div>
-              {canManageProductGroups && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsProductGroupCreateOpen(isOpen => !isOpen);
-                    setProductGroupMessage('');
-                  }}
-                  aria-label="Thêm nhóm hàng"
-                  title="Thêm nhóm hàng"
-                  className="hd-product-groups__add inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-600 text-white shadow-sm transition-colors hover:bg-blue-700"
-                >
-                  <Plus size={18} />
-                </button>
-              )}
             </div>
-            {isProductGroupCreateOpen && canManageProductGroups && (
-              <form onSubmit={handleCreateProductGroup} className="mb-3 flex items-center gap-2 rounded-xl bg-slate-50 p-2">
-                <input
-                  autoFocus
-                  value={newProductGroupName}
-                  onChange={event => {
-                    setNewProductGroupName(toTitleCase(event.target.value));
-                    if (productGroupMessage) setProductGroupMessage('');
-                  }}
-                  disabled={isSavingProductGroup}
-                  aria-label="Tên nhóm hàng mới"
-                  className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold outline-none focus:border-blue-300 focus:ring-2 focus:ring-blue-100 disabled:bg-gray-50 disabled:text-gray-400"
-                />
-                <button type="submit" disabled={isSavingProductGroup} aria-label="Lưu nhóm hàng" title="Lưu nhóm hàng" className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-600 text-white disabled:bg-gray-300">
-                  {isSavingProductGroup ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} strokeWidth={3} />}
-                </button>
-                <button type="button" onClick={() => { setIsProductGroupCreateOpen(false); setNewProductGroupName(''); setProductGroupMessage(''); }} aria-label="Hủy thêm nhóm hàng" title="Hủy" className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-200">
-                  <X size={17} />
-                </button>
-              </form>
-            )}
             {productGroupMessage && (
               <p className={`mb-3 text-xs font-semibold ${productGroupMessage.startsWith('Đã') ? 'text-emerald-600' : 'text-amber-600'}`}>
                 {productGroupMessage}
@@ -640,12 +605,12 @@ export function createProductManagementView(runtime) {
             {!canManageProductGroups && (
               <p className="mb-3 text-xs font-semibold text-gray-400">Tài khoản này chỉ được xem nhóm hàng.</p>
             )}
-            <div className="grid grid-cols-2 gap-2">
+            <div className="hd-product-groups__tiles grid grid-cols-2 gap-2">
               {productGroupRows.map(group => {
                 const isEditingGroup = normalizeLookupText(editingProductGroupName) === normalizeLookupText(group.name);
 
                 return (
-                  <div key={group.name} className="rounded-2xl border border-emerald-50 bg-emerald-50/50 p-3">
+                  <div key={group.name} className="hd-product-group-tile rounded-2xl border border-emerald-50 bg-emerald-50/50 p-3">
                     {isEditingGroup ? (
                       <form onSubmit={event => handleRenameProductGroup(event, group.name)} className="space-y-2">
                         <input
@@ -685,6 +650,7 @@ export function createProductManagementView(runtime) {
                           disabled={!canManageProductGroups || isRenamingProductGroup}
                           className={`block w-full text-left ${canManageProductGroups ? 'cursor-pointer' : 'cursor-default'}`}
                         >
+                          <span className="hd-product-group-symbol" aria-hidden="true"><LayoutGrid size={15} /></span>
                           <p className="truncate text-sm font-black text-gray-800">{group.name}</p>
                         </button>
                         <p className="mt-1 text-[11px] font-semibold text-emerald-700">
@@ -705,11 +671,46 @@ export function createProductManagementView(runtime) {
                   icon={<Package size={24} aria-hidden="true" />}
                   title="Chưa có nhóm hàng"
                   description={canManageProductGroups
-                    ? 'Tạo nhóm đầu tiên bằng nút thêm ở phía trên.'
+                    ? 'Tạo nhóm đầu tiên bằng nút Nhóm mới.'
                     : 'Nhóm hàng của công ty sẽ hiển thị tại đây sau khi được tạo.'}
                 />
               )}
+              {canManageProductGroups && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsProductGroupCreateOpen(isOpen => !isOpen);
+                    setProductGroupMessage('');
+                  }}
+                  aria-label="Thêm nhóm hàng"
+                  title="Thêm nhóm hàng"
+                  className="hd-product-group-create"
+                >
+                  <Plus size={18} /> Nhóm mới
+                </button>
+              )}
             </div>
+            {isProductGroupCreateOpen && canManageProductGroups && (
+              <form onSubmit={handleCreateProductGroup} className="mt-3 flex items-center gap-2 rounded-xl bg-slate-50 p-2">
+                <input
+                  autoFocus
+                  value={newProductGroupName}
+                  onChange={event => {
+                    setNewProductGroupName(toTitleCase(event.target.value));
+                    if (productGroupMessage) setProductGroupMessage('');
+                  }}
+                  disabled={isSavingProductGroup}
+                  aria-label="Tên nhóm hàng mới"
+                  className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold outline-none focus:border-blue-300 focus:ring-2 focus:ring-blue-100 disabled:bg-gray-50 disabled:text-gray-400"
+                />
+                <button type="submit" disabled={isSavingProductGroup} aria-label="Lưu nhóm hàng" title="Lưu nhóm hàng" className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-600 text-white disabled:bg-gray-300">
+                  {isSavingProductGroup ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} strokeWidth={3} />}
+                </button>
+                <button type="button" onClick={() => { setIsProductGroupCreateOpen(false); setNewProductGroupName(''); setProductGroupMessage(''); }} aria-label="Hủy thêm nhóm hàng" title="Hủy" className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-200">
+                  <X size={17} />
+                </button>
+              </form>
+            )}
         </div>
       ) : (
       <>
@@ -755,7 +756,8 @@ export function createProductManagementView(runtime) {
       {!showArchived && canCreate && (
         <div className="hd-module-fab hd-product-module-fab fixed right-4 z-50 pointer-events-none flex justify-end">
            <button aria-label="Thêm sản phẩm" onClick={() => openCreateProductForm()} className="pointer-events-auto bg-blue-600 text-white rounded-full w-14 h-14 shadow-[0_4px_15px_rgba(37,99,235,0.4)] flex items-center justify-center hover:bg-blue-700 hover:scale-105 transition-all">
-              <Plus size={28}/>
+              <Plus size={22} aria-hidden="true" />
+              <span aria-hidden="true">Sản phẩm</span>
            </button>
         </div>
       )}
@@ -765,7 +767,10 @@ export function createProductManagementView(runtime) {
           <div className="hd-product-editor hd-modal-surface bg-white rounded-t-3xl sm:rounded-2xl p-5 w-full max-w-md animate-in slide-in-from-bottom-full duration-300 flex flex-col max-h-[calc(100dvh-120px)] sm:max-h-[90vh]" role="dialog" aria-modal="true" aria-label={editingProd ? 'Sửa sản phẩm' : 'Tạo sản phẩm'}>
             <div className="hd-product-editor__header flex justify-between items-center mb-4 shrink-0 border-b border-gray-100 pb-3">
               <button type="button" aria-label="Quay lại" onClick={()=>setShowForm(false)} className="hd-product-editor__back"><ChevronLeft size={24}/></button>
-              <h3 className="font-bold text-lg text-gray-800">{editingProd ? 'Sửa sản phẩm' : 'Tạo sản phẩm'}</h3>
+              <div>
+                <h3 className="font-bold text-lg text-gray-800">{editingProd ? 'Sửa sản phẩm' : 'Tạo sản phẩm'}</h3>
+                {!editingProd && <p className="hd-product-required-note">Mục có dấu * là bắt buộc</p>}
+              </div>
             </div>
             
             <form onSubmit={handleSubmit} className="hd-product-editor__form flex min-h-0 flex-1 flex-col">
@@ -789,13 +794,6 @@ export function createProductManagementView(runtime) {
               {!editingProd && barcodeScanStatus && <p role="alert" className="text-red-600">{barcodeScanStatus}</p>}
 
               <div className="hd-product-editor__row hd-product-editor__row--name-image">
-                <label className="hd-product-editor__field">
-                  <ShoppingBag size={19} className="hd-product-editor__field-icon" />
-                  <span className="hd-product-editor__field-control">
-                    <span className="hd-product-editor__field-label">Tên sản phẩm *</span>
-                    <input aria-label="Tên sản phẩm" required type="text" value={prodData.name} onChange={e=>setProdData({...prodData, name: toTitleCase(e.target.value)})} className="hd-product-editor__field-input" />
-                  </span>
-                </label>
                 <label className="hd-product-editor__image-picker" title="Chọn ảnh sản phẩm">
                   {prodData.image ? (
                     <img src={prodData.image} alt="Ảnh sản phẩm" className="w-full h-full object-cover" />
@@ -803,6 +801,13 @@ export function createProductManagementView(runtime) {
                     <><ImagePlus size={18} /><span className="hd-product-editor__field-label">Ảnh sản phẩm</span></>
                   )}
                   <input type="file" accept="image/*" onChange={handleImageUpload} className="hidden" />
+                </label>
+                <label className="hd-product-editor__field">
+                  <ShoppingBag size={19} className="hd-product-editor__field-icon" />
+                  <span className="hd-product-editor__field-control">
+                    <span className="hd-product-editor__field-label">Tên sản phẩm *</span>
+                    <input aria-label="Tên sản phẩm" required type="text" value={prodData.name} onChange={e=>setProdData({...prodData, name: toTitleCase(e.target.value)})} className="hd-product-editor__field-input" />
+                  </span>
                 </label>
               </div>
 
@@ -826,7 +831,7 @@ export function createProductManagementView(runtime) {
                 </label>
               </div>
 
-              <div className={`hd-product-editor__row hd-product-editor__row--unit-attributes ${canManageAttributes ? '' : 'hd-product-editor__row--single'}`}>
+              <div className="hd-product-editor__row hd-product-editor__row--units" role="group" aria-label="Đơn vị sản phẩm">
                 <label className="hd-product-editor__field">
                   <Store size={18} className="hd-product-editor__field-icon" />
                   <span className="hd-product-editor__field-control">
@@ -837,30 +842,32 @@ export function createProductManagementView(runtime) {
                     <option value="Cái" /><option value="Kg" /><option value="Con" /><option value="Lít" /><option value="Hộp" /><option value="Thùng" /><option value="Gói" />
                   </datalist>
                 </label>
-                {canManageAttributes && (
-                  <label className="hd-product-editor__field">
-                    <Settings size={18} className="hd-product-editor__field-icon" />
-                    <span className="hd-product-editor__field-control">
-                      <span className="hd-product-editor__field-label">Thuộc tính</span>
-                    <input
-                      aria-label="Thuộc tính"
-                      type="text"
-                      value={prodData.attributes || ''}
-                      onChange={e => setProdData({ ...prodData, attributes: e.target.value })}
-                      className="hd-product-editor__field-input"
-                    />
-                    </span>
-                  </label>
-                )}
+                <label className="hd-product-editor__field">
+                  <Store size={18} className="hd-product-editor__field-icon" />
+                  <span className="hd-product-editor__field-control">
+                    <span className="hd-product-editor__field-label">Đơn vị nhập *</span>
+                    <input aria-label="Đơn vị nhập" required type="text" value={prodData.purchaseUnit || 'Kg'} onChange={e => setProdData({ ...prodData, purchaseUnit: e.target.value })} list="unit-list" className="hd-product-editor__field-input" />
+                  </span>
+                </label>
+                <label className="hd-product-editor__field">
+                  <Store size={19} className="hd-product-editor__field-icon" />
+                  <span className="hd-product-editor__field-control">
+                    <span className="hd-product-editor__field-label">Đơn vị tồn</span>
+                  <input
+                    aria-label="Đơn vị tồn"
+                    type="text"
+                    value={prodData.stockUnit}
+                    onChange={e => setProdData({ ...prodData, stockUnit: toTitleCase(e.target.value) })}
+                    list="stock-unit-list"
+                    disabled={!canManageInventory}
+                    className="hd-product-editor__field-input"
+                  />
+                  </span>
+                  <datalist id="stock-unit-list">
+                    <option value="Con" /><option value="Kg" /><option value="Cái" /><option value="Thùng" /><option value="Túi" /><option value="Bao" />
+                  </datalist>
+                </label>
               </div>
-
-              <label className="hd-product-editor__field">
-                <Store size={18} className="hd-product-editor__field-icon" />
-                <span className="hd-product-editor__field-control">
-                  <span className="hd-product-editor__field-label">Đơn vị nhập *</span>
-                  <input aria-label="Đơn vị nhập" required type="text" value={prodData.purchaseUnit || 'Kg'} onChange={e => setProdData({ ...prodData, purchaseUnit: e.target.value })} list="unit-list" className="hd-product-editor__field-input" />
-                </span>
-              </label>
               <div className="hd-product-editor__row hd-product-editor__row--prices">
                 <label className="hd-product-editor__field">
                   <Banknote size={19} className="hd-product-editor__field-icon" />
@@ -895,24 +902,21 @@ export function createProductManagementView(runtime) {
                     />
                     </span>
                   </label>
+                {canManageAttributes && (
                   <label className="hd-product-editor__field">
-                    <Store size={19} className="hd-product-editor__field-icon" />
+                    <Settings size={18} className="hd-product-editor__field-icon" />
                     <span className="hd-product-editor__field-control">
-                      <span className="hd-product-editor__field-label">Đơn vị tồn</span>
+                      <span className="hd-product-editor__field-label">Thuộc tính</span>
                     <input
-                      aria-label="Đơn vị tồn"
+                      aria-label="Thuộc tính"
                       type="text"
-                      value={prodData.stockUnit}
-                      onChange={e => setProdData({ ...prodData, stockUnit: toTitleCase(e.target.value) })}
-                      list="stock-unit-list"
-                      disabled={!canManageInventory}
+                      value={prodData.attributes || ''}
+                      onChange={e => setProdData({ ...prodData, attributes: e.target.value })}
                       className="hd-product-editor__field-input"
                     />
                     </span>
-                    <datalist id="stock-unit-list">
-                      <option value="Con" /><option value="Kg" /><option value="Cái" /><option value="Thùng" /><option value="Túi" /><option value="Bao" />
-                    </datalist>
                   </label>
+                )}
               </div>
 
               </div>

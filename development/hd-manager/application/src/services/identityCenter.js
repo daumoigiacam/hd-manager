@@ -561,9 +561,10 @@ const identityPasskeyLogin = async () => {
   } catch (error) { throw passkeyError(error); }
 };
 
-export const identityRegisterCompany = async ({ companyName, phone, password, appId, companySettings }) => {
+export const identityRegisterCompany = async ({ companyName, ownerName, phone, password, appId, companySettings }) => {
   const result = await requestIdentityApi('/api/identity/register-company', {
     companyName,
+    ownerName,
     phone,
     password,
     appId,
