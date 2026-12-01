@@ -19,7 +19,7 @@
 .hd-delivery-expense-meta { display: flex; flex-direction: column; gap: 8px; }
 .hd-order-request-confirm-customer {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: 5px 8px;
   align-items: center;
 }

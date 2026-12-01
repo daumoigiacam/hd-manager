@@ -19,11 +19,6 @@
     text-transform: uppercase;
   }
 
-  .hd-order-review-caption > span {
-    font-size: 11px;
-    font-weight: 600;
-  }
-
   .hd-order-request-modal-panel .hd-order-request-confirm-items .hd-order-review-columns {
     position: absolute;
     inline-size: 1px;

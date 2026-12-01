@@ -35,10 +35,16 @@ test('share-only grouping runs once on demand and rebuilds for replacement sourc
   assert.equal(get(), first);
   assert.equal(scans, 3);
   assert.equal(fixture[0].quantity, 2);
+  const narrowed = get([fixture[1], fixture[2]]);
+  assert.equal(narrowed.groupedShareableMergedRequestSheetRows[0].quantity, 3);
+  const includeDispatched = get([fixture[2]], true);
+  assert.equal(includeDispatched.groupedShareableMergedRequestSheetRows[0].quantity, 99);
+  assert.equal(get(), first);
+  assert.equal(scans, 5);
   const replacement = create([{ ...fixture[0], quantity: 10, amount: 100 }]);
-  assert.equal(scans, 3);
+  assert.equal(scans, 5);
   assert.equal(replacement().groupedShareableMergedRequestSheetRows[0].quantity, 10);
-  assert.equal(scans, 4);
+  assert.equal(scans, 6);
 });
 
 test('request fingerprint is lazy and retains tenant, actor, date and billing fields', () => {
@@ -61,6 +67,7 @@ test('request fingerprint is lazy and retains tenant, actor, date and billing fi
   assert.equal(fingerprint.rows[0].amount, 285000);
   assert.equal(fingerprint.rows[0].branchId, 'branch');
   assert.equal(fingerprint.rows[0].configurationId, 'price-a');
+  assert.notEqual(getKey(undefined, 'Toàn công ty'), original);
   rows[0] = { ...rows[0], unitPrice: 40000, amount: 300000 };
   assert.notEqual(getKey(), original);
   employee.companyId = 'tenant-b';
@@ -73,7 +80,7 @@ test('request fingerprint is lazy and retains tenant, actor, date and billing fi
 
 test('request image preparation is called only by explicit share and download', () => {
   assert.doesNotMatch(source, /ORDER_REQUEST_SHARE_WARMUP_EVENT|notifyOrderRequestShareWarmup/);
-  const calls = [...source.matchAll(/prepareOrderRequestSheetBlobs\(\{ reason: '([^']+)' \}\)/g)];
+  const calls = [...source.matchAll(/prepareOrderRequestSheetBlobs\(\{ reason: '([^']+)'(?:, shareData, scopeLabel)? \}\)/g)];
   assert.deepEqual(calls.map(match => match[1]), ['share_click', 'download_click']);
   assert.match(source, /hasCompleteOrderRequestShareBlobSet\(cached\?\.blobs, expectedBlobCount\)/);
   assert.match(source, /readPersistentShareImageAsset\(cacheKey, SHARE_IMAGE_CACHE_TTL_MS\)/);

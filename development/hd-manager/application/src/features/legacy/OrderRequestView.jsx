@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from "react";
-import OrderRequestWeek from '../orders/OrderRequestWeek.jsx';
 import OrderRequestDateSheet from '../orders/OrderRequestDateSheet.jsx';
+import OrderRequestShareSheet from '../orders/OrderRequestShareSheet.jsx';
 import { useModalScrollLock } from "../../layout/index.js";
 import { useCallback } from "react";
 import { getProductCatalogUnitSuggestions, normalizeProductPricingUnit, resolveProductUnitPrice } from "../../services/productPricingUnits.js";
@@ -30,7 +30,7 @@ import {renderSharePagesSequentially} from '../../utils/sharePagePipeline.js';
 import { hasCompleteOrderRequestShareBlobSet } from "../../utils/orderRequestShare.js";
 import { createPerformanceSpan, recordPerformanceEvent } from "../../services/performanceMonitor.js";
 import {createShareArchive} from "../../utils/shareDelivery.js";
-import { Plus, Check, X, ChevronDown, ChevronUp, ChevronRight, Edit3, Search, Send, Loader2 } from "lucide-react";
+import { Plus, Check, X, ChevronDown, ChevronUp, ChevronRight, Edit3, Search, Send, Loader2, UserRound } from "lucide-react";
 import OrderRequestTableRows from "../orders/OrderRequestTableRows.jsx";
 import CoreRowPager from "../orders/CoreRowPager.jsx";
 // Transitional bundle boundary. Only stable local module bindings are injected;
@@ -38,7 +38,7 @@ import CoreRowPager from "../orders/CoreRowPager.jsx";
 // Generated binding contract is checked against the real source AST.
 export function createOrderRequestView(runtime) {
   const {APP_SCREEN_BACK_EVENT,EMPTY_REQUEST_STATUS_MAPS,GEMINI_PROXY_ENABLED,HDSingleCellEditDialog,OrderRequestSelectableProductGroup,SHARE_IMAGE_CACHE_TTL_MS,buildOrderRequestDuplicateSignature,buildStableHash,buildWarehouseDispatchShortageSummary,canvasToBlob,capitalizeFirst,capitalizeFirstPreservingSpacing,debugShareImageCache,drawRoundedRect,ensureMicrophoneAccess,findBestEntityMatch,fitCanvasFontSize,formatCurrency,formatDateLabel,formatInputCurrency,formatNumber,getCompactProductName,getCustomerBranchById,getCustomerBranchDisplayName,getCustomerBranchFixedProductIds,getCustomerBranchProductConfigSource,getCustomerDisplayName,getCustomerFixedProductIds,getCustomerProductAttribute,getCustomerProductConfig,getCustomerProductDefaultUnit,getCustomerProductPrice,getCustomerProductPricingUnit,getCustomerProductSize,getCustomerProductVariants,getEntityTimestamp,getFriendlyFirebaseErrorMessage,getOrderPlacedAtLabel,getOrderPlacedAtTimeLabel,getProductAttributes,getProductShortName,getSalesDownlineEmployeeIds,getTodayString,getTransactionBillingPresentation,groupOrderRequestProductVariants,hasCustomerProductPrice,isEmployeeSalesPosition,isEmployeeWarehouseScalePosition,isNativeRuntime,isOwnerPosition,isShareCancelled,isTimeoutLikeError,mapMicrophoneAccessErrorMessage,markAppBackHandled,normalizeCustomerBranches,normalizeLeadingLabel,normalizeLookupText,parseDateInputValue,parseInputCurrency,parseLooseMoneyValue,parseLooseQuantityValue,readPersistentShareImageAsset,requestOrderRequestDraftFromGeminiAudio,requestOrderRequestDraftFromGeminiTranscript,resolveCustomerProductBillingConfiguration,roundMoneyValue,saveBlobFile,shareBlobFile,tokenizeLookupText,useAutoDismissMessage,vietnamNumericCollator,writeBlobToShareCache,writePersistentShareImageAsset} = runtime;
-  function OrderRequestView({ requestDataReady = true, dispatchDataReady = true, requestCacheReady = false, dispatchCacheReady = false, onDispatchDemandChange, employee, employees = [], customers, products, orderRequests, warehouseDispatches = [], onAddOrderRequest, onEditOrderRequest, onDeleteOrderRequest, onEditCustomer, onGetCustomerProductPreference, onSaveCustomerProductPreference, onSyncCustomerFixedProductDefaults, showFilterPanel, setShowFilterPanel, canViewAllOrderRequests = false, canCreateOrderRequest = false, canEditOrderRequest = false, canEditOrderRequestQuantityUnit = false, canEditOrderRequestSizePrice = false, canDeleteOrderRequest = false, canSetOrderRequestDeposit = false, canEditOrderRequestDeposit = false, canShareOrderRequestSheet = false, canFilterOrderRequests = false, quickActionIntent = null, onQuickActionHandled = () => {} }) {
+  function OrderRequestView({ requestDataReady = true, dispatchDataReady = true, requestCacheReady = false, dispatchCacheReady = false, onDispatchDemandChange, employee, employees = [], customers, products, orderRequests, warehouseDispatches = [], onAddOrderRequest, onEditOrderRequest, onDeleteOrderRequest, onEditCustomer, onGetCustomerProductPreference, onSaveCustomerProductPreference, onSyncCustomerFixedProductDefaults, headerPanel, onCloseHeaderPanel, canViewAllOrderRequests = false, canCreateOrderRequest = false, canEditOrderRequest = false, canEditOrderRequestQuantityUnit = false, canEditOrderRequestSizePrice = false, canDeleteOrderRequest = false, canSetOrderRequestDeposit = false, canEditOrderRequestDeposit = false, canShareOrderRequestSheet = false, canFilterOrderRequests = false, quickActionIntent = null, onQuickActionHandled = () => {} }) {
   const isSales = isEmployeeSalesPosition(employee);
   const isOwner = isOwnerPosition(employee?.position);
   const isWarehouseScale = isEmployeeWarehouseScalePosition(employee);
@@ -53,7 +53,6 @@ export function createOrderRequestView(runtime) {
   const canSetDeposit = Boolean(canSetOrderRequestDeposit || canEditOrderRequestDeposit || canEditOrderRequest);
   const canEditDeposit = Boolean(canEditOrderRequestDeposit || canEditOrderRequest);
   const canDelete = Boolean(canDeleteOrderRequest);
-  const canManage = Boolean(canEdit || canEditDeposit || canDelete);
   const canAccess = Boolean(employee);
   const defaultQuantityUnit = 'Con';
   const standardOrderUnitOptions = ['Kg', 'Con', 'Thùng', 'Bao'];
@@ -118,9 +117,13 @@ export function createOrderRequestView(runtime) {
   const orderRequestSheetAssetCacheRef = useRef(new Map());
   const orderRequestSheetPendingCacheRef = useRef(new Map());
   const [openDraftPicker, setOpenDraftPicker] = useState(null);
-  const [internalShowRequestFilterPanel, setInternalShowRequestFilterPanel] = useState(false);
-  const showRequestFilterPanel = typeof showFilterPanel === 'boolean' ? showFilterPanel : internalShowRequestFilterPanel;
-  const setShowRequestFilterPanel = setShowFilterPanel || setInternalShowRequestFilterPanel;
+  const [manualCustomerQuery, setManualCustomerQuery] = useState('');
+  const manualCustomerNameRef = useRef(null);
+  const manualCustomerInputRef = useRef(null);
+  const showRequestSearchPanel = headerPanel === 'search';
+  const showRequestFilterPanel = headerPanel === 'filter';
+  const showRequestShareSheet = headerPanel === 'share' && canShareOrderRequestSheet;
+  useEffect(() => { if (showRequestShareSheet) setSheetStatus(''); }, [showRequestShareSheet]);
   const [orderEntryMode, setOrderEntryMode] = useState('manual');
   const [orderFormStage, setOrderFormStage] = useState('manual_setup');
   const requestDraftCacheRef = useRef(null);
@@ -129,6 +132,7 @@ export function createOrderRequestView(runtime) {
     if (requestDraftScopeRef.current === requestDraftStorageKey) return;
     requestDraftScopeRef.current = requestDraftStorageKey;
     orderEditBaseRef.current = null;
+    setManualCustomerQuery('');
     setShowForm(false);
     setEditingRequestId(null);
     setRequestDrafts([createDraft()]);
@@ -218,11 +222,6 @@ export function createOrderRequestView(runtime) {
         markAppBackHandled(event);
         return;
       }
-      if (showRequestFilterPanel) {
-        setShowRequestFilterPanel(false);
-        markAppBackHandled(event);
-        return;
-      }
       if (isOrderVoiceListening || isOrderVoiceProcessing) {
         orderVoiceRecognitionRef.current?.stop?.();
         orderVoiceMediaRecorderRef.current?.stop?.();
@@ -234,7 +233,7 @@ export function createOrderRequestView(runtime) {
     };
     window.addEventListener(APP_SCREEN_BACK_EVENT, handleScreenBack);
     return () => window.removeEventListener(APP_SCREEN_BACK_EVENT, handleScreenBack);
-  }, [inlineEditingRowKey, isOrderVoiceListening, isOrderVoiceProcessing, isSavingOrderCell, openDraftPicker, orderCellEditor, orderUnitEditor, showForm, showRequestFilterPanel]);
+  }, [inlineEditingRowKey, isOrderVoiceListening, isOrderVoiceProcessing, isSavingOrderCell, openDraftPicker, orderCellEditor, orderUnitEditor, showForm]);
 
   const salesVisibleEmployeeIdSet = useMemo(() => {
     const ids = new Set();
@@ -993,9 +992,6 @@ export function createOrderRequestView(runtime) {
       return {
         product,
         variant,
-        displayPrice: parseLooseMoneyValue(variant.price) > 0
-          ? parseLooseMoneyValue(variant.price)
-          : getCustomerProductPrice(primaryProductConfigSource, product),
         key: buildOrderRequestVariantKey(product.id, variant),
         selectionKey: buildOrderRequestVariantKey(product.id, {
           attributeLabel: configuration.attributeLabel,
@@ -1039,13 +1035,19 @@ export function createOrderRequestView(runtime) {
   );
   const manualCustomerPickerKey = primaryDraft ? `customer:${primaryDraft.localId}` : '';
   const isManualCustomerPickerOpen = Boolean(manualCustomerPickerKey) && openDraftPicker === manualCustomerPickerKey;
-  const manualCustomerSearchKeyword = normalizeLookupText(primaryDraft?.customerSearch || '');
+  const manualOrderStep = isCompactManualDetailStage ? 3 : primarySelectedCustomer && !isManualCustomerPickerOpen ? 2 : 1;
+  const manualCustomerSearchKeyword = normalizeLookupText(manualCustomerQuery);
   const manualFilteredCustomers = useMemo(() => {
     if (!isManualCustomerPickerOpen) return [];
     return manualCustomerSearchKeyword
-      ? searchCustomerRecords(availableCustomers, primaryDraft?.customerSearch || '')
+      ? searchCustomerRecords(availableCustomers, manualCustomerQuery)
       : availableCustomers;
-  }, [availableCustomers, isManualCustomerPickerOpen, manualCustomerSearchKeyword, primaryDraft?.customerSearch]);
+  }, [availableCustomers, isManualCustomerPickerOpen, manualCustomerSearchKeyword, manualCustomerQuery]);
+  const closeManualCustomerPicker = () => {
+    setManualCustomerQuery('');
+    setOpenDraftPicker(null);
+    manualCustomerNameRef.current?.focus();
+  };
   const buildRequestDraftFromExisting = (request = {}) => {
     const requestItems = (request.items || []).length > 0 ? request.items : (request.primaryItem ? [request.primaryItem] : []);
     const customer = customerLookup.get(request.customerId) || request.customer || customers.find(item => item.id === request.customerId) || null;
@@ -1150,7 +1152,7 @@ export function createOrderRequestView(runtime) {
   // check, draft or form never enters this shared, four-scope bounded cache.
   const requestTableEntry=requestProjectionReady?getReadOnlyModuleProjectionEntry('requestTableRows',
     [employee,employees,customers,products,orderRequests,warehouseDispatches,orderRequestWarehouseStatusMaps],requestTableScope):undefined;
-  const editableCurrentDayRows = useMemo(() => !requestRowsReady ? [] : readCompletedModuleProjection(requestTableEntry,()=>sortEditableRequestRows(filteredRequests.flatMap((request) => {
+  const getEditableRequestRows = useCallback((request) => {
     const requestWarehouseStatus = orderRequestWarehouseStatusMaps.byRequestId.get(request.id) || null;
     const requestCustomer = request.customer || customerLookup.get(request.customerId) || null;
     const salesEmpId = resolveRequestSalesEmpId(request);
@@ -1166,7 +1168,10 @@ export function createOrderRequestView(runtime) {
         warehouseDispatchIds: rowWarehouseStatus?.dispatchIds || []
       };
     });
-  }))), [requestTableEntry,requestRowsReady,requestProjectionReady,sortEditableRequestRows, getEditableRequestBaseRows, filteredRequests, orderRequestWarehouseStatusMaps, canEdit, canViewAllRequests, customerLookup, customers, employee?.id, employee?.name, isOwnerAccount, salesEmployeeLookup, salesVisibleEmployeeIdSet]);
+  }, [requestProjectionReady, getEditableRequestBaseRows, orderRequestWarehouseStatusMaps, canEdit, canViewAllRequests, customerLookup, customers, employee?.id, employee?.name, isOwnerAccount, salesEmployeeLookup, salesVisibleEmployeeIdSet]);
+  const editableCurrentDayRows = useMemo(() => !requestRowsReady ? [] : readCompletedModuleProjection(requestTableEntry,
+    () => sortEditableRequestRows(filteredRequests.flatMap(getEditableRequestRows))),
+  [requestTableEntry, requestRowsReady, sortEditableRequestRows, filteredRequests, getEditableRequestRows]);
   const requestListRows = useMemo(() => {
     if (!requestSearchKeyword) return editableCurrentDayRows;
     return editableCurrentDayRows.filter(row => [
@@ -1266,14 +1271,35 @@ export function createOrderRequestView(runtime) {
       || rawStatus.includes('da xuat kho')
       || rawStatus.includes('xuat xong');
   };
+  const requestShareDate = requestFilterDate || requestWorkingDate;
+  const requestShareRows = useMemo(() => {
+    if (!showRequestShareSheet || !requestWritesReady) return [];
+    return sortEditableRequestRows(visibleRequests.filter(request => (
+      request.requestDateKey === requestShareDate
+      && (canViewAllRequests || salesVisibleEmployeeIdSet.has(resolveRequestSalesEmpId(request)))
+    )).flatMap(getEditableRequestRows));
+  }, [showRequestShareSheet, requestWritesReady, visibleRequests, requestShareDate, canViewAllRequests,
+    salesVisibleEmployeeIdSet, getEditableRequestRows, sortEditableRequestRows]);
+  const requestShareEmployees = useMemo(() => {
+    const options = new Map();
+    for (const row of requestShareRows) {
+      const id = row.salesEmpId || '';
+      if (!options.has(id)) options.set(id, { id, name: row.salesName, total: 0, remaining: 0 });
+      const option = options.get(id);
+      option.total++;
+      if (!isOrderRequestRowFullyDispatchedForShare(row)) option.remaining++;
+    }
+    return [...options.values()].sort((a, b) => a.name.localeCompare(b.name, 'vi'));
+  }, [requestShareRows]);
   const getOrderRequestShareData = useMemo(() => {
     let cached = null;
-    return () => {
-      if (cached) return cached;
+    return (sourceRows = editableCurrentDayRows, includeDispatched = false) => {
+      const useDefaultCache = sourceRows === editableCurrentDayRows && !includeDispatched;
+      if (useDefaultCache && cached) return cached;
       const shareableMergedRequestSheetRows = (() => {
     const grouped = new Map();
-    editableCurrentDayRows
-      .filter((row) => !isOrderRequestRowFullyDispatchedForShare(row))
+    sourceRows
+      .filter((row) => includeDispatched || !isOrderRequestRowFullyDispatchedForShare(row))
       .forEach((row, index) => {
         const normalizedRow = {
           id: row.rowKey || `${row.requestId || 'request'}_${row.itemIndex ?? index}`,
@@ -1336,12 +1362,13 @@ export function createOrderRequestView(runtime) {
       compareRows: compareOrderRequestRowsByProduct
       });
       const groupedShareableMergedRequestSheetRows = groupedShareableRequestSheetCustomerGroups.flatMap((group) => group.rows);
-      cached = { groupedShareableRequestSheetCustomerGroups, groupedShareableMergedRequestSheetRows };
-      return cached;
+      const data = { groupedShareableRequestSheetCustomerGroups, groupedShareableMergedRequestSheetRows };
+      if (useDefaultCache) cached = data;
+      return data;
     };
   }, [editableCurrentDayRows]);
-  const getOrderRequestSheetAssetKey = useCallback(() => {
-    const { groupedShareableMergedRequestSheetRows } = getOrderRequestShareData();
+  const getOrderRequestSheetAssetKey = useCallback((shareData = getOrderRequestShareData(), scopeLabel = '') => {
+    const { groupedShareableMergedRequestSheetRows } = shareData;
     if (groupedShareableMergedRequestSheetRows.length === 0) return '';
     const rowFingerprint = groupedShareableMergedRequestSheetRows.map((row) => ({
       id: row.id || '',
@@ -1369,6 +1396,7 @@ export function createOrderRequestView(runtime) {
       date: requestFilterDate || getTodayString(),
       employeeId: employee?.id || '',
       employeeName: employee?.name || '',
+      scopeLabel,
       rows: rowFingerprint
     }));
     return [
@@ -2540,12 +2568,13 @@ export function createOrderRequestView(runtime) {
     setRequestError('');
     setRequestStatus('');
     setOpenDraftPicker(null);
+    setManualCustomerQuery('');
     setQuickProductSearch('');
     setShowForm(true);
   };
 
   const openOrderRequestEditForm = (request) => {
-    if (!request || !canEdit) return;
+    if (!request || !canEditGeneral || !requestWritesReady) return;
     orderEditBaseRef.current = { request, customerConfig: configScopeFingerprint(customerLookup.get(request.customerId) || {}) };
     clearQuickProductSelectionLocks();
     stopOrderVoiceCapture();
@@ -2580,6 +2609,7 @@ export function createOrderRequestView(runtime) {
     setRequestDrafts([createDraft()]);
     setRequestError('');
     setOpenDraftPicker(null);
+    setManualCustomerQuery('');
     setOrderUnitEditor(null);
     setQuickProductSearch('');
   };
@@ -2612,6 +2642,8 @@ export function createOrderRequestView(runtime) {
       return;
     }
     setRequestError('');
+    setOpenDraftPicker(null);
+    setManualCustomerQuery('');
     setOrderFormStage('detail');
   };
 
@@ -2633,6 +2665,9 @@ export function createOrderRequestView(runtime) {
   };
 
   const openRequestTableCell = useCurrentCallback(openOrderCellEditor);
+  const openRequestTableOrder = useCurrentCallback(requestId => {
+    openOrderRequestEditForm(latestOrderRequests.find(request => request.id === requestId));
+  });
   const approveRequestTableRow = useCurrentCallback(updateCustomerPortalOrderApproval);
   const readRequestProductLabel = useCurrentCallback(getOrderRequestRowProductLabel);
   const readRequestNote = useCurrentCallback(getOrderRequestRowNoteText);
@@ -2641,8 +2676,8 @@ export function createOrderRequestView(runtime) {
   const buildOrderRequestSheetFilename = () => `bang-don-dat-hang-${requestFilterDate || getTodayString()}`;
   const orderRequestSheetRowsPerImage = 12;
 
-  const buildOrderRequestSheetPages = () => {
-    const { groupedShareableRequestSheetCustomerGroups, groupedShareableMergedRequestSheetRows } = getOrderRequestShareData();
+  const buildOrderRequestSheetPages = (shareData) => {
+    const { groupedShareableRequestSheetCustomerGroups, groupedShareableMergedRequestSheetRows } = shareData;
     const pages = buildOrderRequestSharePagesByCustomer(
       groupedShareableRequestSheetCustomerGroups,
       orderRequestSheetRowsPerImage
@@ -2650,13 +2685,12 @@ export function createOrderRequestView(runtime) {
     return pages.length ? pages : [groupedShareableMergedRequestSheetRows];
   };
 
-  const renderOrderRequestSheetCanvas = async (rowsForPage = getOrderRequestShareData().groupedShareableMergedRequestSheetRows, pageMeta = {}) => {
+  const renderOrderRequestSheetCanvas = async (rowsForPage, pageMeta, summarySourceRows, scopeLabel) => {
     if (rowsForPage.length === 0) {
       throw new Error('permission_denied');
     }
 
     const rows = rowsForPage;
-    const summarySourceRows = getOrderRequestShareData().groupedShareableMergedRequestSheetRows;
     const summaryRows = Array.from(summarySourceRows.reduce((summaryMap, row) => {
       const product = productLookup.get(row.productId) || {};
       const groupName = row.productGroupName || getOrderRequestMainGroupLabel(product, row.productName || 'Nhóm hàng');
@@ -2819,7 +2853,8 @@ export function createOrderRequestView(runtime) {
     ctx.fillText('BẢNG ĐƠN ĐẶT HÀNG', canvasWidth / 2, 68);
     ctx.font = '700 20px Arial';
     ctx.fillStyle = '#475569';
-    ctx.fillText(`${isSales ? 'Nhân viên kinh doanh' : 'Người lập'}: ${employee?.name || 'Nhân sự'} • ${formatDateLabel(requestFilterDate || getTodayString())}`, canvasWidth / 2, 100);
+    const author = `${isSales ? 'Nhân viên kinh doanh' : 'Người lập'}: ${employee?.name || 'Nhân sự'}`;
+    ctx.fillText([author, formatDateLabel(requestFilterDate || getTodayString()), scopeLabel].filter(Boolean).join(' • '), canvasWidth / 2, 100, tableWidth);
     if (pageMeta.totalPages > 1) {
       ctx.font = '800 18px Arial';
       ctx.fillStyle = '#64748b';
@@ -2937,11 +2972,12 @@ export function createOrderRequestView(runtime) {
     return canvas;
   };
 
-  const prepareOrderRequestSheetBlobs = async ({ reason = 'share_click' } = {}) => {
-    const { groupedShareableMergedRequestSheetRows } = getOrderRequestShareData();
-    const cacheKey = getOrderRequestSheetAssetKey();
+  const prepareOrderRequestSheetBlobs = async ({ reason = 'share_click', shareData = getOrderRequestShareData(), scopeLabel = '' } = {}) => {
+    const { groupedShareableMergedRequestSheetRows } = shareData;
+    const cacheKey = getOrderRequestSheetAssetKey(shareData, scopeLabel);
     if (!cacheKey || groupedShareableMergedRequestSheetRows.length === 0) return [];
-    const expectedBlobCount = buildOrderRequestSheetPages().length;
+    const pages = buildOrderRequestSheetPages(shareData);
+    const expectedBlobCount = pages.length;
 
     const cached = orderRequestSheetAssetCacheRef.current.get(cacheKey);
     if (hasCompleteOrderRequestShareBlobSet(cached?.blobs, expectedBlobCount)) {
@@ -2983,8 +3019,9 @@ export function createOrderRequestView(runtime) {
         reason
       });
       prepareSpan = createPerformanceSpan('share_order_request.prepare', { reason });
-      const blobs = await renderSharePagesSequentially(buildOrderRequestSheetPages(),{
-        render:renderOrderRequestSheetCanvas,encode:canvas=>canvasToBlob(canvas,'image/png'),
+      const blobs = await renderSharePagesSequentially(pages, {
+        render: (rows, meta) => renderOrderRequestSheetCanvas(rows, meta, groupedShareableMergedRequestSheetRows, scopeLabel),
+        encode: canvas => canvasToBlob(canvas, 'image/png'),
       });
       if (!hasCompleteOrderRequestShareBlobSet(blobs, expectedBlobCount)) {
         throw new Error('Không thể chuẩn bị đủ ảnh bảng đơn đặt hàng. Vui lòng thử lại.');
@@ -3037,25 +3074,29 @@ export function createOrderRequestView(runtime) {
   };
 
   const orderRequestShareBusyRef = useRef(false);
-  const handleShareOrderRequestSheet = async () => {
+  const handleShareOrderRequestSheet = async ({ employeeIds, includeDispatched, scopeLabel }) => {
     if (!requestWritesReady) return;
     if (orderRequestShareBusyRef.current) return;
     if (!canShareOrderRequestSheet) {
       setSheetStatus('Bạn chưa được cấp quyền chia sẻ bảng đơn đặt hàng.');
       return;
     }
-    if (getOrderRequestShareData().groupedShareableMergedRequestSheetRows.length === 0) {
-      setSheetStatus(mergedRequestSheetRows.length > 0
-        ? 'Tất cả đơn đặt hàng trong ngày đã xuất kho, không còn đơn mới để chia sẻ.'
-        : 'Chưa có đơn đặt hàng nào để chia sẻ.');
+    if (!showRequestShareSheet || (employeeIds === null && !canViewAllRequests)) return;
+    const selectedIds = new Set(employeeIds);
+    const selectedRows = employeeIds === null ? requestShareRows : requestShareRows.filter(row => selectedIds.has(row.salesEmpId || ''));
+    const shareData = getOrderRequestShareData(selectedRows, includeDispatched);
+    if (shareData.groupedShareableMergedRequestSheetRows.length === 0) {
+      setSheetStatus('Không có dòng hàng nào trong phạm vi đã chọn để chia sẻ.');
       return;
     }
 
     const shareAssetStartedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
     orderRequestShareBusyRef.current = true;
+    setSheetStatus('');
     setIsSheetExporting(true);
     try {
-      const blobs = await prepareOrderRequestSheetBlobs({ reason: 'share_click' });
+      const blobs = await prepareOrderRequestSheetBlobs({ reason: 'share_click', shareData, scopeLabel });
+      onCloseHeaderPanel?.();
       const shareAssetReadyMs = Math.max(0, (typeof performance !== 'undefined' ? performance.now() : Date.now()) - shareAssetStartedAt);
       debugShareImageCache(`order request share assets ready ${Math.round(shareAssetReadyMs)}ms`, {
         readyMs: Math.round(shareAssetReadyMs * 100) / 100,
@@ -3064,7 +3105,7 @@ export function createOrderRequestView(runtime) {
       });
       const result = await shareOrderRequestSheetBlobs(blobs);
 
-      setSheetStatus(result.status === 'partial' ? `Đã chuyển ${result.count}/${result.expectedCount} ảnh, đã yêu cầu tải ${result.savedCount || 0}/${result.expectedCount} ảnh. Bấm Chia sẻ để mở lại đủ bộ ảnh.`
+      setSheetStatus(result.status === 'partial' ? `Đã chuyển ${result.count}/${result.expectedCount} ảnh, đã yêu cầu tải ${result.savedCount || 0}/${result.expectedCount} ảnh. Chọn lại cùng phạm vi để mở đủ bộ ảnh.`
         : ['shared', 'saved', 'downloaded', 'cancelled'].includes(result.status) ? '' : 'Thiết bị này chưa hỗ trợ chia sẻ trực tiếp.');
     } catch (error) {
       setSheetStatus(getFriendlyFirebaseErrorMessage(error, 'Không thể chia sẻ bảng đơn đặt hàng.'));
@@ -3100,6 +3141,10 @@ export function createOrderRequestView(runtime) {
   const handleSubmitOrderRequests = async (e) => {
     e.preventDefault();
     if (isRequestSubmitting || requestSubmittingRef.current) return;
+    if (isEditingRequest && (!canEditGeneral || !requestWritesReady)) {
+      setRequestError('Chưa thể lưu thay đổi đơn đặt. Vui lòng kiểm tra quyền chỉnh sửa và trạng thái đồng bộ.');
+      return;
+    }
 
     if (availableCustomers.length === 0) {
       setRequestError('Chua co khach hang phu hop de len don dat hang.');
@@ -3256,12 +3301,15 @@ export function createOrderRequestView(runtime) {
         customerBranchId: branchRef.branchId,
         customerBranchName: branchRef.branchName,
         customerBranchAddress: branchRef.branchAddress,
-        salesEmpId: requestSalesEmpId,
-        date: requestWorkingDate || getTodayString(),
+        // Edits keep the original sales assignment, order date and payment method.
+        ...(!isEditingRequest && {
+          salesEmpId: requestSalesEmpId,
+          date: requestWorkingDate || getTodayString(),
+          paymentMethod: 'Chuyển khoản',
+        }),
         note: capitalizeFirst(draft.note || '').trim(),
         upfrontPayment,
         depositAmount: upfrontPayment,
-        paymentMethod: 'Chuyển khoản',
         items: normalizedItems,
         totalQuantity,
         totalAmount
@@ -3355,7 +3403,7 @@ export function createOrderRequestView(runtime) {
   }
 
   return (
-    <div className="premium-data-module premium-orders-module premium-order-request-module space-y-4 animate-in fade-in pb-16" data-hd-essential-data-ready={requestRowsReady} aria-busy={!requestRowsReady}>
+    <div className="premium-data-module premium-orders-module premium-order-request-module space-y-2 animate-in fade-in pb-16" data-hd-essential-data-ready={requestRowsReady} aria-busy={!requestRowsReady}>
       {requestStatus && (
         <div role="status" className="flex items-start gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-700">
           <span className="min-w-0 flex-1">{requestStatus}</span>
@@ -3382,76 +3430,63 @@ export function createOrderRequestView(runtime) {
           </button>
         </div>
       )}
-      {hasHiddenTodayRequests && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-700">
-          <span>Đang xem ngày {formatDateLabel(requestFilterDate)}. Hôm nay có {todayRequestCount} đơn mới.</span>
-          <button
-            type="button"
-            onClick={resetOrderRequestFilters}
-            className="rounded-full bg-amber-500 px-4 py-2 text-xs font-black uppercase tracking-wide text-white shadow-sm"
-          >
-            Xem hôm nay
-          </button>
+      <div className="hd-request-totals" role="group" aria-label="Tổng số lượng theo nhóm">
+        {!requestRowsReady ? <span>Đang tổng hợp số lượng…</span> : currentDayGroupQuantitySummary.length > 0 ? (
+          currentDayGroupQuantitySummary.map(group => (
+            <span key={group.groupName}>{group.unitParts.join(' • ')} {group.groupName}</span>
+          ))
+        ) : <span>Chưa có số lượng</span>}
+      </div>
+
+      {showRequestSearchPanel && (
+        <div className="hd-request-search" id="hd-order-request-search"
+          onKeyDown={event => { if (event.key === 'Escape') onCloseHeaderPanel?.(); }}>
+          <Search size={18} aria-hidden="true" />
+          <input type="search" aria-label="Tìm khách hàng, mã hàng" placeholder="Tìm khách hàng, mã hàng"
+            data-hd-search-input="true" value={requestSearch} onChange={event => changeRequestSearch(event.target.value)}
+            enterKeyHint="search" autoFocus />
+          {requestSearch && (
+            <button type="button" aria-label="Xóa tìm kiếm đơn đặt" onClick={() => changeRequestSearch('')}>
+              <X size={16} aria-hidden="true" />
+            </button>
+          )}
         </div>
       )}
 
-      <div className="hd-request-week-hero">
-        <OrderRequestWeek value={requestFilterDate} today={requestWorkingDate} onChange={setRequestFilterDateFromUser} />
-        {requestRowsReady && currentDayGroupQuantitySummary.length > 0 && (
-          <div className="hd-request-summary-mobile" aria-label="Tổng số lượng theo nhóm">
-            {currentDayGroupQuantitySummary.map(group => (
-              <span key={group.groupName} className="rounded-full border px-2.5 py-1 text-xs font-semibold">
-                {group.unitParts.join(' • ')} {group.groupName}
-              </span>
-            ))}
+      {showRequestFilterPanel && (
+        <section className="hd-request-filter-panel" id="hd-order-request-filter" aria-label="Bộ lọc đơn đặt"
+          onKeyDown={event => { if (event.key === 'Escape') onCloseHeaderPanel?.(); }}>
+          <label className="hd-template-field">
+            <span>Nhân viên kinh doanh</span>
+            <select value={requestFilterSalesEmpId} onChange={event => setRequestFilterSalesEmpId(event.target.value)}>
+              <option value="all">Tất cả nhân viên</option>
+              {salesFilterOptions.map(salesEmployee => (
+                <option key={salesEmployee.id} value={salesEmployee.id}>{salesEmployee.name}</option>
+              ))}
+            </select>
+          </label>
+          <div className="hd-request-filter-actions">
+            <button type="button" aria-label="Chọn ngày xem đơn đặt hàng" aria-haspopup="dialog"
+              onClick={() => setShowRequestDateSheet(true)}>
+              {formatDateLabel(requestFilterDate)}
+            </button>
+            <button type="button" onClick={resetOrderRequestFilters}>Đặt lại bộ lọc</button>
           </div>
-        )}
-        <div className="hd-request-toolbar">
-        <button type="button" className="hd-request-toolbar__date" aria-label="Chọn ngày xem đơn đặt hàng"
-          aria-haspopup="dialog" onClick={() => setShowRequestDateSheet(true)}>
-          {formatDateLabel(requestFilterDate)}
-        </button>
-        {canCreate && (
-          <button type="button" onClick={openOrderRequestForm} className="hd-request-toolbar__create">
-            Lên đơn
-          </button>
-        )}
-        {canShareOrderRequestSheet && (
-          <button type="button" onClick={handleShareOrderRequestSheet} disabled={isSheetExporting || !requestWritesReady}
-            aria-label={isSheetExporting ? 'Đang chuẩn bị chia sẻ' : 'Chia sẻ'}
-            className="hd-request-toolbar__share">
-            {isSheetExporting ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
-            Chia sẻ
-          </button>
-        )}
-        </div>
-      </div>
-
-      <div className="hd-request-search">
-        <Search size={18} aria-hidden="true" />
-        <input type="search" aria-label="Tìm khách hàng, mã hàng" placeholder="Tìm khách hàng, mã hàng"
-          data-hd-search-input="true" value={requestSearch} onChange={event => changeRequestSearch(event.target.value)} />
-        {requestSearch && (
-          <button type="button" aria-label="Xóa tìm kiếm đơn đặt" onClick={() => changeRequestSearch('')}>
-            <X size={16} aria-hidden="true" />
-          </button>
-        )}
-      </div>
-      <label className="hd-template-field hd-request-sales-filter">
-        <span>Nhân viên kinh doanh</span>
-          <select
-            value={requestFilterSalesEmpId}
-            onChange={(e) => setRequestFilterSalesEmpId(e.target.value)}
-            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-emerald-500"
-          >
-            <option value="all">Tất cả nhân viên</option>
-            {salesFilterOptions.map((salesEmployee) => (
-              <option key={salesEmployee.id} value={salesEmployee.id}>{salesEmployee.name}</option>
-            ))}
-          </select>
-        </label>
+          {hasHiddenTodayRequests && (
+            <button type="button" className="hd-request-filter-today"
+              onClick={() => setRequestFilterDateFromUser(requestWorkingDate)}>
+              Xem {todayRequestCount} đơn hôm nay
+            </button>
+          )}
+        </section>
+      )}
 
       <div className="hd-request-list bg-white">
+        {canCreate && (
+          <div className="hd-request-toolbar hd-request-creation">
+            <button type="button" onClick={openOrderRequestForm} className="hd-request-toolbar__create">Lên đơn</button>
+          </div>
+        )}
         {!requestRowsReady ? (
           visibleRequestsProjection.error || requestStatusProjection.error
             ? <p role="alert" className="p-4 text-sm text-amber-800">Chưa đối chiếu xong đơn đặt và xuất kho.
@@ -3462,73 +3497,29 @@ export function createOrderRequestView(runtime) {
           {requestRetained&&requestRowsReady&&<p role="status" className="p-3 text-sm text-slate-500">Đang hiển thị bản đã tải trong phiên này. Đang kiểm tra thay đổi ở nền; sửa, duyệt và chia sẻ mở sau khi máy chủ xác nhận.</p>}
           {!requestProjectionReady&&<p role="status" className="p-3 text-sm text-slate-500">Danh sách đơn đã sẵn sàng. Đang đối chiếu xuất kho; sửa đơn và chia sẻ sẽ mở sau khi đối chiếu hoàn tất.</p>}
 
-          {showRequestFilterPanel && (
-            <div className="mt-4 rounded-2xl border border-slate-200 bg-slate-50 p-4">
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-                <div>
-                  <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Lọc theo ngày</label>
-                  <input
-                    type="date"
-                    value={requestFilterDate}
-                    onChange={(e) => setRequestFilterDateFromUser(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-emerald-500"
-                  />
-                </div>
-                <div className="flex items-end">
-                  <button
-                    type="button"
-                    onClick={resetOrderRequestFilters}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50"
-                  >
-                    Đặt lại bộ lọc
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
-
-          <div className="hd-request-card-list mt-4 overflow-x-auto overflow-y-visible rounded-2xl border-2 border-slate-800">
-            <table role="table" className="order-request-summary-table w-full table-fixed text-center text-[10px] sm:text-[11px] md:text-[13px] text-slate-900">
+          <div className="hd-request-table">
+            <table className="order-request-summary-table" aria-label="Danh sách đơn đặt">
               <colgroup>
-                <col style={{ width: '24%' }} />
-                <col style={{ width: '24%' }} />
-                <col style={{ width: '19%' }} />
-                <col style={{ width: '14%' }} />
+                <col style={{ width: '33%' }} />
+                <col style={{ width: '20%' }} />
+                <col style={{ width: '17%' }} />
+                <col style={{ width: '11%' }} />
                 <col style={{ width: '19%' }} />
               </colgroup>
               <thead>
-                <tr className="bg-slate-50">
-                  <th className="border border-slate-800 px-2 py-2 font-black break-words">Tên</th>
-                  <th className="border border-slate-800 px-2 py-2 font-black break-words">Loại</th>
-                  <th className="w-px border border-slate-800 px-1 py-2 font-black whitespace-nowrap">Số lượng</th>
-                  <th className="w-px border border-slate-800 px-1 py-2 font-black whitespace-nowrap">Size</th>
-                  <th className="w-px border border-slate-800 px-1 py-2 font-black whitespace-nowrap">Đơn giá</th>
+                <tr>
+                  <th scope="col">Tên khách hàng</th>
+                  <th scope="col">Loại hàng</th>
+                  <th scope="col">Số lượng</th>
+                  <th scope="col">Size</th>
+                  <th scope="col">Đơn giá</th>
                 </tr>
               </thead>
               <tbody>
-                <tr data-request-summary-row className="bg-gradient-to-r from-amber-50 via-white to-emerald-50">
-                  <td colSpan={5} className="border border-slate-800 px-2 py-2">
-                    <div className="flex flex-nowrap items-center gap-2 overflow-x-auto pb-0.5">
-                      {currentDayGroupQuantitySummary.length > 0 ? (
-                        currentDayGroupQuantitySummary.map((group) => (
-                          <span
-                            key={group.groupName}
-                            className="shrink-0 rounded-full border border-amber-200 bg-white px-3 py-1 text-[11px] font-black text-slate-800 shadow-sm"
-                          >
-                            {group.unitParts.join(' • ')} {group.groupName}
-                          </span>
-                        ))
-                      ) : (
-                        <span className="shrink-0 rounded-full border border-slate-200 bg-white px-3 py-1 text-[11px] font-bold text-slate-400">
-                          Chưa có số lượng
-                        </span>
-                      )}
-                    </div>
-                  </td>
-                </tr>
                 <OrderRequestTableRows mutationsReady={requestWritesReady} visibleRequestSalesGroups={visibleRequestSalesGroups} isOwnerAccount={isOwnerAccount}
                   selectedRowKey={orderCellEditor?.row?.rowKey} canEditGeneral={canEditGeneral&&requestWritesReady} canEditQuantity={canEditQuantity&&requestWritesReady}
                   canEditSizePrice={canEditSizePrice&&requestWritesReady} canDelete={canDelete&&requestWritesReady} openOrderCellEditor={openRequestTableCell}
+                  openOrderEditor={openRequestTableOrder}
                   updateCustomerPortalOrderApproval={approveRequestTableRow} formatOrderRequestBranchLabel={formatOrderRequestBranchLabel}
                   getOrderRequestRowProductLabel={readRequestProductLabel} formatDateLabel={formatDateLabel}
                   getOrderRequestRowNoteText={readRequestNote} formatSheetQuantity={readRequestQuantity}
@@ -3536,9 +3527,6 @@ export function createOrderRequestView(runtime) {
               </tbody>
             </table>
           </div>
-          {canManage && (
-            <p className="mt-3 text-[11px] text-slate-400">Bấm đúng ô cần sửa. Nút xóa nằm trong bảng sửa của ô đã chọn.</p>
-          )}
           <CoreRowPager page={requestRowPage} onChange={offset => setRequestDisplayPage({ scope: requestDisplayScope, offset })} />
           {(requestSearchKeyword ? requestListRows.length === 0 : filteredRequests.length === 0) && (
             <div className="mt-4 rounded-2xl border border-dashed border-slate-200 px-4 py-6 text-center text-sm text-slate-400">
@@ -3571,6 +3559,13 @@ export function createOrderRequestView(runtime) {
         />
       )}
 
+      {showRequestShareSheet && <OrderRequestShareSheet
+        dateLabel={formatDateLabel(requestShareDate)} employees={requestShareEmployees}
+        initialEmployeeId={requestFilterSalesEmpId === 'all' ? undefined : requestFilterSalesEmpId}
+        canShareCompany={canViewAllRequests} isReady={requestWritesReady} isPreparing={isSheetExporting}
+        status={sheetStatus} onClose={onCloseHeaderPanel} onShare={handleShareOrderRequestSheet}
+      />}
+
       {showRequestDateSheet && <OrderRequestDateSheet
         value={requestFilterDate} today={requestWorkingDate}
         onClose={() => setShowRequestDateSheet(false)}
@@ -3578,30 +3573,33 @@ export function createOrderRequestView(runtime) {
       />}
 
       {showForm && (
-        <div className="hd-order-request-modal-layer hd-modal-layer fixed inset-0 z-[120] isolate bg-black/60 flex items-start justify-center px-2 pt-[calc(env(safe-area-inset-top)+0.25rem)] pb-[calc(env(safe-area-inset-bottom)+0.5rem)] sm:p-4" data-hd-modal-root="true">
+        <div className="hd-order-request-modal-layer hd-modal-layer fixed inset-0 z-[120] isolate bg-black/60 flex items-start justify-center px-2 pt-[calc(env(safe-area-inset-top)+0.25rem)] pb-[calc(env(safe-area-inset-bottom)+0.5rem)] sm:p-4" data-hd-modal-root="true" data-request-editing={isEditingRequest || undefined}>
           <div className="hd-order-request-modal-panel hd-modal-surface relative z-[121] flex min-h-0 w-full max-w-5xl flex-col bg-white rounded-[28px] shadow-2xl overflow-hidden" role="dialog" aria-modal="true" data-manual-order-step={isManualSetupStage ? 'products' : isCompactManualDetailStage ? 'review' : undefined} aria-label={isEditingRequest ? 'Chỉnh sửa đơn đặt hàng' : 'Lên đơn đặt hàng'}>
-            <div className={`hd-pdf-request-entry-title shrink-0 border-b border-gray-100 flex items-start justify-between gap-4 ${(isCompactManualDetailStage || isManualSetupStage) ? 'px-4 py-2.5' : 'px-5 py-4'}`}>
-              <div className="min-w-0">
-                <p className="text-[11px] uppercase tracking-[0.16em] font-bold text-emerald-600">{isEditingRequest ? 'Chỉnh sửa đơn đặt hàng' : 'Lên đơn đặt'}</p>
-                {(isEditingRequest || isModeSelectionStage || orderEntryMode === 'voice') && (
-                  <p className="text-xs text-slate-500 mt-2">
-                    {isEditingRequest
-                      ? 'Bạn có thể sửa khách, mặt hàng, số lượng, giá hoặc ghi chú rồi lưu lại.'
-                      : isModeSelectionStage
+            {!isEditingRequest && (
+              <div className={`hd-pdf-request-entry-title shrink-0 border-b border-gray-100 flex items-start justify-between gap-4 ${(isCompactManualDetailStage || isManualSetupStage) ? 'px-4 py-2.5' : 'px-5 py-4'}`}>
+                <div className="min-w-0">
+                  <p className="text-[11px] uppercase tracking-[0.16em] font-bold text-emerald-600">Lên đơn đặt</p>
+                  {(isModeSelectionStage || orderEntryMode === 'voice') && (
+                    <p className="text-xs text-slate-500 mt-2">
+                      {isModeSelectionStage
                         ? 'Chọn cách lên đơn để bắt đầu thao tác nhanh hơn.'
                         : 'AI sẽ hỗ trợ nghe cả đơn và tự tách khách hàng, mặt hàng, size, số lượng và giá.'}
-                  </p>
-                )}
+                    </p>
+                  )}
+                </div>
+                <button type="button" onClick={closeOrderRequestForm} aria-label="Đóng biểu mẫu lên đơn" className={`${isCompactManualDetailStage ? 'h-8 w-8' : 'h-9 w-9'} rounded-full bg-slate-100 text-slate-500 flex items-center justify-center hover:bg-slate-200`}>
+                  <X size={16} />
+                </button>
               </div>
-              <button type="button" onClick={closeOrderRequestForm} aria-label="Đóng biểu mẫu lên đơn" className={`${isCompactManualDetailStage ? 'h-8 w-8' : 'h-9 w-9'} rounded-full bg-slate-100 text-slate-500 flex items-center justify-center hover:bg-slate-200`}>
-                <X size={16} />
-              </button>
-            </div>
+            )}
 
             {!isEditingRequest && (isManualSetupStage || isCompactManualDetailStage) && (
               <ol className="hd-request-steps" aria-label="Các bước lên đơn">
-                <li aria-current={isManualSetupStage ? 'step' : undefined}><span aria-hidden="true">1</span> Sản phẩm</li>
-                <li aria-current={isCompactManualDetailStage ? 'step' : undefined}><span aria-hidden="true">2</span> Xác nhận</li>
+                {['Khách hàng', 'Chọn SP', 'Số lượng'].map((label, index) => (
+                  <li key={label} aria-current={manualOrderStep === index + 1 ? 'step' : undefined}>
+                    <span aria-hidden="true">{index + 1}</span>{label}
+                  </li>
+                ))}
               </ol>
             )}
             <form onSubmit={handleSubmitOrderRequests} className="flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -3640,45 +3638,61 @@ export function createOrderRequestView(runtime) {
               {isManualSetupStage && primaryDraft && primaryDraftItem && (
                 <div className="hd-modal-body min-h-0 flex-1 overflow-y-auto space-y-2 bg-slate-50 px-2 pb-2 pt-1.5 sm:px-3 sm:pb-3 sm:pt-2">
                   <div className="space-y-3 rounded-2xl bg-white px-2 py-2 shadow-sm sm:px-3">
-                    <div className="hd-order-request-setup-customer relative space-y-1.5">
-                      <label htmlFor="order-request-manual-customer" className="block text-[11px] font-bold uppercase text-gray-500">Họ tên khách hàng</label>
-                      <div className={`hd-order-request-customer-search flex h-11 w-full items-center gap-2 rounded-xl border px-3 text-sm font-semibold transition-colors duration-200 focus-within:border-emerald-500 ${primaryDraft.customerId ? 'border-emerald-300 bg-emerald-50/40' : 'border-gray-200 bg-white'}`}>
-                        {primaryDraft.customerId ? <span className="hd-request-customer-mark" aria-hidden="true">{(primaryDraft.customerSearch || "").trim().split(/\s+/).slice(-2).map(word => word[0]).join("").toLocaleUpperCase("vi-VN")}</span> : <Search size={15} className="shrink-0 text-emerald-600" />}
-                        <input
-                          id="order-request-manual-customer"
-                          data-hd-search-input="true"
-                          type="text"
-                          value={primaryDraft.customerSearch || ''}
-                          onFocus={(event) => {
-                            setOpenDraftPicker(manualCustomerPickerKey);
-                            event.currentTarget.select();
-                          }}
-                          onClick={() => setOpenDraftPicker(manualCustomerPickerKey)}
-                          onChange={(e) => updateDraft(primaryDraft.localId, {
-                            customerId: '',
-                            customerSearch: capitalizeFirstPreservingSpacing(e.target.value)
-                          })}
-                          className="hd-order-request-customer-search-input min-w-0 flex-1 border-0 bg-transparent p-0 text-sm font-semibold text-slate-900 outline-none placeholder:text-gray-400 focus:border-0 focus:ring-0"
-                          placeholder="Chọn hoặc tìm khách hàng"
-                        />
-                        {primaryDraft.customerSearch && (
-                          <button
-                            type="button"
-                            onMouseDown={(event) => event.preventDefault()}
-                            onClick={() => {
-                              updateDraft(primaryDraft.localId, { customerId: '', customerSearch: '' });
+                    <div className="hd-order-request-setup-customer relative space-y-1.5"
+                      onKeyDown={event => {
+                        if (event.key === 'Escape' && isManualCustomerPickerOpen) {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          closeManualCustomerPicker();
+                        }
+                      }}>
+                      {primaryDraft.customerId ? (
+                        <button type="button" ref={manualCustomerNameRef} className="hd-order-request-customer-current"
+                          aria-expanded={isManualCustomerPickerOpen} aria-controls="order-request-manual-customer-options"
+                          onClick={() => {
+                            if (isManualCustomerPickerOpen) {
+                              closeManualCustomerPicker();
+                            } else {
+                              setManualCustomerQuery('');
                               setOpenDraftPicker(manualCustomerPickerKey);
-                            }}
-                            className="hd-order-request-customer-change shrink-0 rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
-                            aria-label={primaryDraft.customerId ? "Đổi khách hàng" : "Xóa tên khách đang tìm"}
-                          >
-                            {primaryDraft.customerId ? "Đổi" : <X size={15} />}
-                          </button>
-                        )}
-                        {isManualCustomerPickerOpen ? <ChevronUp size={16} className="text-gray-400 shrink-0" /> : <ChevronDown size={16} className="text-gray-400 shrink-0" />}
-                      </div>
+                            }
+                          }}>
+                          <span className="hd-order-request-customer-icon" aria-hidden="true"><UserRound size={17} /></span>
+                          <span>{primarySelectedCustomer?.name || primaryDraft.customerSearch}</span>
+                          {isManualCustomerPickerOpen ? <ChevronUp size={16} aria-hidden="true" /> : <ChevronDown size={16} aria-hidden="true" />}
+                        </button>
+                      ) : (
+                        <label htmlFor="order-request-manual-customer" className="block text-[11px] font-bold uppercase text-gray-500">Họ tên khách hàng</label>
+                      )}
+                      {(!primaryDraft.customerId || isManualCustomerPickerOpen) && (
+                        <div className="hd-order-request-customer-search flex h-11 w-full items-center gap-2 rounded-xl border border-gray-200 bg-white px-3 text-sm font-semibold transition-colors focus-within:border-emerald-500">
+                          <Search size={15} aria-hidden="true" className="shrink-0 text-emerald-600" />
+                          <input
+                            ref={manualCustomerInputRef}
+                            id="order-request-manual-customer"
+                            data-hd-search-input="true"
+                            type="text"
+                            aria-label={primaryDraft.customerId ? 'Tìm khách hàng' : undefined}
+                            value={manualCustomerQuery}
+                            onFocus={() => setOpenDraftPicker(manualCustomerPickerKey)}
+                            onClick={() => setOpenDraftPicker(manualCustomerPickerKey)}
+                            onChange={event => setManualCustomerQuery(event.target.value)}
+                            className="hd-order-request-customer-search-input min-w-0 flex-1 border-0 bg-transparent p-0 text-sm font-semibold text-slate-900 outline-none placeholder:text-gray-400 focus:border-0 focus:ring-0"
+                            placeholder="Chọn hoặc tìm khách hàng"
+                            autoFocus={Boolean(primaryDraft.customerId)}
+                          />
+                          {manualCustomerQuery && (
+                            <button type="button" aria-label="Xóa tên khách đang tìm"
+                              onMouseDown={event => event.preventDefault()}
+                              onClick={() => { setManualCustomerQuery(''); manualCustomerInputRef.current?.focus(); }}
+                              className="shrink-0 rounded-full p-1 text-slate-500 hover:bg-slate-100">
+                              <X size={15} aria-hidden="true" />
+                            </button>
+                          )}
+                        </div>
+                      )}
                       {isManualCustomerPickerOpen && (
-                        <div className="mt-1.5 overflow-hidden rounded-xl border border-emerald-100 bg-white shadow-lg" role="listbox" aria-label="Gợi ý khách hàng">
+                        <div id="order-request-manual-customer-options" className="mt-1.5 overflow-hidden rounded-xl border border-emerald-100 bg-white shadow-lg" role="listbox" aria-label="Gợi ý khách hàng">
                           <div className="max-h-[min(40dvh,20rem)] space-y-0.5 overflow-y-auto p-1.5">
                             {manualFilteredCustomers.map(customer => {
                               const isSelectedCustomer = primaryDraft.customerId === customer.id;
@@ -3687,10 +3701,9 @@ export function createOrderRequestView(runtime) {
                                   key={customer.id}
                                   type="button"
                                   onClick={() => {
-                                    handleCustomerChange(primaryDraft.localId, customer.id);
-                                    setOpenDraftPicker(null);
+                                    if (!isSelectedCustomer) handleCustomerChange(primaryDraft.localId, customer.id);
+                                    closeManualCustomerPicker();
                                   }}
-                                  aria-pressed={isSelectedCustomer}
                                   aria-selected={isSelectedCustomer}
                                   role="option"
                                   className={`flex w-full touch-manipulation items-center gap-2 rounded-lg border px-2.5 py-1.5 text-left transition-colors duration-200 ${isSelectedCustomer ? 'border-emerald-300 bg-emerald-50 text-emerald-900' : 'border-transparent text-slate-900 hover:bg-slate-50'}`}
@@ -3716,7 +3729,7 @@ export function createOrderRequestView(runtime) {
                     </div>
 
                     {primarySelectedCustomer ? (
-                      <div className="space-y-3">
+                      <div className="space-y-2">
                         {primaryCustomerBranches.length > 0 && (
                           <label className="block text-xs font-semibold text-slate-600">
                             Chi nhánh đặt hàng
@@ -3733,14 +3746,7 @@ export function createOrderRequestView(runtime) {
                             </select>
                           </label>
                         )}
-                        <div className="hd-order-request-product-title flex flex-wrap items-center justify-between gap-1.5">
-                            <label className="block text-[11px] font-bold uppercase text-gray-500">SP khách lấy</label>
-                            <p aria-live="polite" className="text-[11px] font-semibold text-slate-500">
-                              {pendingQuickProductSelectionKeys.size > 0
-                                ? 'Đang cập nhật sản phẩm đã chọn...'
-                                : `${selectedQuickVariantKeys.size} sản phẩm đã chọn`}
-                            </p>
-                        </div>
+                        <h3 className="hd-order-request-product-title text-[11px] font-bold uppercase text-gray-500">SP khách lấy</h3>
 
                         {manualFixedProductVariantOptions.length > 0 ? (
                           <div className="hd-order-request-setup-products grid gap-2 sm:grid-cols-2">
@@ -3831,7 +3837,7 @@ export function createOrderRequestView(runtime) {
 
               {isOrderDetailStage && (
                 <>
-              <div className={`hd-modal-body min-h-0 flex-1 overflow-y-auto bg-slate-50 ${isCompactManualDetailStage ? 'space-y-2 px-2 pt-1.5 pb-3' : 'space-y-4 p-5'}`}>
+              <div className={`hd-modal-body min-h-0 flex-1 overflow-y-auto bg-slate-50 ${isCompactManualDetailStage ? 'space-y-2 px-2 pt-1.5 pb-3' : isEditingRequest ? 'p-2.5 sm:p-4' : 'space-y-4 p-5'}`}>
                 {orderVoiceStatus && (
                   <div role="status" className="flex items-start gap-2 rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm font-semibold text-sky-700">
                     <span className="min-w-0 flex-1">{orderVoiceStatus}</span>
@@ -3874,16 +3880,10 @@ export function createOrderRequestView(runtime) {
                       ? searchCustomerRecords(availableCustomers, draft.customerSearch || '')
                       : availableCustomers;
                     return (
-                      <div key={draft.localId} className={`rounded-3xl border border-emerald-100 bg-white shadow-sm ${isCompactManualDetailStage ? 'overflow-hidden' : 'p-4 space-y-4'}`}>
+                      <div key={draft.localId} className={`rounded-3xl border border-emerald-100 bg-white shadow-sm ${isCompactManualDetailStage ? 'overflow-hidden' : isEditingRequest ? 'p-2.5 space-y-3 sm:p-4' : 'p-4 space-y-4'}`}>
                         {isCompactManualDetailStage ? (
                           <div className="hd-order-request-confirm-customer border-b border-emerald-100 bg-emerald-50/70 px-3 py-2.5">
-                            <span className="hd-request-customer-mark" aria-hidden="true">
-                              {String(selectedCustomer?.name || "").trim().split(/\s+/).slice(-2).map(word => word[0]).join("").toLocaleUpperCase("vi-VN")}
-                            </span>
-                            <div className="min-w-0">
-                              <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-emerald-600">Họ tên khách</p>
-                              <p className="mt-0.5 text-base font-black text-slate-900">{selectedCustomer?.name || 'Chưa chọn khách hàng'}</p>
-                            </div>
+                            <p className="min-w-0 break-words text-base font-bold text-slate-900">{selectedCustomer?.name || 'Chưa chọn khách hàng'}</p>
                             {customerBranches.length > 0 && (
                               <select
                                 value={draft.branchId || ''}
@@ -3901,6 +3901,7 @@ export function createOrderRequestView(runtime) {
                           </div>
                         ) : (
                           <>
+                        {!isEditingRequest && (
                         <div className="flex flex-wrap items-start justify-end gap-3">
                           <div className="flex flex-wrap items-center gap-2">
                             {orderEntryMode === 'voice' && (
@@ -3928,28 +3929,40 @@ export function createOrderRequestView(runtime) {
                                     : 'Ghi âm cả đơn'}
                               </button>
                             )}
-                            {!isEditingRequest && requestDrafts.length > 1 && (
+                            {requestDrafts.length > 1 && (
                               <button type="button" onClick={() => removeRequestDraft(draft.localId)} className="rounded-full border border-red-200 px-3 py-1.5 text-[11px] font-bold text-red-500 hover:bg-red-50">
                                 Xóa khách
                               </button>
                             )}
                           </div>
                         </div>
+                        )}
 
                         <div className="space-y-2 relative">
-                          <label className="block text-[11px] font-bold uppercase text-gray-500">Họ tên khách</label>
-                          <button
-                            type="button"
-                            onClick={() => setOpenDraftPicker(prev => prev === customerPickerKey ? null : customerPickerKey)}
-                            className="w-full border border-gray-200 bg-white rounded-xl px-3 py-3 text-sm font-semibold outline-none focus:ring-2 focus:ring-emerald-500 flex items-center justify-between gap-3 text-left"
-                          >
-                            <span className={selectedCustomer ? 'text-slate-900' : 'text-gray-400'}>
-                              {selectedCustomer ? selectedCustomer.name : '-- Chọn khách hàng --'}
-                            </span>
-                            {isCustomerPickerOpen ? <ChevronUp size={16} className="text-gray-400 shrink-0" /> : <ChevronDown size={16} className="text-gray-400 shrink-0" />}
-                          </button>
+                          {!isEditingRequest && <label className="block text-[11px] font-bold uppercase text-gray-500">Họ tên khách</label>}
+                          <div className={isEditingRequest ? "flex items-start gap-2" : undefined}>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (isEditingRequest && !isCustomerPickerOpen) updateDraft(draft.localId, { customerSearch: '' });
+                                setOpenDraftPicker(isCustomerPickerOpen ? null : customerPickerKey);
+                              }}
+                              aria-expanded={isCustomerPickerOpen}
+                              className={`flex w-full items-center justify-between gap-3 rounded-xl border px-3 py-3 text-left text-sm font-semibold outline-none focus:ring-2 focus:ring-emerald-500 ${isEditingRequest ? 'min-w-0 border-emerald-100 bg-emerald-50/70' : 'border-gray-200 bg-white'}`}
+                            >
+                              <span className={`min-w-0 break-words ${selectedCustomer ? 'text-slate-900' : 'text-gray-400'}`}>
+                                {selectedCustomer ? selectedCustomer.name : '-- Chọn khách hàng --'}
+                              </span>
+                              {isCustomerPickerOpen ? <ChevronUp size={16} className="text-gray-400 shrink-0" /> : <ChevronDown size={16} className="text-gray-400 shrink-0" />}
+                            </button>
+                            {isEditingRequest && (
+                              <button type="button" onClick={closeOrderRequestForm} aria-label="Đóng bảng sửa đơn đặt" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-600 hover:bg-slate-200">
+                                <X size={17} aria-hidden="true" />
+                              </button>
+                            )}
+                          </div>
                           {isCustomerPickerOpen && (
-                            <div className="absolute left-0 right-0 top-[calc(100%+6px)] z-30 rounded-2xl border border-emerald-100 bg-white shadow-xl overflow-hidden">
+                            <div data-request-edit-picker={isEditingRequest || undefined} className="absolute left-0 right-0 top-[calc(100%+6px)] z-30 rounded-2xl border border-emerald-100 bg-white shadow-xl overflow-hidden">
                               <div className="p-3 border-b border-gray-100">
                                 <div className="flex items-center gap-2 rounded-xl border border-emerald-100 bg-emerald-50 px-3 py-2">
                                   <Search size={14} className="text-emerald-600 shrink-0" />
@@ -3986,9 +3999,9 @@ export function createOrderRequestView(runtime) {
                           )}
                         </div>
 
-                        {selectedCustomer && (
+                        {selectedCustomer && (!isEditingRequest || customerBranches.length > 0) && (
                           <div className="space-y-2 rounded-2xl border border-slate-100 bg-slate-50 px-3 py-3 text-xs text-slate-600">
-                            <p>{selectedCustomer.phone || 'Chưa có số điện thoại'}{selectedCustomer.address ? ` • ${selectedCustomer.address}` : ''}</p>
+                            {!isEditingRequest && <p>{selectedCustomer.phone || 'Chưa có số điện thoại'}{selectedCustomer.address ? ` • ${selectedCustomer.address}` : ''}</p>}
                             {customerBranches.length > 0 && (
                               <div className="space-y-1">
                                 <label className="block text-[10px] font-black uppercase tracking-[0.14em] text-sky-600">Chi nhánh lấy hàng</label>
@@ -4014,14 +4027,14 @@ export function createOrderRequestView(runtime) {
                           </>
                         )}
 
-                        <div className={isCompactManualDetailStage ? 'hd-order-request-confirm-items bg-white overflow-hidden' : 'rounded-2xl border border-slate-300 bg-white overflow-hidden'}>
+                        <div data-request-edit-items={isEditingRequest || undefined}
+                          className={isCompactManualDetailStage ? 'hd-order-request-confirm-items bg-white overflow-hidden' : 'rounded-2xl border border-slate-300 bg-white overflow-hidden'}>
                           {isCompactManualDetailStage && (
                             <div className="hd-order-review-caption">
                               <h3>Hàng đặt</h3>
-                              <span>{draft.items?.length || 0} mặt hàng</span>
                             </div>
                           )}
-                          {!isCompactManualDetailStage && (
+                          {!isCompactManualDetailStage && !isEditingRequest && (
                           <div className="border-b border-slate-300 bg-slate-50 px-4 py-3 text-center">
                             <p className="text-lg font-black text-slate-900">
                               {selectedCustomer?.name || 'Khách hàng'}
@@ -4029,9 +4042,10 @@ export function createOrderRequestView(runtime) {
                           </div>
                           )}
 
-                          <div className={isCompactManualDetailStage ? 'overflow-visible' : 'overflow-x-auto'}>
+                          <div data-request-edit-scroller={isEditingRequest || undefined} className={isCompactManualDetailStage ? 'overflow-visible' : 'overflow-x-auto'}>
                             <div className={isCompactManualDetailStage ? 'w-full min-w-0' : 'min-w-[780px]'}>
-                              <div className={`grid ${isCompactManualDetailStage ? 'hd-order-review-columns grid-cols-[minmax(0,1.75fr)_minmax(66px,0.6fr)_minmax(68px,0.62fr)] text-[10.5px]' : 'grid-cols-[minmax(260px,2.25fr)_minmax(120px,1fr)_minmax(120px,1fr)_minmax(140px,1fr)_minmax(160px,1fr)] text-[13px]'} bg-slate-100 text-center font-black text-slate-900`}>
+                              <div data-request-edit-columns={isEditingRequest || undefined}
+                                className={`grid ${isCompactManualDetailStage ? 'hd-order-review-columns grid-cols-[minmax(0,1.75fr)_minmax(66px,0.6fr)_minmax(68px,0.62fr)] text-[10.5px]' : 'grid-cols-[minmax(260px,2.25fr)_minmax(120px,1fr)_minmax(120px,1fr)_minmax(140px,1fr)_minmax(160px,1fr)] text-[13px]'} bg-slate-100 text-center font-black text-slate-900`}>
                                 <div className={isCompactManualDetailStage ? 'border-r border-slate-300 px-1.5 py-2 leading-tight' : 'border-r border-slate-300 px-3 py-3'}>Loại hàng đặt</div>
                                 <div className={isCompactManualDetailStage ? 'border-r border-slate-300 px-1.5 py-2 leading-tight' : 'border-r border-slate-300 px-3 py-3'}>Số lượng</div>
                                 <div className={isCompactManualDetailStage ? 'px-1.5 py-2 leading-tight' : 'border-r border-slate-300 px-3 py-3'}>
@@ -4120,7 +4134,8 @@ export function createOrderRequestView(runtime) {
 
                             return (
                               <div key={item.localItemId} className={`border-t border-slate-300 bg-white ${isCompactManualDetailStage ? "hd-order-request-confirm-item" : ""}`}>
-                                <div className={`grid ${isCompactManualDetailStage ? 'hd-order-review-line grid-cols-[minmax(0,1.75fr)_minmax(66px,0.6fr)_minmax(68px,0.62fr)]' : 'grid-cols-[minmax(260px,2.25fr)_minmax(120px,1fr)_minmax(120px,1fr)_minmax(140px,1fr)_minmax(160px,1fr)]'}`}>
+                                <div data-request-edit-line={isEditingRequest || undefined}
+                                  className={`grid ${isCompactManualDetailStage ? 'hd-order-review-line grid-cols-[minmax(0,1.75fr)_minmax(66px,0.6fr)_minmax(68px,0.62fr)]' : 'grid-cols-[minmax(260px,2.25fr)_minmax(120px,1fr)_minmax(120px,1fr)_minmax(140px,1fr)_minmax(160px,1fr)]'}`}>
                                   <div className={isCompactManualDetailStage ? 'hd-order-review-product relative min-w-0 border-r border-slate-200 p-1' : 'relative border-r border-slate-200 p-2'}>
                                     <div className={(hasFixedAttribute || hasAttributeSelection) ? `grid items-stretch ${isCompactManualDetailStage ? 'grid-cols-[minmax(0,1fr)_minmax(62px,0.62fr)] gap-1.5' : 'grid-cols-[minmax(0,1fr)_minmax(118px,0.72fr)] gap-2'}` : ''}>
                                       <button
@@ -4156,7 +4171,7 @@ export function createOrderRequestView(runtime) {
                                     )}
                                     </div>
                                     {isAttributePickerOpen && hasAttributeSelection && (
-                                      <div className="absolute right-1 top-[calc(100%+6px)] z-30 min-w-36 overflow-hidden rounded-2xl border border-sky-100 bg-white p-2 shadow-xl">
+                                      <div data-request-edit-picker={isEditingRequest || undefined} className="absolute right-1 top-[calc(100%+6px)] z-30 min-w-36 overflow-hidden rounded-2xl border border-sky-100 bg-white p-2 shadow-xl">
                                         <p className="px-2 pb-1 text-[10px] font-black uppercase tracking-wide text-sky-600">Thuộc tính</p>
                                         {attributeVariantOptions.map((variant) => {
                                           const isSelectedAttribute = normalizeLookupText(variant.attributeLabel) === normalizeLookupText(fixedAttributeLabel);
@@ -4177,7 +4192,7 @@ export function createOrderRequestView(runtime) {
                                       </div>
                                     )}
                                     {isProductPickerOpen && (
-                                      <div className="absolute left-2 right-2 top-[calc(100%+6px)] z-20 rounded-2xl border border-emerald-100 bg-white shadow-xl overflow-hidden">
+                                      <div data-request-edit-picker={isEditingRequest || undefined} className="absolute left-2 right-2 top-[calc(100%+6px)] z-20 rounded-2xl border border-emerald-100 bg-white shadow-xl overflow-hidden">
                                         <div className="p-3 border-b border-gray-100">
                                           <div className="flex items-center gap-2 rounded-xl border border-emerald-100 bg-emerald-50 px-3 py-2">
                                             <Search size={14} className="text-emerald-600 shrink-0" />
@@ -4245,19 +4260,19 @@ export function createOrderRequestView(runtime) {
                                     )}
                                   </div>
 
-                                  <div className={isCompactManualDetailStage ? 'hd-order-review-quantity border-r border-slate-200 p-1' : 'border-r border-slate-200 p-2'}>
+                                  <div data-request-edit-label={isEditingRequest ? 'Số lượng' : undefined} className={isCompactManualDetailStage ? 'hd-order-review-quantity border-r border-slate-200 p-1' : 'border-r border-slate-200 p-2'}>
                                     <input
                                       type="text"
                                       inputMode="decimal"
                                       value={item.quantity}
-                                      aria-label={isCompactManualDetailStage && selectedProduct ? 'Số lượng ' + selectedProduct.name : undefined}
+                                      aria-label={(isCompactManualDetailStage || isEditingRequest) && selectedProduct ? 'Số lượng ' + selectedProduct.name : undefined}
                                       onChange={(e) => updateDraftItem(draft.localId, item.localItemId, { quantity: e.target.value })}
                                       className={`w-full rounded-xl border border-gray-200 bg-white text-center outline-none focus:ring-2 focus:ring-emerald-500 ${isCompactManualDetailStage ? 'h-[42px] px-1.5 text-xs' : 'h-[52px] px-3 text-sm'}`}
                                       placeholder="Số lượng"
                                     />
                                   </div>
 
-                                  <div className={isCompactManualDetailStage ? 'hd-order-review-unit p-1' : 'border-r border-slate-200 p-2'}>
+                                  <div data-request-edit-label={isEditingRequest ? 'Đơn vị' : undefined} className={isCompactManualDetailStage ? 'hd-order-review-unit p-1' : 'border-r border-slate-200 p-2'}>
                                     <button
                                       type="button"
                                       onClick={() => openDraftItemUnitEditor(draft, item)}
@@ -4273,22 +4288,27 @@ export function createOrderRequestView(runtime) {
 
                                   {!isCompactManualDetailStage && (
                                     <>
-                                      <div className="border-r border-slate-200 p-2">
+                                      <div data-request-edit-label={isEditingRequest ? 'Size' : undefined} className="border-r border-slate-200 p-2">
                                         <input
                                           type="text"
-                                          value={fixedSizeLabel}
-                                          readOnly
-                                          className="h-[52px] w-full cursor-default rounded-xl border border-sky-100 bg-sky-50 px-3 text-center text-sm font-semibold text-sky-800 outline-none"
+                                          aria-label="Size"
+                                          value={isEditingRequest ? item.weightKg : fixedSizeLabel}
+                                          readOnly={!isEditingRequest}
+                                          onChange={event => updateDraftItem(draft.localId, item.localItemId, { weightKg: event.target.value })}
+                                          className="h-[52px] w-full rounded-xl border border-sky-100 bg-sky-50 px-3 text-center text-sm font-semibold text-sky-800 read-only:cursor-default"
                                           placeholder="Theo cấu hình"
                                         />
                                       </div>
 
-                                      <div className="p-2">
+                                      <div data-request-edit-label={isEditingRequest ? 'Đơn giá' : undefined} className="p-2">
                                         <input
                                           type="tel"
+                                          inputMode="numeric"
+                                          aria-label="Đơn giá"
                                           value={formatInputCurrency(item.unitPrice)}
-                                          readOnly
-                                          className="h-[52px] w-full cursor-default rounded-xl border border-emerald-100 bg-emerald-50 px-3 text-center text-sm font-semibold text-emerald-800 outline-none"
+                                          readOnly={!isEditingRequest}
+                                          onChange={event => updateDraftItem(draft.localId, item.localItemId, { unitPrice: parseInputCurrency(event.target.value) })}
+                                          className="h-[52px] w-full rounded-xl border border-emerald-100 bg-emerald-50 px-3 text-center text-sm font-semibold text-emerald-800 read-only:cursor-default"
                                           placeholder="0 đ"
                                         />
                                       </div>
@@ -4360,7 +4380,7 @@ export function createOrderRequestView(runtime) {
                           )}
                         </div>
 
-                        <div className={isCompactManualDetailStage ? 'hd-order-request-confirm-meta grid grid-cols-[minmax(0,1fr)_minmax(118px,0.72fr)] gap-2 border-t border-slate-200 bg-white px-3 py-2.5' : 'grid grid-cols-[minmax(0,1fr)_minmax(150px,0.35fr)] gap-3'}>
+                        <div className={isCompactManualDetailStage ? 'hd-order-request-confirm-meta grid grid-cols-[minmax(0,1fr)_minmax(118px,0.72fr)] gap-2 border-t border-slate-200 bg-white px-3 py-2.5' : isEditingRequest ? 'grid grid-cols-[minmax(0,1fr)_minmax(104px,0.6fr)] gap-2' : 'grid grid-cols-[minmax(0,1fr)_minmax(150px,0.35fr)] gap-3'}>
                           <div className="space-y-2">
                             <label className="block text-[11px] font-bold uppercase text-gray-500">{isCompactManualDetailStage ? 'Ghi chú' : 'Ghi chú chung'}</label>
                             <input
@@ -4393,10 +4413,10 @@ export function createOrderRequestView(runtime) {
                 className={`hd-modal-actions shrink-0 border-t border-slate-200 bg-white space-y-3 ${
                   isCompactManualDetailStage
                     ? 'relative z-[130] rounded-t-3xl px-3 py-2 pb-2 shadow-[0_-18px_36px_rgba(15,23,42,0.16)]'
-                    : 'p-4 pb-[calc(env(safe-area-inset-bottom)+28px)]'
+                    : isEditingRequest ? 'px-3 py-2' : 'p-4 pb-[calc(env(safe-area-inset-bottom)+28px)]'
                 }`}
               >
-                {!isCompactManualDetailStage && (
+                {!isCompactManualDetailStage && !isEditingRequest && (
                 <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 grid grid-cols-2 md:grid-cols-5 gap-3">
                   <div>
                     <p className="text-[10px] uppercase font-bold text-slate-400 mb-1">Khách</p>
@@ -4448,12 +4468,9 @@ export function createOrderRequestView(runtime) {
                   <div className={isManualSetupStage ? "hd-manual-order-actions flex gap-3" : "flex gap-3"}>
                     <button type="button" onClick={closeOrderRequestForm} disabled={isRequestSubmitting} className="flex-1 rounded-xl bg-gray-100 px-4 py-3 font-bold text-gray-700 disabled:cursor-not-allowed disabled:opacity-60">Hủy</button>
                     {isManualSetupStage && (
-                      <>
-                      {primarySelectedCustomer && <span className="hd-manual-order-selected">{selectedQuickVariantKeys.size} sản phẩm<br />đã chọn</span>}
                       <button type="button" onClick={continueManualOrderEntry} disabled={isRequestSubmitting} className="flex-1 rounded-xl bg-emerald-500 px-4 py-2.5 font-bold text-white shadow-lg shadow-emerald-500/25 hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-60">
                         <span className="inline-flex items-center justify-center gap-1.5">Tiếp tục <ChevronRight size={16} aria-hidden="true" /></span>
                       </button>
-                      </>
                     )}
                   </div>
                 </div>

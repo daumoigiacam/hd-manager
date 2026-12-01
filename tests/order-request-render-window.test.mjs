@@ -28,9 +28,13 @@ test('request pages preserve row order, row spans and every row exactly once', (
 });
 
 test('date/sales filters reset render window; totals and sharing retain full rows', () => {
-  assert.match(source, /requestDisplayScope = `\$\{requestFilterDate\}\|\$\{requestFilterSalesEmpId\}`/);
+  assert.match(source, /requestDisplayScope = JSON\.stringify\(\[requestFilterDate, requestFilterSalesEmpId, requestSearchKeyword\]\)/);
   assert.match(source, /requestDisplayPage.scope === requestDisplayScope \? requestDisplayPage.offset : 0/);
   const table=path.join(readApplicationSourceRoot(),'src/features/orders/OrderRequestTableRows.jsx');
   assert.match(source.includes('visibleRequestSalesGroups.map') ? source : readFileSync(table,'utf8'), /visibleRequestSalesGroups.map/);
-  assert.match(source, /editableCurrentDayRows\s*\.filter\(\(row\) => !isOrderRequestRowFullyDispatchedForShare/);
+  const shareRows = source.slice(source.indexOf('const requestShareRows = useMemo'), source.indexOf('const requestShareEmployees = useMemo'));
+  assert.match(shareRows, /visibleRequests\.filter/);
+  assert.match(shareRows, /request\.requestDateKey === requestShareDate/);
+  assert.doesNotMatch(shareRows, /requestSearchKeyword|requestListRows|requestFilterSalesEmpId|requestRowPage/);
+  assert.match(source, /sourceRows\s*\.filter\(\(row\) => includeDispatched \|\| !isOrderRequestRowFullyDispatchedForShare/);
 });

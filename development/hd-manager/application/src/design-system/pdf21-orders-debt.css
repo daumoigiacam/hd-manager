@@ -1,9 +1,7 @@
-.hd-order-quick-product-mark,
 .hd-debt-customer-mark,
 .hd-debt-row-mark { display: none; }
 
 .hd-request-steps > li > span { margin-inline-end: 4px; }
-.hd-manual-order-selected { color: #344b40; }
 
 @media (max-width: 767px) {
   [data-mobile-template] .premium-orders-module:has(.hd-request-search) .hd-request-search {
@@ -54,29 +52,28 @@
     padding-inline: 14px;
   }
   .hd-order-request-modal-panel[data-manual-order-step] > .hd-request-steps {
-    min-height: 48px;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 8px;
-    padding: 0 14px 9px;
+    min-height: 45px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+    padding: 0 10px 7px;
     background: transparent;
   }
   .hd-order-request-modal-panel[data-manual-order-step] > .hd-request-steps li {
     display: flex;
     align-items: center;
-    gap: 5px;
+    justify-content: center;
+    gap: 4px;
     min-width: 0;
-    padding: 3px 0;
-    border-radius: 0;
+    padding: 3px 2px;
+    border-radius: 9px;
     background: transparent;
-    font-size: 12px;
+    color: #e2eee6;
+    font-size: clamp(10.5px, 3.2vw, 12px);
     white-space: nowrap;
   }
-  .hd-order-request-modal-panel > .hd-request-steps li:first-child::after {
-    content: "";
-    height: 1px;
-    flex: 1;
-    margin-inline-start: 3px;
-    background: #ffffff54;
+  .hd-order-request-modal-panel[data-manual-order-step] > .hd-request-steps li[aria-current="step"] {
+    background: #ffffff29;
+    color: #fff;
   }
   .hd-order-request-modal-panel > .hd-request-steps li > span {
     display: inline-grid;
@@ -142,7 +139,6 @@
     grid-template-columns: auto minmax(0, 1fr) auto;
     gap: 7px;
   }
-  .hd-order-quick-product-mark,
   .hd-debt-customer-mark,
   .hd-debt-row-mark {
     display: grid;
@@ -187,7 +183,7 @@
     color: #1b643b;
   }
   .hd-order-request-modal-panel .hd-order-request-modal-actions > .hd-manual-order-actions {
-    grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.55fr);
+    grid-template-columns: minmax(54px, auto) minmax(0, 1fr);
     align-items: center;
   }
   .hd-manual-order-actions button:first-child {
@@ -202,8 +198,6 @@
     background: var(--template-banner) !important;
     color: white;
   }
-  .hd-manual-order-actions:not(:has(.hd-manual-order-selected)) > button:last-child { grid-column: 2 / -1; }
-  .hd-manual-order-selected { font-size: 10px; font-weight: 700; line-height: 1.25; }
 
   .hd-order-request-modal-panel[data-manual-order-step="review"] .hd-modal-body > .space-y-4 > div {
     border: 0;

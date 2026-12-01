@@ -469,11 +469,14 @@ test('saved size overrides stale billing snapshot and is displayed before the ol
   assert.match(appSource, /return formatSheetSize\(getOrderRequestSizeCellLabel\(row\)\);/);
 });
 
-test('customer and product columns use the same width', () => {
-  assert.match(
-    appSource,
-    /<col style=\{\{ width: '24%' \}\} \/>\s*<col style=\{\{ width: '24%' \}\} \/>/
-  );
+test('request table prioritizes the customer and shows the five labels together', () => {
+  const table = appSource.slice(appSource.indexOf('aria-label="Danh sách đơn đặt"'), appSource.indexOf('<OrderRequestTableRows'));
+  const widths = Array.from(table.matchAll(/<col style=\{\{ width: '(\d+)%'/g), match => Number(match[1]));
+  assert.equal(widths.length, 5);
+  assert.equal(widths.reduce((total, width) => total + width), 100);
+  assert.ok(widths[0] > widths[1]);
+  assert.deepEqual(Array.from(table.matchAll(/<th scope="col">([^<]+)/g), match => match[1]),
+    ['Tên khách hàng', 'Loại hàng', 'Số lượng', 'Size', 'Đơn giá']);
 });
 
 test('product column content is centered consistently', () => {
@@ -517,15 +520,14 @@ test('manual order rows expose product attributes and a spinner-free quantity fi
   assert.match(appSource, /type="text"\s*inputMode="decimal"\s*value=\{item\.quantity\}/);
 });
 
-test('order request header is compact and has no filter control', () => {
+test('order request header puts search and filter icons next to the notification bell', () => {
   assert.match(appSource, /activeTab === 'order_requests' \? 'Đơn đặt'/);
   const headerSource = appSource.slice(
     appSource.indexOf(") : activeTab === 'order_requests' ? ("),
     appSource.indexOf(") : !hideHeaderSearchFilter ? ("),
   );
   assert.match(headerSource, /renderNotificationBell\('bg-transparent text-white hover:bg-white\/15'\)/);
-  assert.doesNotMatch(headerSource, /<Filter/);
-  assert.doesNotMatch(headerSource, /aria-label="Bộ lọc"/);
+  assert.match(headerSource, /renderNotificationBell[\s\S]*aria-label="Tìm đơn đặt"[\s\S]*<Search[\s\S]*aria-label="Lọc đơn đặt"[\s\S]*<Filter/);
 });
 
 test('shared order sheet keeps every customer and all products together', () => {
@@ -568,8 +570,8 @@ test('request share images are prepared on demand and reused from persistent cac
   assert.doesNotMatch(appSource, /ORDER_REQUEST_SHARE_WARMUP_EVENT|notifyOrderRequestShareWarmup/);
   assert.match(appSource, /const prepareOrderRequestSheetBlobs = async/);
   assert.match(appSource, /const getOrderRequestSheetAssetKey = useCallback/);
-  assert.match(appSource, /const cacheKey = getOrderRequestSheetAssetKey\(\)/);
-  assert.match(appSource, /prepareOrderRequestSheetBlobs\(\{ reason: 'share_click' \}\)/);
+  assert.match(appSource, /const cacheKey = getOrderRequestSheetAssetKey\(shareData, scopeLabel\)/);
+  assert.match(appSource, /prepareOrderRequestSheetBlobs\(\{ reason: 'share_click', shareData, scopeLabel \}\)/);
   assert.match(appSource, /prepareOrderRequestSheetBlobs\(\{ reason: 'download_click' \}\)/);
   assert.doesNotMatch(appSource, /const canvases = await renderOrderRequestSheetCanvases\(\);\s*const blobs = await Promise\.all\(canvases\.map\(\(canvas\) => canvasToBlob\(canvas, 'image\/png'\)\)\);\s*const result = await shareOrderRequestSheetBlobs/);
 });

@@ -118,7 +118,15 @@ test('App marks only server-backed reads as workflow-ready and gates all sales g
   assert.match(appSource, /const serverCommitVersion=publicationWitness\.begin\(colName\);[\s\S]*?source: 'server'/);
   assert.match(appSource, /!workerEligible && isServerConfirmedRealtimeSnapshot\(snapshot\)[\s\S]*?publicationWitness\.begin\(colName\)/);
   assert.match(appSource, /case 'warehouse_dispatch': return shouldShowMissingWorkflowSetup\(/);
-  assert.match(appSource, /case 'order_requests': return shouldShowMissingWorkflowSetup\(/);
+  assert.match(appSource, /case 'order_requests': return shouldShowOrderRequestSetup \? renderMissingSalesSetupGuide\('order_requests',/);
+  const orderSetup = appSource.match(
+    /const shouldShowOrderRequestSetup = shouldShowMissingWorkflowSetup\(\{([\s\S]*?)\}\);/
+  );
+  assert.ok(orderSetup, 'Orders must check the shared workflow setup policy');
+  assert.match(orderSetup[1], /canCreate: canRoleAction\('order_requests', 'create_order_request'\),/);
+  assert.match(orderSetup[1], /dataReady: workflowDataReadiness\.sales,/);
+  assert.match(orderSetup[1], /hasCustomers: hasWorkflowCustomerData,/);
+  assert.match(orderSetup[1], /hasProducts: hasWorkflowProductData,/);
   assert.match(appSource, /case 'orders': return shouldShowMissingWorkflowSetup\(/);
   assert.match(appSource, /dataReady: workflowDataReadiness\.sales/);
 });
