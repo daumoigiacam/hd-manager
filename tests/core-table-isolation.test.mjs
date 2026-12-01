@@ -6,7 +6,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { transformWithEsbuild } from 'vite';
 
-test('extracted request rows retain grouping, permissions, selection and original cell commands', { timeout: 10000 }, async () => {
+test('request rows keep five cells and open the matching full order only with general edit permission', { timeout: 10000 }, async () => {
   const source = await readFile(new URL('../src/features/orders/OrderRequestTableRows.jsx', import.meta.url), 'utf8');
   const compiled = await transformWithEsbuild(source, 'OrderRequestTableRows.jsx', { jsx: 'transform' });
   const body = compiled.code.replace(/^import .*;\s*$/gm, '').replace('export default', 'return');
@@ -17,16 +17,18 @@ test('extracted request rows retain grouping, permissions, selection and origina
   const row = { rowKey: 'r-0', requestId: 'r', customerName: 'Customer', productName: 'Product',
     quantity: 3, quantityUnit: 'Kg', unitPrice: 42, warehouseDispatchStatus: 'dispatched' };
   const props = {
-    visibleRequestSalesGroups: [{ key: 'sales', salesName: 'Sales', customerGroups: [{ key: 'c', rows: [row, { ...row, rowKey: 'r-1' }] }] }],
+    visibleRequestSalesGroups: [{ key: 'sales', salesName: 'Sales', customerGroups: [{ key: 'c', rows: [row, { ...row, rowKey: 'other-0', requestId: 'other' }] }] }],
     isOwnerAccount: true, selectedRowKey: row.rowKey, canEditGeneral: false, canEditQuantity: false,
     canEditSizePrice: false, canDelete: false,
+    openOrderEditor: requestId => calls.push(['order', requestId]),
     openOrderCellEditor: (...args) => calls.push(args), updateCustomerPortalOrderApproval: (...args) => calls.push(args),
     formatOrderRequestBranchLabel: r => r.branchName, getOrderRequestRowProductLabel: r => r.productName,
     formatDateLabel: v => v, getOrderRequestRowNoteText: r => r.note,
     formatSheetQuantity: (q, unit) => `${q} ${unit}`, formatOrderRequestSizeCell: () => '', formatCurrency: v => `${v}`,
   };
   const html = renderToStaticMarkup(React.createElement(Component, props));
-  assert.match(html, /rowSpan="2"/i);
+  assert.equal((html.match(/data-request-customer-cell/g) || []).length, 2);
+  assert.equal((html.match(/role="cell"/g) || []).length, 10);
   assert.match(html, /3 Kg/);
   assert.match(html, /bg-emerald-50\/70/);
   const buttons = [];
@@ -43,7 +45,16 @@ test('extracted request rows retain grouping, permissions, selection and origina
   const event = {};
   price.props.onClick(event);
   assert.deepEqual(calls, [[row, 'unitPrice', event]]);
+  calls.length = 0;
+  buttons.length = 0;
+  visit(Component.type({ ...props, canEditGeneral: true }));
+  const customers = buttons.filter(button => button.props.className === 'hd-request-customer-button');
+  assert.equal(customers.length, 2);
+  assert.ok(customers.every(button => !button.props.disabled));
+  customers.forEach(button => button.props.onClick(event));
+  assert.deepEqual(calls, [['order', 'r'], ['order', 'other']]);
   const app = readApplicationSource();
+  assert.match(app, /openOrderEditor={openRequestTableOrder}/);
   assert.match(app, /openOrderCellEditor=\{openRequestTableCell\}/);
   assert.match(app, /const openRequestTableCell = useCurrentCallback\(openOrderCellEditor\)/);
 });

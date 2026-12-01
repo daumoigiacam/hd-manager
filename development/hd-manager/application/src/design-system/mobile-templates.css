@@ -430,7 +430,7 @@
 .hd-request-calendar-grid > button[aria-current] { color: #15803d; font-weight: 800; }
 .hd-request-calendar-grid > button[aria-pressed="true"] { color: white; background: #15803d; opacity: 1; }
 .hd-request-steps {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   padding: 8px 12px;
   background: var(--hd-color-surface-muted, #f3f4f6);
   font-size: 13px;

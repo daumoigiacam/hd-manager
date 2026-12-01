@@ -7,12 +7,18 @@ import { createSearchRecordIndex, getProductSearchFields, searchProducts } from 
 test('closed manual customer picker performs no search on draft changes', () => {
   let calls = 0;
   const customers = [{ id: 'c', name: 'Customer' }];
-  const make = open => appFunction('manualFilteredCustomers', {
-    isManualCustomerPickerOpen: open, manualCustomerSearchKeyword: 'c',
-    availableCustomers: customers, primaryDraft: { customerSearch: 'C' },
-    searchCustomerRecords: () => { calls++; return customers; },
+  const make = (open, query = 'C') => appFunction('manualFilteredCustomers', {
+    isManualCustomerPickerOpen: open, manualCustomerSearchKeyword: query.toLowerCase(),
+    availableCustomers: customers, manualCustomerQuery: query,
+    searchCustomerRecords: (list, term) => {
+      assert.equal(list, customers);
+      assert.equal(term, 'C');
+      calls++;
+      return customers;
+    },
   }, { memoCallback: true });
   assert.deepEqual(make(false)(), []);
+  assert.equal(make(true, '')(), customers);
   assert.equal(calls, 0);
   assert.equal(make(true)(), customers);
   assert.equal(calls, 1);
