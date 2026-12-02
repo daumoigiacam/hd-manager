@@ -11,10 +11,10 @@ const customers=Array.from({length:137},(_,i)=>Object.freeze({id:'c'+i,name:name
   customerProductIds:['p'+i%3],orders:Array.from({length:i%9},(_,j)=>({date:j%2?'2026-10-24':'2026-10-23',createdAt:'2026-10-24T08:00:00Z'})),
   payments:[{date:'2026-10-24',createdAt:'2026-10-24T09:00:00Z'}]}));
 const create=values=>new Function(...Object.keys(values),'return '+baseline.toString())(...Object.values(values));
-for(const mode of ['default','revenue','revenue_desc','revenue_asc','date'])test('actual directory retains exact stable order/search/filters: '+mode,()=>{
+for(const mode of ['default','name','revenue','revenue_desc','revenue_asc','date'])test('actual directory matches the full-scan reference for search, filters and sort: '+mode,()=>{
   const compareCustomerNames=createBoundedCollationCompare(new Intl.Collator('vi'));
   for(const keyword of ['','ga','hồng','nonexistent'])for(const canSeeCustomerDebt of [false,true])for(const canSeeCustomerStats of [false,true]){
-    const values={localCustomerSource:null,customerSummaries:customers,debouncedCustomerSearch:keyword,customerStatusFilter:canSeeCustomerStats?'debt':'credit',
+    const values={localCustomerSource:null,customerSummaries:customers,debouncedCustomerSearch:keyword,customerStatusFilter:canSeeCustomerStats?'debt':'no_debt',
       customerSortFilter:mode,customerDateFilter:'2026-10-24',customerManagerFilter:canSeeCustomerDebt?'e1':'all',
       canSeeCustomerStats,canSeeCustomerDebt,canSeeCustomerLocation:canSeeCustomerDebt,
       activeProductForPricingLookup:new Map([['p1',{name:'Gà'}]]),employees:[{id:'e1',name:'Synthetic manager',phone:'0900000'}],

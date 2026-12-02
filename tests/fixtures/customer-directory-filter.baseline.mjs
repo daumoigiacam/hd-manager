@@ -1,4 +1,4 @@
-// Frozen actual directory callback before collation/date-key optimization.
+// Full-scan reference for combining search, staff, dates and debt filters.
 export default () => {
     const rawKeyword = `${debouncedCustomerSearch || ''}`.trim();
     const hasKeyword = hasTokenSearchQuery(rawKeyword);
@@ -41,21 +41,17 @@ export default () => {
     const matchesCustomerKeyword = (cus) => !hasKeyword || customerSearchRankById.has(cus.id);
     const filteredList = customerSummaries.filter(cus => {
       if (!matchesCustomerKeyword(cus)) return false;
-      if (!hasKeyword) {
-        if (canSeeCustomerDebt) {
-          if (customerStatusFilter === 'debt' && !(cus.currentDebt > 0)) return false;
-          if (customerStatusFilter === 'credit' && !(cus.creditBalance > 0)) return false;
-          if (customerStatusFilter === 'balanced' && (cus.currentDebt > 0 || cus.creditBalance > 0)) return false;
-        }
-        if (customerSortFilter === 'date' && customerDateFilter && getCustomerDateActivityTime(cus) <= 0) return false;
-        if (customerManagerFilter !== 'all' && cus.empId !== customerManagerFilter) return false;
+      if (canSeeCustomerDebt) {
+        if (customerStatusFilter === 'debt' && cus.currentDebt <= 0) return false;
+        if (customerStatusFilter === 'no_debt' && cus.currentDebt > 0) return false;
       }
+      if (customerSortFilter === 'date' && customerDateFilter && getCustomerDateActivityTime(cus) <= 0) return false;
+      if (customerManagerFilter !== 'all' && cus.empId !== customerManagerFilter) return false;
       return true;
     });
     return filteredList.sort((a, b) => {
-      if (hasKeyword) {
-        const scoreDiff = (customerSearchRankById.get(b.id) || 0) - (customerSearchRankById.get(a.id) || 0);
-        if (scoreDiff !== 0) return scoreDiff;
+      if (customerSortFilter === 'default' && canSeeCustomerDebt && a.currentDebt !== b.currentDebt) {
+        return b.currentDebt - a.currentDebt;
       }
       if ((customerSortFilter === 'revenue' || customerSortFilter === 'revenue_desc') && canSeeCustomerStats) {
         if (b.totalRevenue !== a.totalRevenue) return b.totalRevenue - a.totalRevenue;
@@ -66,6 +62,10 @@ export default () => {
       if (customerSortFilter === 'date') {
         const timeDiff = getCustomerDateActivityTime(b) - getCustomerDateActivityTime(a);
         if (timeDiff !== 0) return timeDiff;
+      }
+      if (customerSortFilter === 'default' && !canSeeCustomerDebt && hasKeyword) {
+        const scoreDiff = (customerSearchRankById.get(b.id) || 0) - (customerSearchRankById.get(a.id) || 0);
+        if (scoreDiff !== 0) return scoreDiff;
       }
       return (a.displayName || a.name || '').localeCompare(b.displayName || b.name || '', 'vi');
     });
