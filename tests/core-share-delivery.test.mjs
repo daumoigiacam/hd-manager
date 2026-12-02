@@ -150,3 +150,39 @@ test('direct Android invoice share uses the native chooser once with the prepare
   assert.deepEqual(result, { status: 'shared', count: 1 });
   assert.deepEqual([writes, shares], [1, 1]);
 });
+
+test('direct web and Android sharing hand off the complete multi-page selection exactly once', async () => {
+  for (const platform of ['web', 'android']) {
+    let names;
+    const ports = {
+      platform,
+      navigator: { canShare: ({ files }) => files.length === entries.length, share: ({ files }) => { names = files.map(file => file.name); } },
+      canShare: async () => ({ value: true }),
+      writeFile: async name => ({ uri: 'file:///' + name }),
+      share: ({ files }) => { names = files; },
+      present: () => assert.fail('The selected files must go directly to the system share sheet'),
+      saveFile: () => assert.fail('Successful sharing must not download'),
+    };
+    const pending = deliverShareFiles({ entries, direct: true }, ports);
+    if (platform === 'web') assert.deepEqual(names, entries.map(entry => entry.name));
+    assert.deepEqual(await pending, { status: 'shared', count: entries.length });
+    assert.equal(names.length, entries.length);
+    for (const [i, entry] of entries.entries()) assert.ok(names[i].endsWith(entry.name));
+  }
+});
+
+test('unsupported direct multi-page browser downloads one complete archive without a dialog', async () => {
+  const result = await deliverShareFiles({ entries, direct: true, archiveFilename: 'đơn-đặt.zip' }, {
+    platform: 'web',
+    navigator: { canShare: () => false, share: () => assert.fail() },
+    present: () => assert.fail(),
+    saveFile: async (name, blob) => {
+      assert.equal(name, 'đơn-đặt.zip');
+      const restored = unzipSync(new Uint8Array(await blob.arrayBuffer()));
+      assert.deepEqual(Object.keys(restored), entries.map(entry => entry.name));
+      for (const entry of entries) assert.deepEqual(restored[entry.name], new Uint8Array(await entry.blob.arrayBuffer()));
+      return { status: 'downloaded' };
+    },
+  });
+  assert.equal(result.status, 'downloaded');
+});

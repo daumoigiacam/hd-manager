@@ -1,21 +1,40 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Share2 } from 'lucide-react';
 import TemplateSheet from '../../design-system/TemplateSheet.jsx';
 
 export default function OrderRequestShareSheet({
-  dateLabel, employees, initialEmployeeId, canShareCompany, isReady, isPreparing, status, onClose, onShare,
+  date, onDateChange, employees, initialEmployeeId, canShareCompany, isReady, isPreparing, status, onClose, onPrepareShare, onShare,
 }) {
   const [employeeIds, setEmployeeIds] = useState(() => (
     initialEmployeeId === undefined ? [] : [initialEmployeeId]
   ));
   const [includeDispatched, setIncludeDispatched] = useState(false);
   const isCompany = canShareCompany && employeeIds === null;
-  const selectedEmployees = isCompany
+  const selectedEmployees = useMemo(() => isCompany
     ? employees
-    : employees.filter(employee => employeeIds?.includes(employee.id));
+    : employees.filter(employee => employeeIds?.includes(employee.id)), [employees, employeeIds, isCompany]);
   const lineCount = selectedEmployees.reduce(
     (total, employee) => total + (includeDispatched ? employee.total : employee.remaining), 0,
   );
+
+  const selection = useMemo(() => isReady && lineCount > 0 ? {
+    employeeIds: isCompany ? null : selectedEmployees.map(employee => employee.id),
+    includeDispatched,
+    scopeLabel: isCompany ? 'Toàn công ty'
+      : selectedEmployees.length === 1 ? selectedEmployees[0].name : selectedEmployees.length + ' nhân viên',
+  } : null, [isReady, lineCount, isCompany, selectedEmployees, includeDispatched]);
+  const [preparedSelection, setPreparedSelection] = useState(null);
+  const preparingFiles = Boolean(onPrepareShare && selection && preparedSelection !== selection);
+
+  useEffect(() => {
+    if (!onPrepareShare || !selection) return;
+    let active = true;
+    const timer = window.setTimeout(async () => {
+      try { await onPrepareShare(selection); } catch { /* Retry on the next explicit share. */ }
+      if (active) setPreparedSelection(selection);
+    }, 150);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [selection, onPrepareShare]);
 
   function toggleEmployee(employeeId) {
     const current = selectedEmployees.map(employee => employee.id);
@@ -25,19 +44,13 @@ export default function OrderRequestShareSheet({
   }
 
   return (
-    <TemplateSheet title="Chia sẻ đơn đặt" eyebrow={dateLabel} onClose={onClose} closeDisabled={isPreparing}>
+    <TemplateSheet title="Chia sẻ" onClose={onClose} closeDisabled={isPreparing}
+      titleAction={<input type="date" lang="vi" aria-label="Ngày chia sẻ" className="hd-request-share-date" value={date}
+        disabled={isPreparing} onChange={event => { if (event.target.value) onDateChange(event.target.value); }} />}>
       <form className="hd-request-share-scope"
         onSubmit={event => {
           event.preventDefault();
-          if (lineCount > 0 && !isPreparing) {
-            onShare({
-              employeeIds: isCompany ? null : selectedEmployees.map(employee => employee.id),
-              includeDispatched,
-              scopeLabel: isCompany ? 'Toàn công ty'
-                : selectedEmployees.length === 1 ? selectedEmployees[0].name
-                : selectedEmployees.length + ' nhân viên',
-            });
-          }
+          if (selection && !isPreparing && !preparingFiles) onShare(selection);
         }}>
         <fieldset disabled={isPreparing}>
           <legend>Phạm vi chia sẻ</legend>
@@ -72,9 +85,9 @@ export default function OrderRequestShareSheet({
             : 'Phạm vi đã chọn chưa có dòng hàng có thể chia sẻ.'}
         </p>
         {status && <p className="hd-request-share-error" role="alert">{status}</p>}
-        <button type="submit" disabled={lineCount === 0 || isPreparing} className="hd-sheet-done">
+        <button type="submit" disabled={!selection || isPreparing || preparingFiles} className="hd-sheet-done">
           <Share2 size={17} aria-hidden="true" />
-          {isPreparing ? 'Đang tạo ảnh…' : 'Tạo ảnh chia sẻ'}
+          {isPreparing || preparingFiles ? 'Đang chuẩn bị ảnh…' : 'Chia sẻ'}
         </button>
       </form>
     </TemplateSheet>

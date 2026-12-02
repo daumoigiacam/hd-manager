@@ -38,3 +38,13 @@ export const prepareOrderRequestNativeFiles = async (blobs, baseFilename, writeF
   }
   return uris;
 };
+
+export async function isCompleteOrderRequestPng(blob, width, height) {
+  if (!blob || blob.type !== 'image/png' || blob.size < 45) return false;
+  const header = new DataView(await blob.slice(0, 24).arrayBuffer());
+  const end = new DataView(await blob.slice(-12).arrayBuffer());
+  return header.getUint32(0) === 0x89504e47 && header.getUint32(4) === 0x0d0a1a0a
+    && header.getUint32(8) === 13 && header.getUint32(12) === 0x49484452
+    && header.getUint32(16) === width && header.getUint32(20) === height
+    && end.getUint32(0) === 0 && end.getUint32(4) === 0x49454e44 && end.getUint32(8) === 0xae426082;
+}

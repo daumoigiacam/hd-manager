@@ -2,6 +2,11 @@ import React from 'react';
 import { Check, X } from 'lucide-react';
 
 export default React.memo(function OrderRequestTableRows({ mutationsReady = true, visibleRequestSalesGroups, isOwnerAccount, selectedRowKey, canEditGeneral, canEditQuantity, canEditSizePrice, canDelete, openOrderCellEditor, openOrderEditor, updateCustomerPortalOrderApproval, formatOrderRequestBranchLabel, getOrderRequestRowProductLabel, formatDateLabel, getOrderRequestRowNoteText, formatSheetQuantity, formatOrderRequestSizeCell, formatCurrency }) {
+  const canOpenRequest = canEditGeneral || canDelete;
+  const openRequest = (row, event) => {
+    if (canEditGeneral) openOrderEditor(row.requestId);
+    else openOrderCellEditor(row, 'customerId', event);
+  };
   return <>
 {visibleRequestSalesGroups.map((salesGroup) => (
                   <React.Fragment key={salesGroup.key}>
@@ -17,29 +22,35 @@ export default React.memo(function OrderRequestTableRows({ mutationsReady = true
                       </tr>
                     )}
                       {salesGroup.customerGroups.map((customerGroup) => {
+                  const seenRequestIds = new Set();
                   return (
                     <React.Fragment key={customerGroup.key}>
                           {customerGroup.rows.map((row, customerRowIndex) => {
+                  const isFirstCustomerRow = customerRowIndex === 0;
+                  const showOtherRequest = !isFirstCustomerRow && row.requestId && !seenRequestIds.has(row.requestId);
+                  seenRequestIds.add(row.requestId);
                   const isSelectedEditorRow = selectedRowKey === row.rowKey;
                   const rowWasDispatched = row.warehouseDispatchStatus === 'dispatched';
                   const rowWasPartlyDispatched = row.warehouseDispatchStatus === 'partial';
                   const note = getOrderRequestRowNoteText(row);
                   return (
                     <tr key={row.rowKey}
-                      role="row" data-request-item-row data-first-customer-item={customerRowIndex === 0 || undefined}
+                      role="row" data-request-item-row data-first-customer-item={isFirstCustomerRow || undefined}
                       className={`h-12 transition ${rowWasDispatched ? 'bg-emerald-50/35' : rowWasPartlyDispatched ? 'bg-amber-50/30' : ''} ${isSelectedEditorRow ? 'bg-emerald-50/70' : ''}`}
                     >
-                      <td data-request-customer-cell role="cell">
-                        <button type="button"
-                          onClick={event => canEditGeneral ? openOrderEditor(row.requestId) : openOrderCellEditor(row, 'customerId', event)}
-                          disabled={!canEditGeneral && !canDelete}
-                          className="hd-request-customer-button"
-                          title={canEditGeneral ? 'Chỉnh sửa toàn bộ đơn đặt hàng' : undefined}>
-                          <span>{row.customerName}</span>
-                          {row.branchName && <small>{formatOrderRequestBranchLabel(row)}</small>}
-                          {row.requestPlacedAtTimeLabel && <small>Đặt lúc {row.requestPlacedAtTimeLabel}</small>}
-                        </button>
-                      </td>
+                      {isFirstCustomerRow && (
+                        <td data-request-customer-cell role="cell" rowSpan={customerGroup.rows.length} style={{ verticalAlign: customerGroup.rows.length > 1 ? 'middle' : 'top' }}>
+                          <button type="button"
+                            onClick={event => openRequest(row, event)}
+                            disabled={!canOpenRequest}
+                            className="hd-request-customer-button"
+                            title={canEditGeneral ? 'Chỉnh sửa toàn bộ đơn đặt hàng' : undefined}>
+                            <span>{row.customerName}</span>
+                            {row.branchName && <small>{formatOrderRequestBranchLabel(row)}</small>}
+                            {row.requestPlacedAtTimeLabel && <small>Đặt lúc {row.requestPlacedAtTimeLabel}</small>}
+                          </button>
+                        </td>
+                      )}
                       <td data-request-product-cell role="cell" className="max-w-[170px] border border-slate-700 px-2 py-2 text-center font-semibold align-top break-words whitespace-normal">
                           <div className="space-y-1 text-center">
                             <button
@@ -51,6 +62,17 @@ export default React.memo(function OrderRequestTableRows({ mutationsReady = true
                             >
                               {getOrderRequestRowProductLabel(row)}
                             </button>
+                            {showOtherRequest && (
+                              <div className="hd-request-row-note">
+                                {canOpenRequest ? (
+                                  <button type="button" className="rounded px-1 py-0.5 hover:bg-emerald-50"
+                                    onClick={event => openRequest(row, event)}
+                                    title="Mở đơn đặt hàng này">
+                                    {row.requestPlacedAtTimeLabel ? 'Đơn ' + row.requestPlacedAtTimeLabel : 'Đơn khác'}
+                                  </button>
+                                ) : row.requestPlacedAtTimeLabel && <span>Đặt lúc {row.requestPlacedAtTimeLabel}</span>}
+                              </div>
+                            )}
                             {row.isCustomerPortalRequest && row.itemIndex === 0 && row.customerPortalApprovalLabel && (
                               <div className="flex flex-wrap items-center justify-center gap-1.5">
                                 {row.customerPortalApprovalState === 'pending' && row.canApproveCustomerPortal && (
