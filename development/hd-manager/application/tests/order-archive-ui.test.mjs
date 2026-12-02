@@ -16,7 +16,7 @@ test('actual archive UI serializes duplicate clicks and surfaces failed server a
   let reject;const f=fixture(()=>new Promise((_resolve,no)=>{reject=no;})),run=f.run();const pending=run('order');await run('order');
   assert.equal(f.calls,1);assert.deepEqual(f.ids,['order']);reject(Error('Archive rejected'));await pending;
   assert.equal(f.error,'Archive rejected');assert.deepEqual(f.ids,[]);assert.equal(f.env.archiveInFlightRef.current.size,0);
-  assert.match(source,/archiveError&&<p role="alert"/);assert.doesNotMatch(source,/Xóa vĩnh viễn đơn hàng này/);
+  assert.match(source,/archiveError\s*&&\s*<p role="alert"/);assert.doesNotMatch(source,/Xóa vĩnh viễn đơn hàng này/);
 });
 test('false, pending and incomplete receipts never silently complete an archive action',async()=>{
   for(const receipt of [undefined,{success:false,message:'Denied'},{success:true},{success:true,confirmed:true,queued:true}]){

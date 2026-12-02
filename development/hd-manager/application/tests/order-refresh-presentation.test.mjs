@@ -44,8 +44,26 @@ test('actual Orders keeps live children, scope/query isolation and current-sourc
   assert(!orders.includes('Đang cập nhật phiếu xuất'));
   assert(!orders.includes('premium-orders-module space-y-4 animate-in'));
 });
-test('the exact revenue/paid/debt calculation remains unchanged from the accepted source',()=>{
+test('changing the date window preserves the accepted revenue, paid and debt arithmetic',()=>{
   const before=execFileSync('git',['show','8d367b86:development/hd-manager/application/src/features/legacy/OrderManagementView.jsx'],{encoding:'utf8',maxBuffer:2e6});
-  const extract=text=>{let result;const visit=n=>{if(!n||typeof n!=='object')return;if(n.type==='VariableDeclarator'&&n.id?.name==='dailyOrderRevenueSummary')result=text.slice(n.init.start,n.init.end);for(const[k,v]of Object.entries(n)){if(['loc','extra','comments'].includes(k))continue;if(Array.isArray(v))v.forEach(visit);else if(v?.type)visit(v);}};visit(parse(text,{sourceType:'module',plugins:['jsx']}));assert(result);return result.replaceAll('\r\n','\n');};
-  assert.equal(extract(orders),extract(before));
+  const extract=(text,name)=>{
+    let result;
+    function visit(node){
+      if(!node||typeof node!=='object')return;
+      if(node.type==='VariableDeclarator'&&node.id?.name===name){
+        const [selector,...arithmetic]=node.init.arguments[0].body.body;
+        assert.equal(selector.declarations[0].id.name,'ordersForDate');
+        result=arithmetic.map(statement=>text.slice(statement.start,statement.end).replaceAll('\r\n','\n'));
+      }
+      for(const[key,child]of Object.entries(node)){
+        if(['loc','extra','comments'].includes(key))continue;
+        if(Array.isArray(child))child.forEach(visit);else if(child?.type)visit(child);
+      }
+    }
+    visit(parse(text,{sourceType:'module',plugins:['jsx']}));
+    assert.equal(result?.length,2);
+    return result;
+  };
+  assert.match(orders,/const ordersForDate = ordersInPeriod;/);
+  assert.deepEqual(extract(orders,'periodRevenueSummary'),extract(before,'dailyOrderRevenueSummary'));
 });

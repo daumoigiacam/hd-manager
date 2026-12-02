@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from "react";
-import SectionSelector from '../../design-system/SectionSelector.jsx';
+import {createPortal} from 'react-dom';
+import {OrderDateNavigator, OrderSummaryMetrics, OrderFilterPanel, getOrderPeriodRange, shiftOrderDay} from '../orders/OrderWorkspacePresentation.jsx';
 import {createBusinessMutationId} from '../../utils/businessMutationIds.js';
 import { useAppScreenBack } from "../../hooks/useAppScreenBack.js";
 import { useCallback, useSyncExternalStore } from "react";
@@ -10,22 +11,25 @@ import { useCooperativeProjection } from "../../hooks/useCooperativeProjection.j
 import {useRetainedReadProjection} from '../../hooks/useRetainedReadProjection.js';
 import {getReadOnlyModuleProjectionEntry,getLocalProjectionClockScope,readCompletedModuleProjection,EMPTY_MODULE_PROJECTION_SOURCE} from '../../services/moduleProjectionCaches.js';
 import {readOrderDirectoryProjection} from '../../services/orderDirectoryProjection.js';
-import { sortOrdersByNewest, compareOrdersByNewest } from "../../utils/orderRecency.js";
+import { sortOrdersByNewest, compareOrdersByNewest, getOrderRecencyTimestamp } from "../../utils/orderRecency.js";
 import { usePreparedSearch } from "../../hooks/usePreparedSearch.js";
 import { getDefaultListPageSize, usePagedList } from "../../services/renderOptimization";
-import { buildCustomerProductBillingSnapshot, buildWarehouseDispatchOrderBillingSnapshot, isSameBillingUnit, resolveCustomerProductActualUnit, resolveTransactionBillingSnapshot, prepareWarehouseDispatchOrderItems, updateTransactionBillingItem, summarizeOrderBillingItems, mergeWarehouseDispatchOrderBillingItems } from "../../services/customerProductBilling.js";
+import { buildCustomerProductBillingSnapshot, buildWarehouseDispatchOrderBillingSnapshot, isSameBillingUnit, resolveCustomerProductActualUnit, resolveTransactionBillingSnapshot, prepareWarehouseDispatchOrderItems, updateTransactionBillingItem, mergeWarehouseDispatchOrderBillingItems } from "../../services/customerProductBilling.js";
 import { createPerformanceSpan, recordPerformanceEvent } from "../../services/performanceMonitor.js";
 import { getProductPrimaryPricingUnit, normalizeProductPricingUnit } from "../../services/productPricingUnits.js";
 import { HDButton, HDEmptyState } from "../../design-system/index.js";
-import { DollarSign, Plus, X, AlertCircle, ChevronLeft, CheckCircle, Edit3, Search, Trash2, ClipboardList, Sparkles, Send, Loader2, Camera } from "lucide-react";
+import { DollarSign, Plus, X, AlertCircle, ChevronLeft, CheckCircle, Edit3, Search, Trash2, ClipboardList, Sparkles, Send, Loader2, Camera, Phone, MapPin, Check, Undo2, CreditCard } from "lucide-react";
 import { ListPagination } from "../../design-system/ListPagination.jsx";
 import { HDHeader } from "../../layout/index.js";
+import { buildCustomerDirectionsUrl } from "../../utils/customerLocationDirections.js";
+const orderListTime = new Intl.DateTimeFormat('vi-VN', {hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Ho_Chi_Minh'});
+
 // Transitional bundle boundary. Only stable local module bindings are injected;
 // all actor/company/business data continues to arrive through current props.
 // Generated binding contract is checked against the real source AST.
 export function createOrderManagementView(runtime) {
   const {EMPTY_ORDER_VIEW_PROJECTION,GEMINI_PROXY_ENABLED,PAYMENT_QR_IMAGE_FETCH_TIMEOUT_MS,PremiumStatusBadge,RETURN_GOODS_STATUS_LABELS,areLooseQuantityValuesClose,buildCustomerLedger,buildCustomerLedgerMap,buildLineItemProductSearchText,buildOrderTransferMemo,buildOrderViewModel,buildOrderViewProjectionSteps,buildPayosPaymentQrImageSource,buildSalesOrderShareFilename,capitalizeFirst,collapseLookupText,debugShareImageCache,findBestEntityMatch,formatCompactDateLabel,formatCurrency,formatDateLabel,formatDateTimeLabel,formatInputCurrency,formatNumber,formatOrderCode,formatReturnGoodsQty,getCachedOrderShareAsset,getCustomerBranchProductConfigSource,getDeliveryReportWeightStatus,getEntityTimestamp,getFriendlyFirebaseErrorMessage,getOrderLineQuantityValue,getOrderLineSizeLabel,getOrderLineUnitPriceValue,getOrderLineWeightKgValue,getOrderOutstandingBalance,getOrderPayosPaymentSource,getOrderReturnGoodsRecords,getOrderReturnProductSummary,getOrderSalesEmpId,getPaymentDateKey,getPaymentMethodLabel,getProductShortName,getShareChannelLabel,getTodayString,getTransactionBillingPresentation,isEmployeeSalesPosition,isTimeoutLikeError,normalizeAiOrderDate,normalizeLookupText,normalizeOrderPaymentSnapshot,parseDateInputValue,parseInputCurrency,parseLooseMoneyValue,parseLooseQuantityValue,requestNotebookOrderDraftsFromGemini,resolveCustomerProductBillingConfiguration,resolveEntityDateKey,scheduleOrderShareWarmup,shareBlobFile,summarizeOrderReturnGoods,toDateInputString,toTitleCase,toTitleCasePreservingSpacing,useAutoDismissMessage,useDismissSearchOnOutsideClick,warmLocalPaymentQrDataUrlCache,warmOrderShareAssetCache,warmPaymentQrImageDataUrlCache} = runtime;
-  function OrderManagementView({ warehouseSourcesReady=true,onPrimaryReady,readIdentity='',isAccounting, employee, currentCompany, employees, customers, orders, allCompanyOrders = null, orderRequests = [], payments, customerLedgerMap: prefetchedCustomerLedgerMap = null, products, warehouseDispatches = [], deliveryReports = [], zaloSendQueue = [], onAddOrder, onEditOrder, onApproveOrderZaloSend, onUpdateOrderZaloMessage, onSyncPayosPaymentStatus, onEnsureOrderPayosPayment, onToggleArchiveOrder, onDeleteOrder, onAddPayment, onAddCustomer, onAddExpense, onResolveDeliveryReportIssue, onOpenCustomerZaloLink, canCreateManualOrder = false, canCreateOrderFromImage = false, canCreateOrderFromWarehouse = false, canEditOrder = false, canEditOrderQuantityPrice = false, canDeleteOrder = false, canSharePaymentQr = false, canRecordOrderPayment = false, canResolveDeliveryIssues = false, canChargeLostDeliveryGoods = false, searchStore = null, searchKeyword: externalSearchKeyword, setSearchKeyword: setExternalSearchKeyword, showSearchBox: externalShowSearchBox, setShowSearchBox: setExternalShowSearchBox, showFilterPanel: externalShowFilterPanel, setShowFilterPanel: setExternalShowFilterPanel, quickActionIntent = null, onQuickActionHandled = () => {} }) {
+  function OrderManagementView({ orderDateSlot, orderSummarySlot, workspaceHeader = false, warehouseSourcesReady=true,onPrimaryReady,readIdentity='',isAccounting, employee, currentCompany, employees, customers, orders, allCompanyOrders = null, orderRequests = [], payments, customerLedgerMap: prefetchedCustomerLedgerMap = null, products, warehouseDispatches = [], deliveryReports = [], zaloSendQueue = [], onAddOrder, onEditOrder, onApproveOrderZaloSend, onUpdateOrderZaloMessage, onSyncPayosPaymentStatus, onEnsureOrderPayosPayment, onToggleArchiveOrder, onDeleteOrder, onAddPayment, onAddCustomer, onAddExpense, onResolveDeliveryReportIssue, onOpenCustomerZaloLink, canCreateManualOrder = false, canCreateOrderFromImage = false, canCreateOrderFromWarehouse = false, canEditOrder = false, canEditOrderQuantityPrice = false, canDeleteOrder = false, canSharePaymentQr = false, canRecordOrderPayment = false, canResolveDeliveryIssues = false, canChargeLostDeliveryGoods = false, searchStore = null, searchKeyword: externalSearchKeyword, setSearchKeyword: setExternalSearchKeyword, showSearchBox: externalShowSearchBox, setShowSearchBox: setExternalShowSearchBox, showFilterPanel: externalShowFilterPanel, setShowFilterPanel: setExternalShowFilterPanel, quickActionIntent = null, onQuickActionHandled = () => {} }) {
   const [showAddOrder, setShowAddOrder] = useState(false); 
   const [showOrderSourcePicker, setShowOrderSourcePicker] = useState(false);
   const [orderCreationSource, setOrderCreationSource] = useState('');
@@ -43,11 +47,19 @@ export function createOrderManagementView(runtime) {
   const [isApprovingZaloSend, setIsApprovingZaloSend] = useState(false);
   const [syncingPayosOrderId, setSyncingPayosOrderId] = useState('');
   const [payosSyncStatus, setPayosSyncStatus] = useState('');
-  const [tab, setTab] = useState('all');
   const [localOrderSearchKeyword, setLocalOrderSearchKeyword] = useState('');
   const [localShowSearchBox, setLocalShowSearchBox] = useState(false);
   const [localShowFilterPanel, setLocalShowFilterPanel] = useState(false);
+  const [orderPeriod, setOrderPeriod] = useState('today');
   const [orderDateFilter, setOrderDateFilter] = useState('');
+  const [orderSort, setOrderSort] = useState('newest');
+  const today = getTodayString();
+  const orderRange = getOrderPeriodRange(orderPeriod, orderDateFilter, today);
+  const {from: orderFrom, through: orderThrough} = orderRange;
+  const selectOrderDate = date => {
+    setOrderDateFilter(date);
+    setOrderPeriod(date === today ? 'today' : date === shiftOrderDay(today, -1) ? 'yesterday' : 'date');
+  };
   const [orderProductFilter, setOrderProductFilter] = useState('');
   const [orderPaymentFilter, setOrderPaymentFilter] = useState('');
   const [orderSalesEmpFilter, setOrderSalesEmpFilter] = useState('');
@@ -331,13 +343,27 @@ export function createOrderManagementView(runtime) {
     const order=activeOrderById.get(String(id));return order?buildOrderViewModel(order,orderViewContext):null;
   },[activeOrderById,orderViewContext]);
   const deferredOrderSearchKeyword = orderSearchKeyword;
+  const ordersInPeriod = useMemo(() => {
+    if (!orderFrom) return normalizedOrderSnapshots;
+    return normalizedOrderSnapshots.filter(order => {
+      const day = resolveEntityDateKey(order, '');
+      return day >= orderFrom && day <= orderThrough;
+    });
+  }, [normalizedOrderSnapshots, orderFrom, orderThrough]);
+
+  const orderProductChoices = useMemo(() => {
+    const usedProducts = new Set(ordersInPeriod.flatMap(order => (order.items || []).map(item => item.productId)));
+    const options = activeProducts.map(product => ({value: product.id, label: product.name}));
+    const common = options.filter(option => usedProducts.has(option.value)).slice(0, 6);
+    const selected = options.find(option => option.value === orderProductFilter);
+    if (selected && !common.includes(selected)) common.push(selected);
+    return {common, other: options.filter(option => !common.includes(option))};
+  }, [activeProducts, ordersInPeriod, orderProductFilter]);
+
   const filteredOrderSnapshots = useMemo(() => {
     const selectedProduct = orderProductFilter ? activeProductLookup.get(orderProductFilter) : null;
     const selectedProductName = normalizeLookupText(selectedProduct?.name || '');
-    return normalizedOrderSnapshots
-      .filter(order => tab === 'pending' ? getOrderOutstandingBalance(order) > 0 : true)
-      .filter(order => {
-        if (orderDateFilter && resolveEntityDateKey(order, '') !== orderDateFilter) return false;
+    return ordersInPeriod.filter(order => {
         const customer = customerLookup.get(order.customerId);
         const salesEmpId = order.salesEmpId || customer?.empId || order.createdByEmpId || order.empId || '';
         if (orderSalesEmpFilter && salesEmpId !== orderSalesEmpFilter) return false;
@@ -354,10 +380,8 @@ export function createOrderManagementView(runtime) {
           });
         }
         return true;
-      })
-      ;
-  }, [normalizedOrderSnapshots, activeProductLookup, customerLookup, orderDateFilter,
-    orderPaymentFilter, orderProductFilter, orderSalesEmpFilter, tab]);
+    });
+  }, [ordersInPeriod, activeProductLookup, customerLookup, orderPaymentFilter, orderProductFilter, orderSalesEmpFilter]);
   const getPreparedOrderSearchFields = useCallback(order => getOrderSearchFields(order, {
         getItemText: (order) => (order.items || [])
           .map(item => buildLineItemProductSearchText(item, products, item?.productId ? orderSearchProductLookup.get(item.productId) : undefined))
@@ -369,7 +393,7 @@ export function createOrderManagementView(runtime) {
   }), [products, customerLookup, orderSearchProductLookup]);
   const filteredOrderMembership = useMemo(() => new Set(filteredOrderSnapshots), [filteredOrderSnapshots]);
   const sortedOrderEntry=getReadOnlyModuleProjectionEntry('orderSorted',[normalizedOrderSnapshots,customers,products],
-    {...orderProjectionScope,periodKey:JSON.stringify([tab,orderDateFilter,orderSalesEmpFilter,orderPaymentFilter,orderProductFilter])});
+    {...orderProjectionScope,periodKey:JSON.stringify([orderFrom,orderThrough,orderSalesEmpFilter,orderPaymentFilter,orderProductFilter])});
   const orderedFilteredOrders = useMemo(() => readCompletedModuleProjection(sortedOrderEntry,()=>sortOrdersByNewest(filteredOrderSnapshots)), [filteredOrderSnapshots,sortedOrderEntry]);
   const tiedOrderRanks = useMemo(() => {
     if (!hasTokenSearchQuery(deferredOrderSearchKeyword)) return undefined;
@@ -386,32 +410,33 @@ export function createOrderManagementView(runtime) {
   const preparedOrderSearch = usePreparedSearch(normalizedOrderSnapshots, getPreparedOrderSearchFields,
     deferredOrderSearchKeyword, orderedFilteredOrders, filteredOrderMembership, tiedOrderRanks);
   const displayOrderRenderKey = [
-    tab,
-    orderDateFilter,
+    orderFrom,
+    orderThrough,
     orderProductFilter,
     orderPaymentFilter,
     orderSalesEmpFilter,
     normalizeLookupText(deferredOrderSearchKeyword)
   ].join('|');
   const searchPresentation=useRetainedReadProjection({...preparedOrderSearch,value:preparedOrderSearch.results},JSON.stringify([presentationIdentity,displayOrderRenderKey]),{enabled:orderViewPresentation.available});
-  const displayOrders = hasTokenSearchQuery(deferredOrderSearchKeyword) ? searchPresentation.value || [] : orderedFilteredOrders;
+  const matchingOrders = hasTokenSearchQuery(deferredOrderSearchKeyword) ? searchPresentation.value || [] : orderedFilteredOrders;
+  const displayOrders = useMemo(() => orderSort === 'amount'
+    ? [...matchingOrders].sort((left, right) => parseLooseMoneyValue(right.amount) - parseLooseMoneyValue(left.amount) || compareOrdersByNewest(left, right))
+    : matchingOrders, [matchingOrders, orderSort]);
   const [orderPageSize] = useState(() => Math.min(20, getDefaultListPageSize()));
-  const orderPage = usePagedList(displayOrders, displayOrderRenderKey, orderPageSize);
+  const orderPage = usePagedList(displayOrders, displayOrderRenderKey + '|' + orderSort, orderPageSize);
   const hasOrderListFilters = Boolean(
-    orderSearchKeyword.trim() || orderDateFilter || orderProductFilter || orderPaymentFilter || orderSalesEmpFilter || tab !== 'all'
+    orderSearchKeyword.trim() || orderPeriod !== 'today' || orderProductFilter || orderPaymentFilter || orderSalesEmpFilter || orderSort !== 'newest'
   );
   const resetOrderListFilters = () => {
-    setOrderSearchKeyword('');
+    setOrderPeriod('today');
     setOrderDateFilter('');
+    setOrderSort('newest');
     setOrderProductFilter('');
     setOrderPaymentFilter('');
     setOrderSalesEmpFilter('');
-    setTab('all');
   };
-  const selectedRevenueDate = orderDateFilter || getTodayString();
-  const dailyOrderRevenueSummary = useMemo(() => {
-    const ordersForDate = normalizedOrderSnapshots
-      .filter(order => resolveEntityDateKey(order, '') === selectedRevenueDate);
+  const periodRevenueSummary = useMemo(() => {
+    const ordersForDate = ordersInPeriod;
 
     const totalRevenue = ordersForDate.reduce((sum, order) => {
       const directAmount = parseLooseMoneyValue(order.amount ?? order.totalAmount ?? order.finalAmount ?? order.grandTotal ?? order.total);
@@ -436,7 +461,7 @@ export function createOrderManagementView(runtime) {
       ), 0),
       outstandingRevenue: ordersForDate.reduce((sum, order) => sum + getOrderOutstandingBalance(order), 0)
     };
-  }, [normalizedOrderSnapshots, selectedRevenueDate]);
+  }, [ordersInPeriod]);
   const selectedOrderLive = useMemo(() => selectedOrderId ? normalizeOrderPaymentSnapshot(getLiveOrderViewModel(selectedOrderId) || null) : null, [selectedOrderId, getLiveOrderViewModel]);
   const zaloPreviewOrderLive = useMemo(() => zaloPreviewOrderId ? normalizeOrderPaymentSnapshot(getLiveOrderViewModel(zaloPreviewOrderId) || null) : null, [zaloPreviewOrderId, getLiveOrderViewModel]);
   useEffect(() => {
@@ -1124,39 +1149,6 @@ export function createOrderManagementView(runtime) {
     }
   };
 
-  const getOrderStatusMeta = (order) => {
-    if ((order?.outstandingAmount || 0) > 0) {
-      return {
-        label: 'Còn nợ',
-        chipClasses: 'bg-amber-50 text-amber-700',
-        amountClasses: 'text-orange-600'
-      };
-    }
-
-    return {
-      label: 'Đã thanh toán',
-      chipClasses: 'bg-emerald-50 text-emerald-700',
-      amountClasses: 'text-emerald-600'
-    };
-  };
-
-  const getOrderReviewMeta = (order) => {
-    const reviewStatus = order?.reviewStatus || 'draft';
-    if (reviewStatus === 'approved_for_zalo') {
-      return { label: 'Đã duyệt Zalo', chipClasses: 'bg-blue-50 text-blue-700' };
-    }
-    if (reviewStatus === 'confirmed') {
-      return { label: 'Đã xác nhận', chipClasses: 'bg-emerald-50 text-emerald-700' };
-    }
-    if (reviewStatus === 'need_review') {
-      return { label: 'Cần kiểm tra', chipClasses: 'bg-rose-50 text-rose-700' };
-    }
-    if (reviewStatus === 'completed') {
-      return { label: 'Hoàn tất', chipClasses: 'bg-emerald-50 text-emerald-700' };
-    }
-    return { label: 'Chờ kiểm tra', chipClasses: 'bg-amber-50 text-amber-700' };
-  };
-
   const getOrderZaloSendMeta = (order) => {
     const sendStatus = order?.zaloSendStatus || 'not_queued';
     if (sendStatus === 'sent') return { label: 'Đã gửi Zalo', chipClasses: 'bg-emerald-50 text-emerald-700', locked: true };
@@ -1404,7 +1396,7 @@ export function createOrderManagementView(runtime) {
     orderShareInProgressRef.current = true;
     setIsSharingOrder(true);
     const shareAssetStartedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    const title = `${formatOrderCode(selectedOrder.id)} - ${selectedOrder.customer?.name || 'Hóa đơn'}`;
+    const title = `${formatOrderCode(selectedOrder.id)} - ${selectedOrder.customer?.name || selectedOrder.customerName || selectedOrder.customerNameSnapshot || 'Hóa đơn'}`;
     const shareSpan = createPerformanceSpan('share_invoice.total', {
       orderId: selectedOrder.id,
       channel
@@ -1462,7 +1454,7 @@ export function createOrderManagementView(runtime) {
         result = await shareBlobFile({
           filename: buildSalesOrderShareFilename(selectedOrder),
           blob: asset.blob,
-          preparedNativeFile: asset.nativeFile,
+          direct: true,
           title,
           text: `Hóa đơn ${formatOrderCode(selectedOrder.id)}`,
           dialogTitle: channel === 'native' ? 'Chia sẻ hóa đơn' : `Chia sẻ qua ${getShareChannelLabel(channel)}`
@@ -2514,117 +2506,29 @@ export function createOrderManagementView(runtime) {
     getLiveOrderViewModel
   ]);
 
+  const dateNavigator = <OrderDateNavigator period={orderPeriod} range={orderRange} today={today}
+    onDate={selectOrderDate} onOpenFilter={() => setShowFilterPanel(true)} />;
+  const summaryMetrics = <OrderSummaryMetrics summary={periodRevenueSummary} available={orderViewPresentation.available}
+    payment={orderPaymentFilter} onPayment={setOrderPaymentFilter} formatCurrency={formatCurrency} />;
+
   return (
-    <div className="premium-data-module premium-orders-module space-y-4 pb-16" data-hd-essential-data-ready={orderViewsReady&&!preparedOrderSearch.pending?'true':undefined} aria-busy={!orderViewsReady || preparedOrderSearch.pending}>
+    <div className={'premium-data-module premium-orders-module hd-order-view pb-16' + (workspaceHeader ? '' : ' hd-order-view-standalone')} data-hd-essential-data-ready={orderViewsReady&&!preparedOrderSearch.pending?'true':undefined} aria-busy={!orderViewsReady || preparedOrderSearch.pending}>
+      {workspaceHeader ? (
+        <>
+          {orderDateSlot && createPortal(dateNavigator, orderDateSlot)}
+          {orderSummarySlot && createPortal(summaryMetrics, orderSummarySlot)}
+        </>
+      ) : <div className="hd-order-inline-overview">{dateNavigator}{summaryMetrics}</div>}
       {orderOpenError && <p role="alert" className="p-3 text-sm text-red-700">{orderOpenError}</p>}
       {showFilterPanel && (
-        <div className="premium-data-toolbar bg-white rounded-2xl shadow-sm border border-gray-100 p-4 space-y-3">
-          <div className="space-y-3">
-            <div className="grid grid-cols-2 gap-3">
-              <button type="button" onClick={() => setTab('all')} className={`rounded-xl border px-3 py-3 text-sm font-bold transition-colors ${tab === 'all' ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50'}`}>Tất cả đơn</button>
-              <button type="button" onClick={() => setTab('pending')} className={`rounded-xl border px-3 py-3 text-sm font-bold transition-colors ${tab === 'pending' ? 'border-amber-200 bg-amber-50 text-amber-700' : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50'}`}>Chờ xác nhận</button>
-            </div>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
-              <label className="block">
-                <span className="mb-1 block text-[11px] font-bold uppercase tracking-wide text-slate-400">Ngày</span>
-                <input
-                  type="date"
-                  value={orderDateFilter}
-                  onChange={(e) => setOrderDateFilter(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-emerald-500"
-                />
-              </label>
-              <label className="block">
-                <span className="mb-1 block text-[11px] font-bold uppercase tracking-wide text-slate-400">Loại hàng</span>
-                <select
-                  value={orderProductFilter}
-                  onChange={(e) => setOrderProductFilter(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-emerald-500"
-                >
-                  <option value="">Tất cả loại hàng</option>
-                  {activeProducts.map(product => (
-                    <option key={product.id} value={product.id}>{product.name}</option>
-                  ))}
-                </select>
-              </label>
-              <label className="block">
-                <span className="mb-1 block text-[11px] font-bold uppercase tracking-wide text-slate-400">Thu tiền</span>
-                <select
-                  value={orderPaymentFilter}
-                  onChange={(e) => setOrderPaymentFilter(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-emerald-500"
-                >
-                  <option value="">Tất cả đơn</option>
-                  <option value="paid">Đã thanh toán</option>
-                  <option value="unpaid">Còn nợ</option>
-                </select>
-              </label>
-              <label className="block">
-                <span className="mb-1 block text-[11px] font-bold uppercase tracking-wide text-slate-400">NVKD</span>
-                <select
-                  value={orderSalesEmpFilter}
-                  onChange={(e) => setOrderSalesEmpFilter(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-emerald-500"
-                >
-                  <option value="">Tất cả NVKD</option>
-                  {salesEmployees.map(salesEmployee => (
-                    <option key={salesEmployee.id} value={salesEmployee.id}>{salesEmployee.name}</option>
-                  ))}
-                </select>
-              </label>
-            </div>
-            {(orderDateFilter || orderProductFilter || orderPaymentFilter || orderSalesEmpFilter) && (
-              <button
-                type="button"
-                onClick={() => {
-                  setOrderDateFilter('');
-                  setOrderProductFilter('');
-                  setOrderPaymentFilter('');
-                  setOrderSalesEmpFilter('');
-                }}
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-600"
-              >
-                Xóa bộ lọc ngày / sản phẩm / thanh toán / NVKD
-              </button>
-            )}
-            <p className="text-[11px] text-gray-500">Đang hiển thị {displayOrders.length} đơn phù hợp với bộ lọc hiện tại.</p>
-          </div>
-        </div>
+        <OrderFilterPanel count={displayOrders.length} pending={orderViewProjection.pending || preparedOrderSearch.pending}
+          period={orderPeriod} onPeriod={setOrderPeriod} day={orderFrom === orderThrough ? orderFrom : ''} today={today} onDate={selectOrderDate}
+          product={orderProductFilter} commonProducts={orderProductChoices.common} otherProducts={orderProductChoices.other} onProduct={setOrderProductFilter}
+          employee={orderSalesEmpFilter} employees={salesEmployees.map(person => ({value: person.id, label: person.name}))} onEmployee={setOrderSalesEmpFilter}
+          sort={orderSort} onSort={setOrderSort} onReset={resetOrderListFilters} onClose={() => setShowFilterPanel(false)} />
       )}
-
-      <div className="premium-data-summary overflow-hidden rounded-3xl border border-emerald-100 bg-gradient-to-br from-emerald-600 via-teal-500 to-cyan-500 p-3 text-white shadow-sm">
-        <div>
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-[11px] font-black uppercase tracking-[0.28em] text-white/75">Doanh thu ngày</p>
-            <div className="relative w-[132px] rounded-xl border border-white/25 bg-white/10 sm:w-[160px]">
-              <span className="pointer-events-none block px-2.5 py-1.5 text-right text-xs font-normal text-white">
-                {formatCompactDateLabel(selectedRevenueDate)}
-              </span>
-              <input
-                type="date"
-                aria-label="Chọn ngày xem doanh thu đơn hàng"
-                value={selectedRevenueDate}
-                onChange={(event) => setOrderDateFilter(event.target.value || getTodayString())}
-                className="order-revenue-date-input absolute inset-0 h-full w-full cursor-pointer opacity-0 outline-none"
-              />
-            </div>
-          </div>
-          <h2 className="mt-1 text-center text-[14px] font-black tracking-tight">{orderViewPresentation.available ? `${formatCurrency(dailyOrderRevenueSummary.totalRevenue)} đ` : '—'}</h2>
-        </div>
-        <div className="mt-1 grid grid-cols-2 gap-2 text-center">
-          <div className="rounded-2xl bg-white/14 px-3 py-1.5 backdrop-blur">
-            <p className="text-[10px] font-black uppercase tracking-wide text-white/70">Đã thu</p>
-            <p className="mt-1 text-sm font-black">{orderViewPresentation.available ? `${formatCurrency(dailyOrderRevenueSummary.paidRevenue)} đ` : '—'}</p>
-          </div>
-          <div className="rounded-2xl bg-white/14 px-3 py-1.5 backdrop-blur">
-            <p className="text-[10px] font-black uppercase tracking-wide text-white/70">Còn nợ</p>
-            <p className="mt-1 text-sm font-black">{orderViewPresentation.available ? `${formatCurrency(dailyOrderRevenueSummary.outstandingRevenue)} đ` : '—'}</p>
-          </div>
-        </div>
-      </div>
-
-      <SectionSelector label="Trạng thái thanh toán" items={[['', 'Tất cả'], ['unpaid', 'Còn nợ'], ['paid', 'Đã thu']]} value={orderPaymentFilter} onChange={setOrderPaymentFilter} />
-      {archiveError&&<p role="alert" className="rounded-xl border border-red-100 bg-red-50 p-3 text-sm text-red-700">{archiveError}</p>}
+      {orderViewPresentation.available && <p className="hd-order-result-count">{displayOrders.length} đơn · {orderSort === 'amount' ? 'giá trị lớn nhất trước' : 'mới nhất trước'}</p>}
+      {archiveError&&!selectedOrder&&<p role="alert" className="rounded-xl border border-red-100 bg-red-50 p-3 text-sm text-red-700">{archiveError}</p>}
       {bulkOrderStatus && !showAddOrder && (
         <div
           className={`rounded-2xl border px-4 py-3 text-sm font-semibold leading-6 ${
@@ -2648,7 +2552,7 @@ export function createOrderManagementView(runtime) {
             title={hasOrderListFilters ? 'Không tìm thấy đơn phù hợp' : 'Chưa có đơn hàng'}
             description={hasOrderListFilters ? 'Thử xóa bộ lọc hoặc tìm với từ khóa khác.' : 'Đơn hàng mới sẽ hiển thị tại đây sau khi được tạo.'}
             action={hasOrderListFilters
-              ? <HDButton variant="secondary" size="sm" onClick={resetOrderListFilters}>Xóa bộ lọc</HDButton>
+              ? <HDButton variant="secondary" size="sm" onClick={() => {setOrderSearchKeyword(''); resetOrderListFilters();}}>Xóa bộ lọc</HDButton>
               : canCreateAnyOrder
                 ? <HDButton size="sm" onClick={openAddOrderModal}><Plus size={16} aria-hidden="true" />Tạo đơn hàng</HDButton>
                 : null}
@@ -2656,126 +2560,41 @@ export function createOrderManagementView(runtime) {
           />
         )}
 
-        {orderPage.items.map((order, orderIndex) => {
-          const statusMeta = getOrderStatusMeta(order);
-          const reviewMeta = getOrderReviewMeta(order);
-          const zaloMeta = getOrderZaloSendMeta(order);
-          const primaryItem = (order.items || [])[0] || null;
-          const extraItemCount = Math.max(0, (order.items || []).length - 1);
-          const billingSummaries = summarizeOrderBillingItems(order.items || []);
-          const hasSingleBillingUnit = billingSummaries.length === 1;
-          const singleBillingUnit = hasSingleBillingUnit ? billingSummaries[0].unit : '';
-          const quantityHeading = hasSingleBillingUnit
-            ? `Số ${singleBillingUnit.toLocaleLowerCase('vi-VN')}`
-            : 'Số lượng';
-          const quantityLabel = billingSummaries.length > 0
-            ? billingSummaries.map(summary => `${formatNumber(summary.quantity)} ${summary.unit}`).join(' • ')
-            : 'Chưa có';
-          const itemTypeLabel = primaryItem
-            ? `${primaryItem.description || 'Mặt hàng'}${extraItemCount > 0 ? ` +${extraItemCount} loại` : ''}`
-            : 'Chưa có mặt hàng';
-          const unitPriceLabel = billingSummaries.length === 0
-            ? 'Chưa có'
-            : billingSummaries.map((summary) => {
-              if (summary.unitPrices.length === 0) return `Chưa có đ/${summary.unit}`;
-              if (summary.unitPrices.length === 1) return `${formatCurrency(summary.unitPrices[0])} đ/${summary.unit}`;
-              return `${formatCurrency(summary.unitPrices[0])} - ${formatCurrency(summary.unitPrices.at(-1))} đ/${summary.unit}`;
-            }).join(' • ');
-          const deliveryReportIssues = order.deliveryReportIssues || [];
-
-          return (
-            <div
-              key={order.id || order._id || order.orderId || `legacy_${orderPage.start + orderIndex}`}
-              className="hd-render-contained relative"
-            >
-              {canDeleteOrder && (
-                <button
-                  type="button"
-                  aria-label={`Lưu trữ hóa đơn ${formatOrderCode(order.id)}`}
-                  disabled={archivingOrderIds.includes(order.id)}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    if (window.confirm('Lưu trữ hóa đơn này khỏi danh sách đang sử dụng?')) void handleArchiveOrder(order.id);
-                  }}
-                  className="absolute top-3 right-3 z-10 text-gray-300 hover:text-red-500"
-                >
-                  <Trash2 size={14} />
+        {orderPage.items.length > 0 && <div className="hd-order-list-card">
+          {orderPage.items.map((order, orderIndex) => {
+            const item = (order.items || [])[0];
+            const extraCount = Math.max(0, (order.items || []).length - 1);
+            const billing = item ? getTransactionBillingPresentation(item) : null;
+            const unpaid = getOrderOutstandingBalance(order) > 0;
+            const timestamp = getOrderRecencyTimestamp(order);
+            const dateText = timestamp && orderFrom && orderFrom === orderThrough
+              ? orderListTime.format(timestamp)
+              : formatDateTimeLabel(order.date);
+            return (
+              <div key={order.id || order._id || order.orderId || orderPage.start + orderIndex} className="hd-order-row" data-order-id={order.id}>
+                <button type="button" onClick={() => openOrderDetail(order.id)}>
+                  <span className="hd-order-row-identity">
+                    <strong className="hd-order-row-name">{order.customer?.name || order.customerName || 'Khách lẻ'}</strong>
+                    <span className="hd-order-row-item">
+                      {item?.description || item?.productName || 'Chưa có mặt hàng'}
+                      {billing && ' · ' + formatNumber(billing.billingQuantity) + ' ' + billing.billingUnit.toLocaleLowerCase('vi-VN') + ' × ' + formatCurrency(billing.unitPrice)}
+                      {extraCount > 0 && ' · +' + extraCount + ' loại'}
+                    </span>
+                    <span className="hd-order-row-meta">
+                      {dateText} · {formatOrderCode(order.id)}
+                      {(order.branchName || order.customerBranchName) && ' · ' + (order.branchName || order.customerBranchName)}
+                      {order.deliveryReportIssues?.length > 0 && <AlertCircle size={14} aria-label="Cảnh báo lệch cân giao hàng" />}
+                    </span>
+                  </span>
+                  <span className="hd-order-row-total">
+                    <strong>{formatCurrency(parseLooseMoneyValue(order.amount))}</strong>
+                    <span className={'hd-order-row-badge' + (unpaid ? ' is-unpaid' : '')}>{unpaid ? 'Còn nợ' : 'Đã thu'}</span>
+                  </span>
                 </button>
-              )}
-
-              <button
-                type="button"
-                onClick={() => openOrderDetail(order.id)}
-                className="w-full bg-white p-4 rounded-2xl shadow-sm border border-gray-100 text-left hover:border-emerald-200 hover:shadow-md transition-all"
-              >
-                <div className="flex justify-between items-start gap-3 pr-7">
-                  <div>
-                    <h3 className="font-bold text-gray-800">{order.customer?.name || 'Khách lẻ'}</h3>
-                    {(order.branchName || order.customerBranchName) && (
-                      <p className="mt-1 inline-flex max-w-full rounded-full bg-sky-50 px-2 py-0.5 text-[10px] font-black text-sky-700">
-                        CN: {order.branchName || order.customerBranchName}
-                      </p>
-                    )}
-                    <p className="text-xs text-gray-500 mt-1">{formatDateTimeLabel(order.date)} • {formatOrderCode(order.id)}</p>
-                  </div>
-                  <div className="flex shrink-0 flex-col items-end gap-1">
-                    <PremiumStatusBadge status={statusMeta.label} label={statusMeta.label} />
-                    {reviewMeta.label !== 'Chờ kiểm tra' && (
-                      <span className={`text-[10px] px-2.5 py-1 rounded-full font-bold ${reviewMeta.chipClasses}`}>{reviewMeta.label}</span>
-                    )}
-                    {order.zaloSendStatus && order.zaloSendStatus !== 'not_queued' && (
-                      <span className={`text-[10px] px-2.5 py-1 rounded-full font-bold ${zaloMeta.chipClasses}`}>{zaloMeta.label}</span>
-                    )}
-                  </div>
-                </div>
-
-                <div className="mt-3 text-[11px]">
-                  <div className="rounded-xl bg-gray-50 border border-gray-100 p-3">
-                    <div className="grid grid-cols-3 gap-3">
-                      <div>
-                        <p className="uppercase tracking-wide text-[10px] text-gray-400 font-bold mb-1">Loại hàng</p>
-                        <p className="font-semibold text-gray-700 leading-5">{itemTypeLabel}</p>
-                      </div>
-                      <div>
-                        <p className="uppercase tracking-wide text-[10px] text-gray-400 font-bold mb-1">{quantityHeading}</p>
-                        <p className="font-semibold text-gray-700 leading-5">{quantityLabel}</p>
-                      </div>
-                      <div>
-                        <p className="uppercase tracking-wide text-[10px] text-gray-400 font-bold mb-1">Đơn giá</p>
-                        <p className="font-semibold text-gray-700 leading-5">{unitPriceLabel}</p>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {order.extraExpenseName && (order.customerExtraExpense || 0) > 0 && (
-                  <p className="mt-2 text-xs font-medium text-blue-600">+ {order.extraExpenseName} ({formatCurrency(order.customerExtraExpense || 0)} đ)</p>
-                )}
-
-                {shouldShowOrderNote(order.note) && (
-                  <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold leading-5 text-amber-700">
-                    Ghi chú: {order.note}
-                  </p>
-                )}
-
-                {deliveryReportIssues.length > 0 && (
-                  <div className="mt-3 rounded-2xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800">
-                    <div className="flex items-start gap-2">
-                      <AlertCircle size={15} className="mt-0.5 shrink-0" />
-                      <div className="min-w-0">
-                        <p>Cảnh báo lệch cân giao hàng</p>
-                        <p className="mt-1 font-semibold leading-5 text-amber-700">
-                          {deliveryReportIssues.slice(0, 2).map(issue => `${issue.productName}: ${formatNumber(issue.actualWeight)} kg thực tế / ${formatNumber(issue.expectedWeight)} kg phiếu`).join(' • ')}
-                          {deliveryReportIssues.length > 2 ? ` • +${deliveryReportIssues.length - 2} dòng` : ''}
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </button>
-            </div>
-          );
-        })}
+              </div>
+            );
+          })}
+        </div>}
 
       </div>
       <ListPagination pagination={orderPage} label="Phân trang đơn hàng" />
@@ -2806,208 +2625,214 @@ export function createOrderManagementView(runtime) {
         const hasAnyFee = selectedOrderFeeAmount > 0 || parseLooseMoneyValue(selectedOrder.customerExtraExpense) > 0 || sellerFeeAmount > 0;
         const selectedOrderReturnSummary = summarizeOrderReturnGoods(selectedOrder);
         const hasReturnGoods = selectedOrderReturnSummary.count > 0;
+        const detailContact = detailCustomer || selectedOrder.customer;
+        const detailName = detailContact?.name || selectedOrder.customerName || selectedOrder.customerNameSnapshot || 'Khách hàng';
+        const detailPhone = String(detailContact?.phone || detailContact?.phoneNumber || selectedOrder.customerPhoneSnapshot || '').trim();
+        const branchAddress = selectedOrder.customerBranchAddress || selectedOrder.branchAddress;
+        const detailAddress = branchAddress || detailContact?.address || detailContact?.shippingAddress || selectedOrder.customerAddressSnapshot || '';
+        const directionsUrl = buildCustomerDirectionsUrl(branchAddress ? { address: branchAddress } : { ...detailContact, address: detailAddress });
+        const detailOrderCode = formatOrderCode(selectedOrder.id);
+        const detailPaidAmount = Math.max(0, parseLooseMoneyValue(selectedOrder.appliedAmount));
+        const canEditDetailItems = canEditOrderItemRecord(selectedOrder);
+        const isSettled = detailOutstanding === 0;
+        const paymentTone = isSettled ? 'paid' : 'due';
         return (
-          <div className="hd-order-detail-layer fixed inset-0 bg-gray-50 z-50 flex flex-col animate-in slide-in-from-right">
-            <HDHeader className="hd-order-detail-header hd-safe-header-compact relative z-10 bg-white border-b border-slate-200 px-4 pb-3 pt-3 flex items-center justify-between shrink-0 shadow-sm">
-              <div className="flex items-center gap-3">
-                <button type="button" onClick={closeOrderDetail} className="p-2 rounded-full text-white hover:bg-white/10">
-                  <ChevronLeft size={22} />
+          <div className="hd-order-detail-layer hd-order-receipt-layer fixed inset-0 z-50 flex flex-col animate-in slide-in-from-right">
+            <HDHeader className="hd-order-detail-header hd-receipt-header">
+              <button type="button" aria-label="Quay lại" onClick={closeOrderDetail} className="hd-receipt-header-button">
+                <ChevronLeft size={22} aria-hidden="true" />
+              </button>
+              <h1>{detailName}</h1>
+              {canSharePaymentQr && (
+                <button type="button" title="Chia sẻ hóa đơn" aria-label="Chia sẻ hóa đơn"
+                  aria-busy={isSharingOrder} disabled={orderSaving || isSharingOrder} onClick={() => handleShareOrder()}
+                  className="hd-receipt-header-button hd-receipt-share">
+                  {isSharingOrder ? <Loader2 size={20} className="animate-spin" aria-hidden="true" /> : <Send size={19} aria-hidden="true" />}
                 </button>
-                <div>
-                  <h2 className="text-[17px] font-extrabold tracking-tight text-white">Hóa đơn bán hàng</h2>
-                  <p className="mt-0.5 text-[12px] font-semibold text-white/80">{formatOrderCode(selectedOrder.id)} · {formatDateTimeLabel(selectedOrder.date)}</p>
-                </div>
-              </div>
-              <div className="flex items-center gap-1">
-                {canSharePaymentQr && <button type="button" title="Chia sẻ hóa đơn" aria-label="Chia sẻ hóa đơn" disabled={orderSaving || isSharingOrder} onClick={() => handleShareOrder()} className="w-9 h-9 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center disabled:opacity-50"><Send size={18} /></button>}
-              </div>
-            </HDHeader>
-
-            <div role="region" className="hd-invoice-customer" aria-label="Thông tin hóa đơn">
-              <h3>{detailCustomer?.name || selectedOrder.customerName || 'Khách hàng'}</h3>
-              {(detailCustomer?.phone || detailCustomer?.address) && (
-                <div className="hd-invoice-customer-meta">
-                  {detailCustomer?.phone && <span>{detailCustomer.phone}</span>}
-                  {detailCustomer?.address && <span>{detailCustomer.address}</span>}
+              )}
+              {(detailPhone || detailAddress || directionsUrl) && (
+                <div className="hd-receipt-contacts" aria-label="Liên hệ khách hàng">
+                  {detailPhone && <a href={`tel:${detailPhone.replace(/[^+\d]/g, '')}`}><Phone size={13} aria-hidden="true" /> {detailPhone}</a>}
+                  {directionsUrl && <a href={directionsUrl} target="_blank" rel="noopener noreferrer"><MapPin size={14} aria-hidden="true" /> {detailAddress || 'Vị trí'}</a>}
+                  {detailAddress && !directionsUrl && <span><MapPin size={14} aria-hidden="true" /> {detailAddress}</span>}
                 </div>
               )}
-            </div>
+            </HDHeader>
 
-            <div
-              className="hd-order-detail-content flex-1 min-h-0 overflow-y-auto px-4 pt-3 pb-4 space-y-4"
-            >
-              <section aria-label="Chi tiết hóa đơn" className="hd-invoice-detail-sheet bg-white p-3">
-                <div className="space-y-2" aria-labelledby="hd-invoice-items">
-                  <h3 id="hd-invoice-items" className="hd-template-section-caption px-3">Hàng hóa</h3>
-                  {detailItems.length === 0 && (
-                    <p className="p-4 text-center text-sm text-gray-400">Chưa có chi tiết mặt hàng trong đơn này.</p>
-                  )}
-                  {detailItems.map((item, index) => {
-                    const billing = getOrderItemBillingPresentation(item);
-                    return (
-                      <div key={`${selectedOrder.id}_quick_${index}`} className="border-b border-slate-100 px-3 py-3 last:border-b-0">
-                        <div className="min-w-0">
-                          <p className="truncate text-[15px] font-extrabold leading-5 text-slate-900">{item.description || `Sản phẩm ${index + 1}`}</p>
-                          <div className="mt-2 grid grid-cols-[0.8fr_1fr_1.25fr] items-center gap-2 text-[12px] font-semibold leading-5 text-slate-500">
-                            <button type="button" title="Sửa số lượng" disabled={!canEditOrderItemRecord(selectedOrder)} onClick={() => openOrderItemEditor(selectedOrder, index)} className="rounded-lg bg-white px-2 py-0.5 font-extrabold text-emerald-700 shadow-sm ring-1 ring-emerald-100 disabled:text-slate-500 disabled:ring-slate-100">
-                              {formatNumber(billing.billingQuantity)} {billing.billingUnit}
-                            </button>
-                            <button type="button" title="Sửa đơn giá" disabled={!canEditOrderItemRecord(selectedOrder)} onClick={() => openOrderItemEditor(selectedOrder, index)} className="rounded-lg bg-white px-2 py-0.5 font-extrabold text-emerald-700 shadow-sm ring-1 ring-emerald-100 disabled:text-slate-500 disabled:ring-slate-100">
-                              {formatCurrency(billing.unitPrice)} đ/{billing.billingUnit}
-                            </button>
-                            <p className="text-right text-[15px] font-extrabold leading-5 text-slate-900">{formatCurrency(billing.amount)} đ</p>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
+            <div className="hd-order-detail-content hd-receipt-content">
+              {archiveError && <p role="alert" className="hd-receipt-notice text-red-700">{archiveError}</p>}
+              <section className="hd-receipt" aria-label="Chi tiết hóa đơn">
+                <div className="hd-receipt-meta">
+                  <div>
+                    <h2>Hóa đơn bán hàng</h2>
+                    <p className="hd-receipt-code">{detailOrderCode.startsWith('#') ? detailOrderCode : `#${detailOrderCode}`}</p>
+                    <p className="hd-receipt-date">{formatDateTimeLabel(selectedOrder.date)}</p>
+                  </div>
+                  <div aria-label="Trạng thái thanh toán" className="hd-receipt-status" data-payment={paymentTone}>
+                    {isSettled ? 'Đã thanh toán' : 'Còn nợ'}
+                  </div>
                 </div>
-
-                {payosSyncStatus && (
-                  <p className="mt-2 rounded-2xl border border-sky-100 bg-sky-50 px-3 py-2 text-[11px] font-bold leading-5 text-sky-700">
-                    {payosSyncStatus}
-                  </p>
-                )}
-
-                {shouldShowOrderNote(selectedOrder.note) && (
-                  <div className="mt-3 rounded-2xl border border-amber-100 bg-amber-50 px-3 py-2 text-xs font-semibold leading-5 text-amber-700">
-                    Ghi chú: {selectedOrder.note}
+                <div className="hd-receipt-cut" aria-hidden="true" />
+                <table className="hd-receipt-items" aria-label="Hàng hóa">
+                  <colgroup><col /><col /><col /><col /></colgroup>
+                  <thead><tr><th scope="col">Hàng hóa</th><th scope="col">SL</th><th scope="col">Đơn giá</th><th scope="col">Thành tiền</th></tr></thead>
+                  <tbody>
+                    {detailItems.length === 0 && <tr><td colSpan={4}>Chưa có chi tiết mặt hàng trong đơn này.</td></tr>}
+                    {detailItems.map((item, index) => {
+                      const billing = getOrderItemBillingPresentation(item);
+                      const quantity = `${formatNumber(billing.billingQuantity)} ${billing.billingUnit}`;
+                      const price = formatCurrency(billing.unitPrice);
+                      return (
+                        <tr key={`${selectedOrder.id}_receipt_${index}`}>
+                          <th scope="row">{item.description || item.productName || `Sản phẩm ${index + 1}`}</th>
+                          <td>{canEditDetailItems ? <button type="button" title="Sửa số lượng" onClick={() => openOrderItemEditor(selectedOrder, index)}>{quantity}</button> : quantity}</td>
+                          <td>{canEditDetailItems ? <button type="button" title="Sửa đơn giá" onClick={() => openOrderItemEditor(selectedOrder, index)}>{price}</button> : price}</td>
+                          <td>{formatCurrency(billing.amount)}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+                <div className="hd-receipt-total"><span>Tổng cộng</span><strong>{formatCurrency(selectedOrder.amount || 0)} đ</strong></div>
+                <dl className="hd-receipt-payment-summary">
+                  <div>
+                    <dt>Đã thu</dt>
+                    <dd>
+                      {detailPaidAmount > 0 && canEditSelectedOrder
+                        ? <button type="button" title="Sửa số tiền đã thu" onClick={() => promptEditOrderMoney(selectedOrder, 'paid')}>{formatCurrency(detailPaidAmount)} đ</button>
+                        : <strong>{formatCurrency(detailPaidAmount)} đ</strong>}
+                    </dd>
                   </div>
-                )}
-
-                {hasReturnGoods && (
-                  <div className="mt-3 rounded-2xl border border-amber-100 bg-amber-50 px-3 py-2 text-[11px] font-bold leading-5 text-amber-800">
-                    <p className="font-black uppercase tracking-wide">Hàng trả: {formatReturnGoodsQty(selectedOrderReturnSummary)}</p>
-                    {selectedOrderReturnSummary.pendingCount > 0 && (
-                      <p className="mt-1 text-rose-600">
-                        Còn phải lấy về kho: {formatReturnGoodsQty({ pieces: selectedOrderReturnSummary.pendingPieces, weightKg: selectedOrderReturnSummary.pendingWeightKg })}
-                      </p>
-                    )}
-                    {selectedOrderReturnSummary.discountAmount > 0 && (
-                      <p className="mt-1 text-emerald-700">Đã giảm giá bán lại: {formatCurrency(selectedOrderReturnSummary.discountAmount)} đ</p>
-                    )}
+                  <div>
+                    <dt>Còn nợ</dt>
+                    <dd><strong data-payment={paymentTone}>{formatCurrency(detailOutstanding)} đ</strong></dd>
                   </div>
-                )}
-
-                {hasAnyFee && (
-                  <div className="mt-3 rounded-3xl border border-sky-100 bg-gradient-to-br from-sky-50 via-white to-emerald-50 p-3 shadow-sm">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <p className="text-[11px] font-black uppercase tracking-[0.18em] text-sky-700">Chi phí khác</p>
-                        <p className="mt-1 truncate text-sm font-extrabold text-slate-900">{selectedOrder.extraExpenseName || 'Phụ phí'}</p>
-                      </div>
-                      {canEditSelectedOrder && (
-                        <button type="button" onClick={() => openOrderFeeEditor(selectedOrder)} className="shrink-0 rounded-full bg-white px-3 py-1 text-[11px] font-black text-sky-700 shadow-sm ring-1 ring-sky-100">
-                          Sửa phí
-                        </button>
-                      )}
-                    </div>
-                    <div className="mt-3 grid grid-cols-2 gap-2 text-center">
-                      <div className="rounded-2xl bg-white px-3 py-2 shadow-sm">
-                        <p className="text-[10px] font-black uppercase text-slate-400">Tính vào đơn</p>
-                        <p className="mt-1 text-sm font-black text-emerald-700">{formatCurrency(selectedOrder.customerExtraExpense || 0)} đ</p>
-                      </div>
-                      <div className="rounded-2xl bg-white px-3 py-2 shadow-sm">
-                        <p className="text-[10px] font-black uppercase text-slate-400">Chi phí DN</p>
-                        <p className="mt-1 text-sm font-black text-rose-600">{formatCurrency(sellerFeeAmount || 0)} đ</p>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {(selectedOrder.deliveryReportIssues || []).length > 0 && (
-                  <div className="mt-3 rounded-2xl border border-amber-200 bg-amber-50 px-3 py-3">
-                    <p className="flex items-center gap-2 text-xs font-black uppercase tracking-wide text-amber-800">
-                      <AlertCircle size={15} /> Cảnh báo lệch cân giao hàng cần xử lý
-                    </p>
-                    <div className="mt-2 space-y-2">
-                      {(selectedOrder.deliveryReportIssues || []).map(issue => {
-                        const isShort = (issue.diff || 0) < 0;
-                        const responsibleEmp = employees.find(emp => emp.id === (issue.empId || issue.createdByEmpId));
-                        return (
-                          <div key={issue.reportId || issue.dispatchId} className="rounded-2xl border border-amber-200 bg-white/85 p-3 text-xs text-amber-800 shadow-sm">
-                            <div className="flex flex-wrap items-start justify-between gap-2">
-                              <div>
-                                <p className="font-black text-slate-900">{issue.productName || 'Hàng hóa'}</p>
-                                <p className="mt-1 font-semibold leading-5">
-                                  Phiếu {formatNumber(issue.expectedWeight)} kg • Thực tế {formatNumber(issue.actualWeight)} kg • Lệch {formatNumber(Math.abs(issue.diff))} kg
-                                </p>
-                                {responsibleEmp && (
-                                  <p className="mt-1 text-[11px] font-bold text-slate-500">Người báo cáo: {responsibleEmp.name}</p>
-                                )}
-                              </div>
-                              <span className={`rounded-full px-2.5 py-1 text-[11px] font-black ${isShort ? 'bg-red-50 text-red-600' : 'bg-sky-50 text-sky-600'}`}>
-                                {isShort ? 'Thiếu hàng' : 'Dư hàng'}
-                              </span>
-                            </div>
-                            {canResolveDeliveryIssues ? (
-                              <div className="mt-3 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-                                <button type="button" onClick={() => handleResolveDeliveryIssue(selectedOrder, issue, 'accepted')} className="rounded-xl bg-emerald-500 px-3 py-2 text-[11px] font-black text-white shadow-sm">
-                                  Chấp nhận
-                                </button>
-                                <button type="button" onClick={() => handleResolveDeliveryIssue(selectedOrder, issue, 'rejected')} className="rounded-xl bg-white px-3 py-2 text-[11px] font-black text-slate-700 ring-1 ring-slate-200">
-                                  Từ chối
-                                </button>
-                                {isShort && canChargeLostDeliveryGoods && (
-                                  <button type="button" onClick={() => handleResolveDeliveryIssue(selectedOrder, issue, 'lost_charged')} className="col-span-2 rounded-xl bg-red-500 px-3 py-2 text-[11px] font-black text-white shadow-sm sm:col-span-1">
-                                    Mất hàng - trừ lương
-                                  </button>
-                                )}
-                              </div>
-                            ) : (
-                              <p className="mt-2 rounded-xl bg-amber-100 px-3 py-2 text-[11px] font-bold text-amber-700">Tài khoản này chỉ được xem cảnh báo, chưa có quyền xử lý.</p>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-
-                <div aria-label="Trạng thái thanh toán" className="hd-invoice-status mt-4 flex flex-wrap items-center gap-2 text-xs font-bold text-slate-600">
-                  <span className="rounded-full bg-slate-50 px-3 py-2">Tổng {formatCurrency(selectedOrder.amount || 0)} đ</span>
-                  {parseLooseMoneyValue(selectedOrder.appliedAmount) > 0 && <button type="button" disabled={!canEditSelectedOrder} onClick={() => promptEditOrderMoney(selectedOrder, 'paid')} className="rounded-full bg-emerald-50 px-3 py-2 text-emerald-700">Đã thu {formatCurrency(selectedOrder.appliedAmount)} đ</button>}
-                  {detailOutstanding > 0 ? <span className="rounded-full bg-amber-50 px-3 py-2 text-amber-700">Còn nợ {formatCurrency(detailOutstanding)} đ</span> : <><span className="rounded-full bg-emerald-50 px-3 py-2 text-emerald-700">Hết nợ</span><span className="text-emerald-700">ĐÃ THANH TOÁN</span></>}
-                </div>
+                </dl>
               </section>
 
+              {canEditSelectedOrder && (
+                <div className="hd-receipt-actions" aria-label="Điều chỉnh hóa đơn">
+                  <button type="button" onClick={() => openOrderFeeEditor(selectedOrder)}><Plus size={17} aria-hidden="true" />{hasAnyFee ? 'Sửa phí' : 'Thêm phí'}</button>
+                  <button type="button" onClick={() => openOrderReturnEditor(selectedOrder)}><Undo2 size={17} aria-hidden="true" />Trả hàng</button>
+                </div>
+              )}
+
+              {payosSyncStatus && (
+                <p className="mt-2 rounded-2xl border border-sky-100 bg-sky-50 px-3 py-2 text-[11px] font-bold leading-5 text-sky-700">
+                  {payosSyncStatus}
+                </p>
+              )}
+
+              {shouldShowOrderNote(selectedOrder.note) && (
+                <div className="mt-3 rounded-2xl border border-amber-100 bg-amber-50 px-3 py-2 text-xs font-semibold leading-5 text-amber-700">
+                  Ghi chú: {selectedOrder.note}
+                </div>
+              )}
+
+              {hasReturnGoods && (
+                <div className="mt-3 rounded-2xl border border-amber-100 bg-amber-50 px-3 py-2 text-[11px] font-bold leading-5 text-amber-800">
+                  <p className="font-black uppercase tracking-wide">Hàng trả: {formatReturnGoodsQty(selectedOrderReturnSummary)}</p>
+                  {selectedOrderReturnSummary.pendingCount > 0 && (
+                    <p className="mt-1 text-rose-600">
+                      Còn phải lấy về kho: {formatReturnGoodsQty({ pieces: selectedOrderReturnSummary.pendingPieces, weightKg: selectedOrderReturnSummary.pendingWeightKg })}
+                    </p>
+                  )}
+                  {selectedOrderReturnSummary.discountAmount > 0 && (
+                    <p className="mt-1 text-emerald-700">Đã giảm giá bán lại: {formatCurrency(selectedOrderReturnSummary.discountAmount)} đ</p>
+                  )}
+                </div>
+              )}
+
+              {hasAnyFee && (
+                <div className="mt-3 rounded-3xl border border-sky-100 bg-gradient-to-br from-sky-50 via-white to-emerald-50 p-3 shadow-sm">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-black uppercase tracking-[0.18em] text-sky-700">Chi phí khác</p>
+                      <p className="mt-1 truncate text-sm font-extrabold text-slate-900">{selectedOrder.extraExpenseName || 'Phụ phí'}</p>
+                    </div>
+                  </div>
+                  <div className="mt-3 grid grid-cols-2 gap-2 text-center">
+                    <div className="rounded-2xl bg-white px-3 py-2 shadow-sm">
+                      <p className="text-[10px] font-black uppercase text-slate-400">Tính vào đơn</p>
+                      <p className="mt-1 text-sm font-black text-emerald-700">{formatCurrency(selectedOrder.customerExtraExpense || 0)} đ</p>
+                    </div>
+                    <div className="rounded-2xl bg-white px-3 py-2 shadow-sm">
+                      <p className="text-[10px] font-black uppercase text-slate-400">Chi phí DN</p>
+                      <p className="mt-1 text-sm font-black text-rose-600">{formatCurrency(sellerFeeAmount || 0)} đ</p>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {(selectedOrder.deliveryReportIssues || []).length > 0 && (
+                <div className="mt-3 rounded-2xl border border-amber-200 bg-amber-50 px-3 py-3">
+                  <p className="flex items-center gap-2 text-xs font-black uppercase tracking-wide text-amber-800">
+                    <AlertCircle size={15} /> Cảnh báo lệch cân giao hàng cần xử lý
+                  </p>
+                  <div className="mt-2 space-y-2">
+                    {(selectedOrder.deliveryReportIssues || []).map(issue => {
+                      const isShort = (issue.diff || 0) < 0;
+                      const responsibleEmp = employees.find(emp => emp.id === (issue.empId || issue.createdByEmpId));
+                      return (
+                        <div key={issue.reportId || issue.dispatchId} className="rounded-2xl border border-amber-200 bg-white/85 p-3 text-xs text-amber-800 shadow-sm">
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <div>
+                              <p className="font-black text-slate-900">{issue.productName || 'Hàng hóa'}</p>
+                              <p className="mt-1 font-semibold leading-5">
+                                Phiếu {formatNumber(issue.expectedWeight)} kg • Thực tế {formatNumber(issue.actualWeight)} kg • Lệch {formatNumber(Math.abs(issue.diff))} kg
+                              </p>
+                              {responsibleEmp && (
+                                <p className="mt-1 text-[11px] font-bold text-slate-500">Người báo cáo: {responsibleEmp.name}</p>
+                              )}
+                            </div>
+                            <span className={`rounded-full px-2.5 py-1 text-[11px] font-black ${isShort ? 'bg-red-50 text-red-600' : 'bg-sky-50 text-sky-600'}`}>
+                              {isShort ? 'Thiếu hàng' : 'Dư hàng'}
+                            </span>
+                          </div>
+                          {canResolveDeliveryIssues ? (
+                            <div className="mt-3 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+                              <button type="button" onClick={() => handleResolveDeliveryIssue(selectedOrder, issue, 'accepted')} className="rounded-xl bg-emerald-500 px-3 py-2 text-[11px] font-black text-white shadow-sm">
+                                Chấp nhận
+                              </button>
+                              <button type="button" onClick={() => handleResolveDeliveryIssue(selectedOrder, issue, 'rejected')} className="rounded-xl bg-white px-3 py-2 text-[11px] font-black text-slate-700 ring-1 ring-slate-200">
+                                Từ chối
+                              </button>
+                              {isShort && canChargeLostDeliveryGoods && (
+                                <button type="button" onClick={() => handleResolveDeliveryIssue(selectedOrder, issue, 'lost_charged')} className="col-span-2 rounded-xl bg-red-500 px-3 py-2 text-[11px] font-black text-white shadow-sm sm:col-span-1">
+                                  Mất hàng - trừ lương
+                                </button>
+                              )}
+                            </div>
+                          ) : (
+                            <p className="mt-2 rounded-xl bg-amber-100 px-3 py-2 text-[11px] font-bold text-amber-700">Tài khoản này chỉ được xem cảnh báo, chưa có quyền xử lý.</p>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               {orderShareStatus && (
-                <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-[12px] leading-5 font-semibold text-emerald-700" role="status">
+                <div className="hd-receipt-notice rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-800" role="status">
                   {orderShareStatus}
                 </div>
               )}
-
+              {canDeleteOrder && (
+                <button type="button" aria-label={'Lưu trữ hóa đơn ' + detailOrderCode}
+                  disabled={archivingOrderIds.includes(selectedOrder.id)}
+                  onClick={() => { if (window.confirm('Lưu trữ hóa đơn này khỏi danh sách đang sử dụng?')) void handleArchiveOrder(selectedOrder.id); }}
+                  className="hd-receipt-archive"><Trash2 size={14} aria-hidden="true" />Lưu trữ</button>
+              )}
             </div>
 
-            {(canEditSelectedOrder || canRecordOrderPayment) && (
-              <footer aria-label="Thao tác hóa đơn" className="hd-invoice-actions">
-                {canRecordOrderPayment && (
-                  <button
-                    type="button"
-                    onClick={() => openOrderPaymentModal(selectedOrder)}
-                    className="hd-invoice-payment rounded-2xl border border-emerald-100 bg-white px-3 py-2.5 text-[11px] font-black shadow-sm active:scale-[0.98]"
-                  >
-                    Thu tiền
-                  </button>
-                )}
-                {canEditSelectedOrder && (
-                <button
-                  type="button"
-                  onClick={() => openOrderFeeEditor(selectedOrder)}
-                  className="rounded-2xl border border-slate-200 bg-white px-3 py-2.5 text-[11px] font-black text-slate-700 shadow-sm hover:bg-slate-50"
-                >
-                  {selectedOrderFeeAmount > 0 ? `Phí ${formatCurrency(selectedOrderFeeAmount)}` : 'Phí'}
-                </button>
-                )}
-                {canEditSelectedOrder && (
-                  <button
-                    type="button"
-                    onClick={() => openOrderReturnEditor(selectedOrder)}
-                    className="rounded-2xl border border-amber-100 bg-white px-3 py-2.5 text-[11px] font-black text-amber-700 shadow-sm active:scale-[0.98]"
-                  >
-                    Trả hàng
-                  </button>
-                )}
+            {(isSettled || canRecordOrderPayment) && (
+              <footer aria-label="Thanh toán hóa đơn" className="hd-receipt-footer">
+                {isSettled
+                  ? <p><Check size={19} aria-hidden="true" />Đã thu đủ</p>
+                  : <button type="button" onClick={() => openOrderPaymentModal(selectedOrder)}>
+                      <CreditCard size={19} aria-hidden="true" />Thu tiền {formatCurrency(detailOutstanding)} đ
+                    </button>}
               </footer>
             )}
 
@@ -3038,7 +2863,7 @@ export function createOrderManagementView(runtime) {
                         <h3 className="mt-1 text-xl font-black text-slate-950">Ghi nhận hàng khách trả</h3>
                         <p className="mt-1 text-xs font-semibold leading-5 text-slate-500">Nhập số lượng trả, lý do và trạng thái hàng để kho/kinh doanh theo dõi.</p>
                       </div>
-                      <button type="button" onClick={closeOrderReturnEditor} className="rounded-full bg-slate-100 p-2 text-slate-500">
+                      <button type="button" aria-label="Đóng" onClick={closeOrderReturnEditor} className="rounded-full bg-slate-100 p-2 text-slate-500">
                         <X size={18} />
                       </button>
                     </div>
@@ -3159,7 +2984,7 @@ export function createOrderManagementView(runtime) {
                         <h3 className="mt-1 truncate text-lg font-black text-slate-950">{formatOrderCode(selectedOrder.id)}</h3>
                         <p className="mt-0.5 truncate text-xs font-bold text-slate-500">{selectedOrder.customer?.name || 'Khách hàng'}</p>
                       </div>
-                      <button type="button" onClick={closeOrderPaymentModal} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-500">
+                      <button type="button" aria-label="Đóng" onClick={closeOrderPaymentModal} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-500">
                         <X size={20} />
                       </button>
                     </div>
@@ -3323,7 +3148,7 @@ export function createOrderManagementView(runtime) {
                         <h3 className="mt-1 text-xl font-black text-slate-950">Cấu hình phí đơn hàng</h3>
                         <p className="mt-1 text-xs font-semibold leading-5 text-slate-500">Nhập rõ tên phí, số tiền và ai chịu phí. App sẽ tự tính vào hóa đơn hoặc chi phí doanh nghiệp.</p>
                       </div>
-                      <button type="button" onClick={closeOrderFeeEditor} className="rounded-full bg-slate-100 p-2 text-slate-500">
+                      <button type="button" aria-label="Đóng" onClick={closeOrderFeeEditor} className="rounded-full bg-slate-100 p-2 text-slate-500">
                         <X size={18} />
                       </button>
                     </div>

@@ -36,7 +36,11 @@ test('large financial/customer lists paginate rendering, not business totals', (
   for (const [name, renderedName] of [['orderPage', 'orderPage'], ['customerPage', 'customerPage'], ['supplierPage', 'supplierPage'],
     ['debtCustomerPage', 'displayedDebtPage'], ['bankTransactionPage', 'bankTransactionPage']]) {
     assert.match(source, new RegExp(`const ${name} = usePagedList\\(`));
-    assert.match(source, new RegExp(`${renderedName}\\.items\\.map\\(`));
+    if (name === 'customerPage' || name === 'supplierPage') {
+      assert.match(source, new RegExp(`records=\\{${renderedName}\\.items\\}`));
+    } else {
+      assert.match(source, new RegExp(`${renderedName}\\.items\\.map\\(`));
+    }
     assert.match(source, new RegExp(`pagination=\\{${renderedName}\\}`));
   }
   const currentPage = { items: Array.from({ length: 20 }, (_, id) => ({ id })) };
@@ -45,7 +49,7 @@ test('large financial/customer lists paginate rendering, not business totals', (
     assert.strictEqual(appFunction('displayedDebtPage', { retainedDebtPage, debtCustomerPage: currentPage }, { scope: 'DebtManagementView' }),
       retainedDebtPage || currentPage, 'The rendered debt rows and pagination use an actual bounded page, including retained search results');
   }
-  assert.match(source, /dailyOrderRevenueSummary = useMemo\(\(\) => \{\s*const ordersForDate = normalizedOrderSnapshots/);
+  assert.match(source, /periodRevenueSummary = useMemo\(\(\) => \{\s*const ordersForDate = ordersInPeriod/);
   assert.match(source, /debtOverviewSummary = useMemo\(\(\) => debtOverviewCustomers.reduce/);
   assert.doesNotMatch(source, /false && activeOrders\.reverse/);
 });

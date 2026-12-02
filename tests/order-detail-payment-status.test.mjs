@@ -15,7 +15,8 @@ const paymentRowStart = invoiceDetail.indexOf('aria-label="Trạng thái thanh t
 const paymentRowEnd = invoiceDetail.indexOf('</div>', paymentRowStart);
 assert.ok(paymentRowStart >= 0 && paymentRowEnd > paymentRowStart, 'payment status row should be present');
 const paymentRow = invoiceDetail.slice(paymentRowStart, paymentRowEnd);
-assert.match(paymentRow, /Hết nợ/);
-assert.match(paymentRow, /ĐÃ THANH TOÁN/);
+assert.ok(paymentRow.includes("isSettled ? 'Đã thanh toán' : 'Còn nợ'"));
+assert.ok(invoiceDetail.includes('Đã thu đủ</p>'));
+assert.ok(invoiceDetail.includes('Thu tiền {formatCurrency(detailOutstanding)}'));
 
 console.log('Sales invoice detail payment status layout tests: PASS');

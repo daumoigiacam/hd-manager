@@ -30,8 +30,9 @@ export function createCustomerCRMView(bindings){
    if(!local||!props.quickActionIntent)return;
    const intent=props.quickActionIntent,key=JSON.stringify([intent.id,intent.requestedAt,intent.type]);
    if(handledIntent.current===key)return;
-   if(intent.type==='create_customer'||intent.type==='import_customers'||intent.type==='edit_customer_zalo_link'){
-    handledIntent.current=key;void open(intent.type==='create_customer'?'create':intent.type==='import_customers'?'import':'detail',intent.customerId||null,intent);
+   const isImport = intent.type === 'import_customer' || intent.type === 'import_customers';
+   if(intent.type==='create_customer'||isImport||intent.type==='edit_customer_zalo_link'){
+    handledIntent.current=key;void open(intent.type==='create_customer'?'create':isImport?'import':'detail',intent.customerId||null,intent);
    }
   },[local,props.quickActionIntent,open]);
   // Until the controller actually mounts it cannot own Back. Once loaded its

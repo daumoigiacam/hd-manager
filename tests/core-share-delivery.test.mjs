@@ -86,3 +86,67 @@ test('100 consecutive four-page Web preparations recover after alternating cance
  }
  assert.equal(sends,100,'exactly one user-intended handoff per cycle; no retries or partial arrays');
 });
+
+test('direct invoice sharing invokes Web Share on the click with one PNG and no file selector', async () => {
+  let payload;
+  const [invoice] = entries;
+  const result = deliverShareFiles({ entries: [invoice], direct: true }, {
+    platform: 'web',
+    navigator: { canShare: ({ files }) => files.length === 1, share: value => { payload = value; } },
+    present: () => assert.fail('Direct sharing must bypass the file selector'),
+    saveFile: () => assert.fail('Successful sharing must not save a copy'),
+  });
+  assert.equal(payload.files[0].name, invoice.name);
+  assert.equal(payload.files[0].type, 'image/png');
+  assert.deepEqual(await result, { status: 'shared', count: 1 });
+});
+
+test('direct invoice fallback saves one PNG and cancellation does not save', async () => {
+  const [invoice] = entries;
+  for (const scenario of ['unavailable', 'expired', 'failed', 'cancelled']) {
+    let saves = 0;
+    const result = await deliverShareFiles({ entries: [invoice], direct: true }, {
+      platform: 'web',
+      navigator: {
+        userActivation: { isActive: scenario !== 'expired' },
+        share: scenario === 'unavailable' ? undefined : async () => {
+          assert.notEqual(scenario, 'expired');
+          throw new DOMException('Share interrupted', scenario === 'cancelled' ? 'AbortError' : 'DataError');
+        },
+      },
+      present: () => assert.fail('Invoice fallback must bypass the file selector'),
+      saveFile: async (name, blob) => {
+        saves++;
+        assert.equal(name, invoice.name);
+        assert.equal(blob, invoice.blob);
+        return { status: 'downloaded' };
+      },
+    });
+    assert.equal(result.status, scenario === 'cancelled' ? 'cancelled' : 'downloaded');
+    assert.equal(saves, scenario === 'cancelled' ? 0 : 1);
+  }
+});
+
+test('direct Android invoice share uses the native chooser once with the prepared PNG', async () => {
+  const [invoice] = entries;
+  let writes = 0;
+  let shares = 0;
+  const result = await deliverShareFiles({ entries: [invoice], direct: true }, {
+    platform: 'android',
+    canShare: async () => ({ value: true }),
+    writeFile: async (name, blob) => {
+      writes++;
+      assert.ok(name.endsWith(invoice.name));
+      assert.equal(blob, invoice.blob);
+      return { uri: 'file:///cache/invoice.png' };
+    },
+    share: async ({ files }) => {
+      shares++;
+      assert.deepEqual(files, ['file:///cache/invoice.png']);
+    },
+    present: () => assert.fail('Android invoice must bypass the file selector'),
+    saveFile: () => assert.fail('Successful sharing must not save a copy'),
+  });
+  assert.deepEqual(result, { status: 'shared', count: 1 });
+  assert.deepEqual([writes, shares], [1, 1]);
+});

@@ -2574,6 +2574,7 @@ function CustomerCRMView(props) {
     return <PreloadedWorkspace module={deferredSQLiteCRMModule} viewProps={{...props,searchKeyword:keyword}} label="Khách hàng"/>;
   }
   const viewProps={...props,...(financialRead.available?financialRead.value.sources:{}),
+    directoryDataReady:props.directoryDataReady || financialRead.available,
     financialDataReady:financialRead.available,financialWritesReady:financialFresh,
     onDirectoryReady:directoryReady,searchKeyword:keyword};
   for(const name of ['onDeleteCustomer','onAddCustomerLoan','onEditCustomerLoan','onDeleteCustomerLoan']) {

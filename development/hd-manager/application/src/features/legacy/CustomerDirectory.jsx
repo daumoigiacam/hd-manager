@@ -1,3 +1,5 @@
+import CustomerDirectoryTabs from '../customers/CustomerDirectoryTabs.jsx';
+import { CustomerDirectoryRows, CustomerDirectoryFilter, SupplierDirectoryFilter, SupplierDirectoryRows } from '../customers/CustomerDirectoryPresentation.jsx';
 import PreloadedWorkspace from '../../layout/PreloadedWorkspace.jsx';
 import {createPreloadableModule} from '../../utils/preloadableModule.js';
 import {useCommittedCallback} from '../../utils/useCommittedCallback.js';
@@ -16,17 +18,17 @@ import { hasSearchQuery as hasTokenSearchQuery, rankCustomerSearchResults, searc
 import { configScopeFingerprint } from "../../utils/customerProductAutoSync.js";
 import { PRODUCT_PRICING_UNIT_OPTIONS, getProductPrimaryPricingUnit, normalizeProductPricingUnit, normalizeUnitPriceMap, putUnitPriceIntoMap } from "../../services/productPricingUnits.js";
 import { Plus, Check, X, AlertCircle, ChevronRight, ChevronLeft, UserCircle, Phone, ChevronDown, ChevronUp, MapPin, Search, Package, Trash2, Wallet, CalendarDays, Filter, Receipt, FileText, Download, Loader2, Gift } from "lucide-react";
-import { HDButton, HDFilterBar, HDFilterSheet, HDKpiCard } from "../../design-system/index.js";
 import { ListPagination } from "../../design-system/ListPagination.jsx";
 // Official directory JSX/declarations sliced from the existing controller.
 // No Runtime, database, transport or second source of customer data.
 export function createCustomerDirectory(runtime){const {buildCustomerDirectionsUrl,sortOrdersByNewest,APP_SCREEN_BACK_EVENT,CUSTOMER_HONORIFIC_OPTIONS,EMPTY_CUSTOMER_SUMMARIES,EMPTY_MAIN_LEDGER,ReconciledLedgerContext,ShareActionGrid,buildCustomerDebtLimitStatus,buildCustomerImportDuplicateKey,buildCustomerLocationFromPosition,buildCustomerNameAliases,buildCustomerPhoneDuplicateKey,buildCustomerQuoteShareText,buildCustomerReconciledLedger,buildCustomerReconciledLedgerMap,buildLineItemProductSearchText,calculateCustomerLoyaltySummary,capitalizeFirst,capitalizeFirstPreservingSpacing,copyTextToClipboard,createCustomerBranchId,customerDirectorySummaryCache,escapeHtml,formatCurrency,formatCustomerLocationForDisplay,formatCustomerNameDraft,formatDateLabel,formatDateTimeLabel,formatInputCurrency,formatNumber,formatOrderCode,formatReturnGoodsQty,getCustomerBranchDisplayName,getCustomerDebtLimitConfig,getCustomerDisplayName,getCustomerHonorific,getCustomerLocationDisplayText,getCustomerLocationShareText,getCustomerOpeningDebtAmount,getCustomerOpeningPayableAmount,getCustomerPlainName,getDateKeyFromAnyValue,getDeliveryAssignmentIds,getEntityTimestamp,getFriendlyFirebaseErrorMessage,getLedgerOrderDisplayCode,getOrderLineQuantityValue,getOrderLineUnitPriceValue,getOrderLineWeightKgValue,getOrderReturnGoodsRecords,getOrderReturnProductSummary,getPaymentDateKey,getPaymentMethodLabel,getPaymentSourceLabel,getPaymentTimestamp,getProductAttributes,getProductShortName,getSalesDownlineEmployeeIds,getShareChannelLabel,getTodayString,getTransactionBillingPresentation,hasCustomerOrderConfigurationValue,inferCustomerHonorificFromName,isEmployeeDeliveryParticipant,isEmployeeSalesPosition,isOwnerAccountUser,markAppBackHandled,normalizeCustomerBranches,normalizeCustomerDebtLimitAmount,normalizeCustomerLocationFields,normalizeCustomerOpeningDebtAmount,normalizeCustomerOpeningPayableAmount,normalizeCustomerPhone,normalizeCustomerPriceOverrides,normalizeCustomerProductIds,normalizeLookupText,normalizeReturnGoodsStatus,parseCustomerImportWorkbook,parseCustomerLocationInput,parseEntityTimestampValue,parseInputCurrency,parseLooseMoneyValue,parseLooseQuantityValue,pickCustomerContactFromDevice,productMatchesLookup,requestCurrentLocation,resolveCustomerImportFixedProducts,resolveEntityDateKey,roundMoneyValue,saveContentFile,shareTextContent,shouldCollectCustomerDebtImmediately,sortLedgerOrdersNewestFirst,stripCustomerHonorificPrefix,summarizeOrderReturnGoods,toTitleCase} = runtime;
-function CustomerDirectory({onOpenCustomer,onRequestAction, localCustomerSource=null,onDirectoryReady,lookupDataReady=true,directoryDataReady=true,financialDataReady=true,supplementsRequested=false,onRequestSupplements,privacyScope = null, isVpsMode = false, employee, currentCompany, customers, orders, payments, expenses = [], paymentReconciliations = [], customerPoints = [], customerLoans = [], products = [], warehouseImports = [], warehouseDispatches = [], onAddCustomer, onEditCustomer, onDeleteCustomer, onDeleteCustomerLoan, onAddCustomerLoan, onEditCustomerLoan, onOpenCustomerDebt, onOpenOrder = () => false, canOpenOrderDetails = false, employees, isSuperAdmin, canViewAllCustomers = false, canViewAssignedCustomers = false, canViewSupplierImports = false, canEditCustomer = false, canDeleteCustomerPermission = false, canAddCustomerPermission = false, canBulkImportCustomersPermission = false, canReassignCustomerManagerPermission = false, canManageFixedProducts:fixedProductPermission = false, canManageCustomerPrices:pricePermission = false, canManageDriverDebtPermission = false, canViewCustomerLoyalty = false, canViewCustomerLoans = false, canCreateCustomerLoan = false, canReturnCustomerLoan = false, canEditCustomerLoan = false, canDeleteCustomerLoan = false, canManageCustomerDebtLimit = false, canViewCustomerDebtLimitAlerts = false, canViewCustomerPhone = false, canCopyCustomerPhone = false, canCallCustomerPhone = false, canViewCustomerLocation = false, canCopyCustomerLocation = false, canOpenCustomerMaps = false, canEditCustomerPhoneAddress = false, canEditCustomerLocation = false, canViewCustomerDebt = false, canViewCustomerStats = false, canViewCustomerOrderHistory = false, canViewCustomerPaymentHistory = false, searchKeyword: externalSearchKeyword, setSearchKeyword: setExternalSearchKeyword, showSearchBox: externalShowSearchBox, setShowSearchBox: setExternalShowSearchBox, showFilterPanel: externalShowFilterPanel, setShowFilterPanel: setExternalShowFilterPanel, quickActionIntent = null, onQuickActionHandled = () => {}, searchInHeader = false }){
+function CustomerDirectory({onOpenCustomer,onRequestAction, localCustomerSource=null,onDirectoryReady,lookupDataReady=true,directoryDataReady=true,financialDataReady=true,customerDirectoryMode,privacyScope = null, isVpsMode = false, employee, currentCompany, customers, orders, payments, expenses = [], paymentReconciliations = [], customerPoints = [], customerLoans = [], products = [], warehouseImports = [], warehouseDispatches = [], onAddCustomer, onEditCustomer, onDeleteCustomer, onDeleteCustomerLoan, onAddCustomerLoan, onEditCustomerLoan, onOpenCustomerDebt, onOpenOrder = () => false, canOpenOrderDetails = false, employees, isSuperAdmin, canViewAllCustomers = false, canViewAssignedCustomers = false, canViewSupplierImports = false, canEditCustomer = false, canDeleteCustomerPermission = false, canAddCustomerPermission = false, canBulkImportCustomersPermission = false, canReassignCustomerManagerPermission = false, canManageFixedProducts:fixedProductPermission = false, canManageCustomerPrices:pricePermission = false, canManageDriverDebtPermission = false, canViewCustomerLoyalty = false, canViewCustomerLoans = false, canCreateCustomerLoan = false, canReturnCustomerLoan = false, canEditCustomerLoan = false, canDeleteCustomerLoan = false, canManageCustomerDebtLimit = false, canViewCustomerDebtLimitAlerts = false, canViewCustomerPhone = false, canCopyCustomerPhone = false, canCallCustomerPhone = false, canViewCustomerLocation = false, canCopyCustomerLocation = false, canOpenCustomerMaps = false, canEditCustomerPhoneAddress = false, canEditCustomerLocation = false, canViewCustomerDebt = false, canViewCustomerStats = false, canViewCustomerOrderHistory = false, canViewCustomerPaymentHistory = false, searchKeyword: externalSearchKeyword, setSearchKeyword: setExternalSearchKeyword, showSearchBox: externalShowSearchBox, setShowSearchBox: setExternalShowSearchBox, showFilterPanel: externalShowFilterPanel, setShowFilterPanel: setExternalShowFilterPanel, quickActionIntent = null, onQuickActionHandled = () => {}, searchInHeader = false }){
 const handleOpenCustomer=async id=>{const opened=await onOpenCustomer(id);if(opened)resetCustomerListView();};
 const openCustomerImportModal=()=>onRequestAction('import');
 const setShowAddCustomer=value=>{if(value)onRequestAction('create');};
 const [showCustomerQuickActions, setShowCustomerQuickActions] = useState(false);
-const [customerListMode, setCustomerListMode] = useState('customers');
+const [localDirectoryMode, setLocalDirectoryMode] = useState('customers');
+  const customerListMode = customerDirectoryMode ?? localDirectoryMode;
 const [localCustomerSearchKeyword, setLocalCustomerSearchKeyword] = useState('');
 const [localShowSearchBox, setLocalShowSearchBox] = useState(false);
 const [localShowFilterPanel, setLocalShowFilterPanel] = useState(false);
@@ -107,7 +109,7 @@ const setShowSearchBox = setExternalShowSearchBox ?? setLocalShowSearchBox;
 const showFilterPanel = externalShowFilterPanel ?? localShowFilterPanel;
 const setShowFilterPanel = setExternalShowFilterPanel ?? setLocalShowFilterPanel;
 const customerManagerOptions = useMemo(
-    () => [{ value: 'all', label: 'Tất cả NVKD' }, ...(localCustomerSource?.queryManaged?localCustomerSource.managerOptions||[]:salesEmployees.map(emp => ({ value: emp.id, label: emp.name })))],
+    () => [{ value: 'all', label: 'Tất cả' }, ...(localCustomerSource?.queryManaged?localCustomerSource.managerOptions||[]:salesEmployees.map(emp => ({ value: emp.id, label: emp.name })))],
     [localCustomerSource?.queryManaged,localCustomerSource?.managerOptions,salesEmployees]
   );
 const customerPointLookup = useMemo(() => {
@@ -288,7 +290,7 @@ const supplierPage = usePagedList(
     `suppliers|${debouncedCustomerSearch}|${supplierSortFilter}`
   );
 const filteredCustomers = useMemo(() => {
-    if(localCustomerSource?.queryManaged)return customerSummaries;
+    if (localCustomerSource?.queryManaged) return customerSummaries;
     const rawKeyword = `${debouncedCustomerSearch || ''}`.trim();
     const hasKeyword = hasTokenSearchQuery(rawKeyword);
     const dateActivityTimes = new Map();
@@ -334,21 +336,18 @@ const filteredCustomers = useMemo(() => {
     const matchesCustomerKeyword = (cus) => !hasKeyword || customerSearchRankById.has(cus.id);
     const filteredList = customerSummaries.filter(cus => {
       if (!matchesCustomerKeyword(cus)) return false;
-      if (!hasKeyword) {
-        if (canSeeCustomerDebt) {
-          if (customerStatusFilter === 'debt' && !(cus.currentDebt > 0)) return false;
-          if (customerStatusFilter === 'credit' && !(cus.creditBalance > 0)) return false;
-          if (customerStatusFilter === 'balanced' && (cus.currentDebt > 0 || cus.creditBalance > 0)) return false;
-        }
-        if (customerSortFilter === 'date' && customerDateFilter && getCustomerDateActivityTime(cus) <= 0) return false;
-        if (customerManagerFilter !== 'all' && cus.empId !== customerManagerFilter) return false;
+      if (canSeeCustomerDebt) {
+        if (customerStatusFilter === 'debt' && !(cus.currentDebt > 0)) return false;
+        if (customerStatusFilter === 'no_debt' && cus.currentDebt > 0) return false;
       }
+      if (customerSortFilter === 'date' && customerDateFilter && getCustomerDateActivityTime(cus) <= 0) return false;
+      if (customerManagerFilter !== 'all' && cus.empId !== customerManagerFilter) return false;
       return true;
     });
     return filteredList.sort((a, b) => {
-      if (hasKeyword) {
-        const scoreDiff = (customerSearchRankById.get(b.id) || 0) - (customerSearchRankById.get(a.id) || 0);
-        if (scoreDiff !== 0) return scoreDiff;
+      if (customerSortFilter === 'default' && canSeeCustomerDebt) {
+        const debtDiff = (Number(b.currentDebt) || 0) - (Number(a.currentDebt) || 0);
+        if (debtDiff !== 0) return debtDiff;
       }
       if ((customerSortFilter === 'revenue' || customerSortFilter === 'revenue_desc') && canSeeCustomerStats) {
         if (b.totalRevenue !== a.totalRevenue) return b.totalRevenue - a.totalRevenue;
@@ -359,6 +358,10 @@ const filteredCustomers = useMemo(() => {
       if (customerSortFilter === 'date') {
         const timeDiff = getCustomerDateActivityTime(b) - getCustomerDateActivityTime(a);
         if (timeDiff !== 0) return timeDiff;
+      }
+      if (hasKeyword && customerSortFilter === 'default' && !canSeeCustomerDebt) {
+        const scoreDiff = (customerSearchRankById.get(b.id) || 0) - (customerSearchRankById.get(a.id) || 0);
+        if (scoreDiff !== 0) return scoreDiff;
       }
       return compareCustomerNames(a.displayName || a.name || '', b.displayName || b.name || '');
     });
@@ -385,16 +388,6 @@ const duplicateCustomerPhoneGroups = useMemo(() => {
       .map(([phoneKey, entries]) => ({ phoneKey, entries }))
       .filter(group => group.entries.length > 1);
   }, [activeCustomers]);
-const duplicateCustomerPhoneKeySet = useMemo(
-    () => new Set(duplicateCustomerPhoneGroups.map(group => group.phoneKey)),
-    [duplicateCustomerPhoneGroups]
-  );
-const dashboardStats = useMemo(() => filteredCustomers.reduce((acc, cus) => {
-    acc.totalRevenue += cus.totalRevenue;
-    acc.totalDebt += cus.currentDebt;
-    acc.totalOrders += cus.orderCount;
-    return acc;
-  }, { totalRevenue: 0, totalDebt: 0, totalOrders: 0 }), [filteredCustomers]);
 const resetCustomerListView = () => {
     setCustomerSearch('');
     setCustomerStatusFilter('all');
@@ -405,112 +398,22 @@ const resetCustomerListView = () => {
     setShowFilterPanel(false);
   };
 const handleResetCustomerFilters = () => {
-    resetCustomerListView();
+    setCustomerStatusFilter('all');
+    setCustomerSortFilter('default');
+    setCustomerDateFilter(getTodayString());
+    setCustomerManagerFilter('all');
   };
 const onOpenCustomerCard = useCommittedCallback(handleOpenCustomer);
-const customerCardNodes = useMemo(() => customerPage.items.map((cus, slot) => {
-          const displayName = cus.displayName || getCustomerDisplayName(cus) || cus.name || '';
-          const isDuplicatePhone = duplicateCustomerPhoneKeySet.has(buildCustomerPhoneDuplicateKey(cus.phone));
-          const needsImmediateCollection = shouldCollectCustomerDebtImmediately(cus.debtLimitStatus);
-          const customerPhone = canSeeCustomerPhone ? (cus.phone || 'Chưa có') : 'Đã ẩn theo quyền';
-          const customerAddress = canSeeCustomerLocation ? (cus.address || 'Chưa có') : 'Đã ẩn theo quyền';
-          return (
-            <div
-              key={slot}
-              data-customer-card="true" data-customer-id={cus.id}
-              data-customer-revenue={cus.totalRevenue || 0}
-              onClick={() => onOpenCustomerCard(cus.id)}
-              className="hd-customer-card hd-render-contained bg-white rounded-2xl shadow-sm border border-gray-100 p-4 cursor-pointer hover:bg-gray-50 transition"
-            >
-              <div className="hd-customer-card__identity-row">
-                <span className="hd-customer-card__avatar" aria-hidden="true">{displayName.trim().split(/\s+/u).slice(-2).map(word => word.charAt(0)).join('').toLocaleUpperCase('vi')}</span>
-                <h3 className="hd-customer-card__name font-bold text-gray-800 text-sm">{displayName}</h3>
-                <span className="hd-customer-card__manager text-[11px] bg-gray-100 text-gray-600 px-2 py-1 rounded-full font-medium">NVKD: {cus.managerName || 'Chưa phân công'}</span>
-                <ChevronRight size={16} className="hd-customer-card__chevron text-gray-300 shrink-0" />
-              </div>
-
-              <div className="hd-customer-card__contact-row">
-                <p><span>SĐT</span><strong>{customerPhone}</strong></p>
-                <p><span>Địa chỉ</span><strong>{customerAddress}</strong></p>
-              </div>
-
-              {(canSeeCustomerStats || canSeeCustomerDebt) && (
-                <div className="hd-customer-card__stats-row">
-                  {canSeeCustomerStats && (
-                    <div className="bg-gray-50 rounded-xl p-2.5">
-                      <p className="text-[10px] uppercase text-gray-500 font-bold mb-1">DT</p>
-                      <p className="font-bold text-emerald-600 text-xs">{formatCurrency(cus.totalRevenue)}</p>
-                    </div>
-                  )}
-                  {canSeeCustomerStats && (
-                    <div className="bg-gray-50 rounded-xl p-2.5">
-                      <p className="text-[10px] uppercase text-gray-500 font-bold mb-1">Đơn hàng</p>
-                      <p className="font-bold text-gray-800 text-xs">{cus.orderCount}</p>
-                    </div>
-                  )}
-                  {canSeeCustomerDebt && (
-                    <div className="bg-gray-50 rounded-xl p-2.5">
-                      <p className={`text-[10px] uppercase font-bold ${cus.currentDebt > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>Còn nợ</p>
-                      <p className={`font-bold text-xs ${cus.currentDebt > 0 ? 'text-red-600' : 'text-emerald-600'}`}>{formatCurrency(cus.currentDebt)}</p>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {(cus.customerGroup || isDuplicatePhone || (canSeeCustomerDebtLimitAlerts && needsImmediateCollection)) && (
-                <div className="hd-customer-card__badges">
-                  {cus.customerGroup && <span className="text-[11px] bg-emerald-50 text-emerald-700 px-2 py-1 rounded-full font-medium">Nhóm: {cus.customerGroup}</span>}
-                  {isDuplicatePhone && <span className="text-[11px] bg-amber-50 text-amber-700 px-2 py-1 rounded-full font-bold border border-amber-100">Trùng SĐT</span>}
-                  {canSeeCustomerDebtLimitAlerts && needsImmediateCollection && (
-                    <span className="text-[11px] bg-rose-50 text-rose-700 px-2 py-1 rounded-full font-black border border-rose-100">
-                      Giao hàng - Phải thu tiền ngay{canSeeCustomerDebt && cus.currentDebt > 0 ? ` • ${formatCurrency(cus.currentDebt)} đ` : ''}
-                    </span>
-                  )}
-                </div>
-              )}
-            </div>
-          );
-        }),
-    [customerPage.items,privacyScope,duplicateCustomerPhoneKeySet,canSeeCustomerPhone,canSeeCustomerLocation,
-     canSeeCustomerStats,canSeeCustomerDebt,canSeeCustomerDebtLimitAlerts,onOpenCustomerCard]);
 useEffect(()=>{const back=event=>{if(showCustomerQuickActions){setShowCustomerQuickActions(false);markAppBackHandled(event);}else if(showFilterPanel){setShowFilterPanel(false);markAppBackHandled(event);}else if(showSearchBox){setShowSearchBox(false);markAppBackHandled(event);}};window.addEventListener(APP_SCREEN_BACK_EVENT,back);return()=>window.removeEventListener(APP_SCREEN_BACK_EVENT,back);},[showCustomerQuickActions,showFilterPanel,showSearchBox,setShowFilterPanel,setShowSearchBox]);
 const customerDirectoryAvailable=customerSummaryReady||(!customerSummaryProjection.error&&completedCustomerSummaries.current.scope===customerSummaryScope);
 const retryCustomerSummaries=()=>setCustomerSummaryAttempt(attempt=>attempt+1);
 if(!customerDirectoryAvailable)return <div className="premium-data-module premium-customer-module min-h-40 p-4" aria-busy={customerSummaryProjection.pending} data-hd-module-loading={customerSummaryProjection.pending||undefined}>{customerSummaryProjection.error?<div role="alert">Chưa tổng hợp được danh sách khách hàng. <button type="button" className="font-bold underline" onClick={retryCustomerSummaries}>Thử lại</button></div>:<div role="status">Đang chuẩn bị danh sách khách hàng…</div>}</div>;
-return (<div className="premium-data-module premium-customer-module space-y-4 animate-in fade-in pb-16" aria-busy={customerSummaryProjection.pending} data-directory-ready={directoryDataReady&&customerSummaryReady?"true":"false"}>
-      {!financialDataReady&&<div className="rounded-xl border border-blue-100 bg-blue-50 p-3 text-sm text-slate-700" role="status">
-        Danh bạ đã sẵn sàng. Công nợ, thống kê và lịch sử chưa được xác minh đầy đủ.
-        {onRequestSupplements&&<button type="button" onClick={onRequestSupplements} disabled={supplementsRequested} className="ml-2 font-semibold text-blue-700 underline">{supplementsRequested?'Đang tải dữ liệu liên quan…':'Mở công nợ và lịch sử'}</button>}
-      </div>}
-      {customerListMode === 'customers' && !showFilterPanel && (canSeeCustomerStats || canSeeCustomerDebt) && (
-      <div
-        data-customer-summary="true"
-        role="group"
-        aria-label="Tổng quan khách hàng"
-        className={`hd-customer-summary-grid grid min-w-0 ${canSeeCustomerStats && canSeeCustomerDebt ? '' : canSeeCustomerStats ? 'hd-customer-summary-grid--two' : 'hd-customer-summary-grid--one'}`}
-      >
-          {canSeeCustomerStats && (
-            <HDKpiCard label="DT" value={formatCurrency(dashboardStats.totalRevenue)} className="min-w-0 text-center" />
-          )}
-          {canSeeCustomerStats && (
-            <HDKpiCard label="Đơn hàng" value={dashboardStats.totalOrders} className="min-w-0 text-center" />
-          )}
-          {canSeeCustomerDebt && (
-            <HDKpiCard
-              label="Công nợ"
-              value={formatCurrency(dashboardStats.totalDebt)}
-              className="min-w-0 text-center"
-            />
-          )}
-      </div>
+return (<div className="premium-data-module premium-customer-module hd-directory-view pb-16" aria-busy={customerSummaryProjection.pending} data-directory-ready={directoryDataReady&&customerSummaryReady?"true":"false"}>
+      {customerDirectoryMode == null && (
+        <CustomerDirectoryTabs mode={customerListMode} onChange={mode => { setLocalDirectoryMode(mode); setShowFilterPanel(false); }} />
       )}
-
-      <div className="hd-customer-directory-tabs" role="tablist" aria-label="Danh bạ đối tác">
-        <button type="button" role="tab" aria-selected={customerListMode === 'customers'} onClick={() => { setCustomerListMode('customers'); setShowFilterPanel(false); }}>Khách hàng</button>
-        <button type="button" role="tab" aria-selected={customerListMode === 'suppliers'} onClick={() => { setCustomerListMode('suppliers'); setShowFilterPanel(false); }}>Nhà cung cấp</button>
-      </div>
-      {((!searchInHeader && (showSearchBox || customerSearch)) || showFilterPanel) && (
-        <div className={`premium-data-toolbar bg-white rounded-2xl shadow-sm border border-gray-100 p-4 space-y-3 ${showFilterPanel && searchInHeader ? 'hidden' : ''}`}>
+      {!searchInHeader && (showSearchBox || customerSearch) && (
+        <div className="premium-data-toolbar bg-white rounded-2xl border border-gray-100 p-4">
           {!searchInHeader && (showSearchBox || customerSearch) && (
             <div className="bg-gray-50 border border-gray-100 rounded-2xl px-3 py-2 flex items-center gap-2">
               <Search size={16} className="text-gray-400 shrink-0" />
@@ -529,89 +432,18 @@ return (<div className="premium-data-module premium-customer-module space-y-4 an
               )}
             </div>
           )}
-          {showFilterPanel && customerListMode === 'suppliers' && (
-            <HDFilterSheet
-              open
-              title="Sắp xếp nhà cung cấp"
-              onClose={() => setShowFilterPanel(false)}
-              id="hd-customer-filter-sheet"
-              footer={<HDButton onClick={() => setShowFilterPanel(false)}>Áp dụng</HDButton>}
-            >
-              <div className="grid gap-2">
-                <button type="button" aria-pressed={supplierSortFilter === 'recent'} onClick={() => setSupplierSortFilter('recent')} className={`rounded-xl p-3 text-left text-sm font-semibold ${supplierSortFilter === 'recent' ? 'bg-blue-50 text-blue-700' : 'bg-slate-50 text-slate-600'}`}>Nhập kho gần nhất</button>
-                <button type="button" aria-pressed={supplierSortFilter === 'name'} onClick={() => setSupplierSortFilter('name')} className={`rounded-xl p-3 text-left text-sm font-semibold ${supplierSortFilter === 'name' ? 'bg-blue-50 text-blue-700' : 'bg-slate-50 text-slate-600'}`}>Tên A-Z</button>
-              </div>
-            </HDFilterSheet>
-          )}
-          {showFilterPanel && customerListMode === 'customers' && (
-            <HDFilterSheet
-              open
-              title="Bộ lọc khách hàng"
-              onClose={() => setShowFilterPanel(false)}
-              className="hd-customer-filter-sheet"
-              id="hd-customer-filter-sheet"
-              footer={<HDButton onClick={() => setShowFilterPanel(false)}>Áp dụng</HDButton>}
-            >
-            <div data-customer-filter-panel="true" className="space-y-3">
-              <HDFilterBar label="Lọc và sắp xếp khách hàng">
-                {canSeeCustomerDebt && (
-                  <button
-                    type="button"
-                    onClick={() => setCustomerStatusFilter(prev => (prev === 'debt' ? 'all' : 'debt'))}
-                    aria-pressed={customerStatusFilter === 'debt'}
-                    className={`hd-customer-filter-chip rounded-xl px-2 py-3 text-xs font-bold transition-colors ${customerStatusFilter === 'debt' ? 'bg-rose-50 text-rose-700' : 'bg-slate-100 text-gray-600 hover:bg-slate-200'}`}
-                  >
-                    Còn nợ
-                  </button>
-                )}
-                {canSeeCustomerStats && (
-                  <button
-                    type="button"
-                    onClick={() => setCustomerSortFilter(prev => (prev === 'revenue' || prev === 'revenue_desc' ? 'revenue_asc' : 'revenue_desc'))}
-                    aria-label={`Doanh thu${customerSortFilter === 'revenue_asc' ? ' tăng dần' : customerSortFilter === 'revenue' || customerSortFilter === 'revenue_desc' ? ' giảm dần' : ''}`}
-                    aria-pressed={customerSortFilter === 'revenue' || customerSortFilter === 'revenue_desc' || customerSortFilter === 'revenue_asc'}
-                    data-sort-direction={customerSortFilter === 'revenue_asc' ? 'asc' : customerSortFilter === 'revenue' || customerSortFilter === 'revenue_desc' ? 'desc' : 'none'}
-                    className={`hd-customer-filter-chip flex items-center justify-center gap-1 rounded-xl px-2 py-3 text-xs font-bold transition-colors ${customerSortFilter === 'revenue' || customerSortFilter === 'revenue_desc' || customerSortFilter === 'revenue_asc' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-gray-600 hover:bg-slate-200'}`}
-                  >
-                    <span>Doanh thu</span>
-                    {customerSortFilter === 'revenue_asc' ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!customerDateFilter) setCustomerDateFilter(getTodayString());
-                    setCustomerSortFilter(prev => (prev === 'date' ? 'default' : 'date'));
-                  }}
-                  aria-pressed={customerSortFilter === 'date'}
-                  className={`hd-customer-filter-chip rounded-xl px-2 py-3 text-xs font-bold transition-colors ${customerSortFilter === 'date' ? 'bg-blue-50 text-blue-700' : 'bg-slate-100 text-gray-600 hover:bg-slate-200'}`}
-                >
-                  Lọc theo ngày
-                </button>
-              </HDFilterBar>
-              {customerSortFilter === 'date' && (
-                <input
-                  type="date"
-                  value={customerDateFilter}
-                  onChange={(e) => setCustomerDateFilter(e.target.value || getTodayString())}
-                  className="w-full rounded-xl border border-blue-100 bg-blue-50/60 p-3 text-sm font-bold text-blue-700 outline-none"
-                />
-              )}
-              <div>
-                <label className="block text-xs font-bold text-gray-500 mb-1">Nhóm KH</label>
-                <select value={customerManagerFilter} onChange={e => setCustomerManagerFilter(e.target.value)} className="w-full border border-gray-200 rounded-xl p-3 text-sm bg-white outline-none">
-                  {customerManagerOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-                </select>
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <p className="text-[11px] text-gray-500">Đang hiển thị {filteredCustomers.length}/{customerSummaries.length} khách hàng.</p>
-                <button type="button" onClick={handleResetCustomerFilters} className="text-blue-600 font-bold hover:text-blue-700">Đặt lại</button>
-              </div>
-            </div>
-            </HDFilterSheet>
-          )}
         </div>
       )}
+      {showFilterPanel && (customerListMode === 'suppliers' ? (
+        <SupplierDirectoryFilter count={filteredSuppliers.length} sort={supplierSortFilter} onSort={setSupplierSortFilter}
+          onClose={() => setShowFilterPanel(false)} />
+      ) : (
+        <CustomerDirectoryFilter count={filteredCustomers.length} canSeeDebt={canSeeCustomerDebt} canSeeStats={canSeeCustomerStats}
+          local={Boolean(localCustomerSource?.queryManaged)} status={customerStatusFilter} sort={customerSortFilter} date={customerDateFilter}
+          manager={customerManagerFilter} managerOptions={customerManagerOptions} onStatus={setCustomerStatusFilter}
+          onSort={setCustomerSortFilter} onDate={value => setCustomerDateFilter(value || getTodayString())}
+          onManager={setCustomerManagerFilter} onReset={handleResetCustomerFilters} onClose={() => setShowFilterPanel(false)} />
+      ))}
 
       {customerListMode === 'customers' && <div className="space-y-3" role="tabpanel" aria-label="Khách hàng">
         {canSeeCustomerPhone && duplicateCustomerPhoneGroups.length > 0 && (
@@ -643,46 +475,21 @@ return (<div className="premium-data-module premium-customer-module space-y-4 an
           </div>
         )}
 
-        {customerCardNodes}
+        <CustomerDirectoryRows records={customerPage.items} count={filteredCustomers.length} sort={customerSortFilter}
+          canSeeAddress={canSeeCustomerLocation} canSeeDebt={canSeeCustomerDebt} canSeeStats={canSeeCustomerStats}
+          formatCurrency={formatCurrency} getDisplayName={getCustomerDisplayName} onOpen={onOpenCustomerCard} />
         <ListPagination pagination={customerPage} label="Phân trang khách hàng" />
       </div>}
 
       {customerListMode === 'suppliers' && (
-        <div className="hd-customer-supplier-list" role="tabpanel" aria-label="Nhà cung cấp">
-          <p className="hd-customer-supplier-count">{filteredSuppliers.length} nhà cung cấp</p>
+        <div className="space-y-3" role="tabpanel" aria-label="Nhà cung cấp">
           {filteredSuppliers.length === 0 && (
             <div className="rounded-xl border border-gray-100 bg-white p-6 text-center text-sm text-gray-500">
               {debouncedCustomerSearch ? 'Không tìm thấy nhà cung cấp phù hợp.' : 'Chưa có nhà cung cấp nào.'}
             </div>
           )}
-          {supplierPage.items.map(supplier => {
-            const SupplierCard = supplier.customerId ? 'button' : 'div';
-            return (
-              <SupplierCard
-                key={supplier.id}
-                type={supplier.customerId ? 'button' : undefined}
-                onClick={supplier.customerId ? () => handleOpenCustomer(supplier.customerId) : undefined}
-                data-supplier-card="true"
-                className="hd-customer-supplier-card"
-              >
-                <span className="hd-customer-supplier-card__heading">
-                  <strong>{supplier.name}</strong>
-                  {supplier.customerId && <ChevronRight size={17} aria-hidden="true" />}
-                </span>
-                {(supplier.phone || supplier.address) && (
-                  <span className="hd-customer-supplier-card__contact">
-                    {supplier.phone && <span>{supplier.phone}</span>}
-                    {supplier.address && <span>{supplier.address}</span>}
-                  </span>
-                )}
-                <span className="hd-customer-supplier-card__metrics">
-                  <span><small>Phiếu nhập</small><strong>{supplier.importCount}</strong></span>
-                  <span><small>Giá trị nhập</small><strong>{formatCurrency(supplier.totalAmount)} đ</strong></span>
-                  <span><small>Gần nhất</small><strong>{supplier.lastImportTime ? new Date(supplier.lastImportTime).toLocaleDateString('vi-VN') : 'Chưa có'}</strong></span>
-                </span>
-              </SupplierCard>
-            );
-          })}
+          <SupplierDirectoryRows records={supplierPage.items} count={filteredSuppliers.length} sort={supplierSortFilter}
+            canSeeImports={canViewSupplierImports} formatCurrency={formatCurrency} onOpen={handleOpenCustomer} />
           <ListPagination pagination={supplierPage} label="Phân trang nhà cung cấp" />
         </div>
       )}

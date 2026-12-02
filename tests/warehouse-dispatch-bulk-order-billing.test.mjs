@@ -446,7 +446,7 @@ assert.match(appSource, /'billingQuantity', e\.target\.value/, 'editing the visi
 const dispatchBilling = await readFile(new URL('../src/features/warehouse/coordinateDispatchBilling.js', import.meta.url), 'utf8');
 assert.match(appSource, /coordinateDispatchBilling\(input,/, 'actual view uses checked billing coordination');
 assert.match(dispatchBilling, /isWarehouseDispatchActualUnitCompatible\(\{/, 'warehouse save validates physical and billing units with the shared compatibility rule');
-assert.match(appSource, /summarizeOrderBillingItems\(order\.items \|\| \[\]\)/, 'order list uses frozen billing units instead of a hard-coded Kg summary');
+assert.match(appSource, /orderPage\.items\.map\([\s\S]*?getTransactionBillingPresentation\(item\)[\s\S]*?formatNumber\(billing\.billingQuantity\)[\s\S]*?billing\.billingUnit/, 'order list uses the first line’s frozen billing quantity and unit');
 const dispatchUseCases = await readFile(new URL('../src/features/warehouse/warehouseDispatchUseCases.js', import.meta.url), 'utf8');
 assert.match(appSource, /return updateWarehouseDispatch\(dispatchId, updatedData, empId,/, 'the app invokes the dispatch update use case');
 assert.match(dispatchUseCases, /const hasWeightPatch = [\s\S]*actualWeightKg: weightKg,[\s\S]*billingQuantity: weightKg/, 'editing dispatch Kg synchronizes the frozen billing snapshot');

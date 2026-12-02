@@ -1,3 +1,5 @@
+import CustomerDirectoryTabs from '../customers/CustomerDirectoryTabs.jsx';
+import { CustomerDirectoryRows, CustomerDirectoryFilter, SupplierDirectoryFilter, SupplierDirectoryRows } from '../customers/CustomerDirectoryPresentation.jsx';
 import PreloadedWorkspace from '../../layout/PreloadedWorkspace.jsx';
 import {customerManagerChoices} from '../../utils/customerManagerChoices.js';
 import { customerLoanFingerprint, customerLoanSnapshot, parseCustomerLoanQuantity, prepareCustomerLoanEdit, validateCustomerLoanState } from '../../utils/customerLoanIntegrity.js';
@@ -11,7 +13,7 @@ import { createSupplierEntryIndex } from '../../utils/supplierEntryIndex.js';
 import { createBoundedCollationCompare } from '../../services/collationCompareCache.js';
 import { isVpsStagingMode } from "@hd/hd-connect-runtime";
 import React, { useState, useEffect, useMemo, useRef } from "react";
-import { CUSTOMER_RECONCILIATION_FILTERS, buildCustomerReconciliationExportFileName, buildCustomerReconciliationWorkbook, downloadCustomerReconciliationWorkbook, filterCustomerReconciliationRows, getCustomerReconciliationDirectionLabel, getCustomerReconciliationFilterLabel, paginateCustomerReconciliationRows, summarizeCustomerReconciliationRows } from "../../utils/customerReconciliationExport.js";
+import { getCustomerReconciliationBalances, CUSTOMER_RECONCILIATION_FILTERS, buildCustomerReconciliationExportFileName, buildCustomerReconciliationWorkbook, downloadCustomerReconciliationWorkbook, filterCustomerReconciliationRows, getCustomerReconciliationDirectionLabel, getCustomerReconciliationFilterLabel, paginateCustomerReconciliationRows, summarizeCustomerReconciliationRows } from "../../utils/customerReconciliationExport.js";
 import { canPickCustomerContact as canUseCustomerContactPicker, getCustomerContactPickerUnavailableMessage } from "../../utils/customerContactPicker.js";
 import { Capacitor } from "@capacitor/core";
 import { useDebouncedValue, usePagedList } from "../../services/renderOptimization";
@@ -21,14 +23,13 @@ import { hasSearchQuery as hasTokenSearchQuery, rankCustomerSearchResults, searc
 import { configScopeFingerprint } from "../../utils/customerProductAutoSync.js";
 import { PRODUCT_PRICING_UNIT_OPTIONS, getProductPrimaryPricingUnit, normalizeProductPricingUnit, normalizeUnitPriceMap, putUnitPriceIntoMap } from "../../services/productPricingUnits.js";
 import { Plus, Check, X, AlertCircle, ChevronRight, ChevronLeft, UserCircle, Phone, ChevronDown, ChevronUp, MapPin, Search, Package, Trash2, Wallet, CalendarDays, Filter, Receipt, FileText, Download, Loader2, Gift } from "lucide-react";
-import { HDButton, HDFilterBar, HDFilterSheet, HDKpiCard } from "../../design-system/index.js";
 import { ListPagination } from "../../design-system/ListPagination.jsx";
 // Transitional bundle boundary. Only stable local module bindings are injected;
 // all actor/company/business data continues to arrive through current props.
 // Generated binding contract is checked against the real source AST.
 export function createCustomerCRMView(runtime) {
   const {buildCustomerDirectionsUrl,sortOrdersByNewest,APP_SCREEN_BACK_EVENT,CUSTOMER_HONORIFIC_OPTIONS,EMPTY_CUSTOMER_SUMMARIES,EMPTY_MAIN_LEDGER,ReconciledLedgerContext,ShareActionGrid,buildCustomerDebtLimitStatus,buildCustomerImportDuplicateKey,buildCustomerLocationFromPosition,buildCustomerNameAliases,buildCustomerPhoneDuplicateKey,buildCustomerQuoteShareText,buildCustomerReconciledLedger,buildCustomerReconciledLedgerMap,buildLineItemProductSearchText,calculateCustomerLoyaltySummary,capitalizeFirst,capitalizeFirstPreservingSpacing,copyTextToClipboard,createCustomerBranchId,customerDirectorySummaryCache,escapeHtml,formatCurrency,formatCustomerLocationForDisplay,formatCustomerNameDraft,formatDateLabel,formatDateTimeLabel,formatInputCurrency,formatNumber,formatOrderCode,formatReturnGoodsQty,getCustomerBranchDisplayName,getCustomerDebtLimitConfig,getCustomerDisplayName,getCustomerHonorific,getCustomerLocationDisplayText,getCustomerLocationShareText,getCustomerOpeningDebtAmount,getCustomerOpeningPayableAmount,getCustomerPlainName,getDateKeyFromAnyValue,getDeliveryAssignmentIds,getEntityTimestamp,getFriendlyFirebaseErrorMessage,getLedgerOrderDisplayCode,getOrderLineQuantityValue,getOrderLineUnitPriceValue,getOrderLineWeightKgValue,getOrderReturnGoodsRecords,getOrderReturnProductSummary,getPaymentDateKey,getPaymentMethodLabel,getPaymentSourceLabel,getPaymentTimestamp,getProductAttributes,getProductShortName,getSalesDownlineEmployeeIds,getShareChannelLabel,getTodayString,getTransactionBillingPresentation,hasCustomerOrderConfigurationValue,inferCustomerHonorificFromName,isEmployeeDeliveryParticipant,isEmployeeSalesPosition,isOwnerAccountUser,markAppBackHandled,normalizeCustomerBranches,normalizeCustomerDebtLimitAmount,normalizeCustomerLocationFields,normalizeCustomerOpeningDebtAmount,normalizeCustomerOpeningPayableAmount,normalizeCustomerPhone,normalizeCustomerPriceOverrides,normalizeCustomerProductIds,normalizeLookupText,normalizeReturnGoodsStatus,parseCustomerImportWorkbook,parseCustomerLocationInput,parseEntityTimestampValue,parseInputCurrency,parseLooseMoneyValue,parseLooseQuantityValue,pickCustomerContactFromDevice,productMatchesLookup,requestCurrentLocation,resolveCustomerImportFixedProducts,resolveEntityDateKey,roundMoneyValue,saveContentFile,shareTextContent,shouldCollectCustomerDebtImmediately,sortLedgerOrdersNewestFirst,stripCustomerHonorificPrefix,summarizeOrderReturnGoods,toTitleCase} = runtime;
-  function CustomerCRMView({initialCustomerId=null,initialAction=null,onReturnToDirectory,navigationRequest=null, localCustomerSource=null,onDirectoryReady,lookupDataReady=true,directoryDataReady=true,financialDataReady=true,financialWritesReady=financialDataReady,supplementsRequested=false,onRequestSupplements,privacyScope = null, isVpsMode = false, employee, currentCompany, customers, orders, payments, expenses = [], paymentReconciliations = [], customerPoints = [], customerLoans = [], products = [], warehouseImports = [], warehouseDispatches = [], onAddCustomer, onEditCustomer, onDeleteCustomer, onDeleteCustomerLoan, onAddCustomerLoan, onEditCustomerLoan, onOpenCustomerDebt, onOpenOrder = () => false, onCreateCustomerOrder, canOpenOrderDetails = false, employees, isSuperAdmin, canViewAllCustomers = false, canViewAssignedCustomers = false, canViewSupplierImports = false, canEditCustomer = false, canDeleteCustomerPermission = false, canAddCustomerPermission = false, canBulkImportCustomersPermission = false, canReassignCustomerManagerPermission = false, canManageFixedProducts:fixedProductPermission = false, canManageCustomerPrices:pricePermission = false, canManageDriverDebtPermission = false, canViewCustomerLoyalty = false, canViewCustomerLoans = false, canCreateCustomerLoan = false, canReturnCustomerLoan = false, canEditCustomerLoan = false, canDeleteCustomerLoan = false, canManageCustomerDebtLimit = false, canViewCustomerDebtLimitAlerts = false, canViewCustomerPhone = false, canCopyCustomerPhone = false, canCallCustomerPhone = false, canViewCustomerLocation = false, canCopyCustomerLocation = false, canOpenCustomerMaps = false, canEditCustomerPhoneAddress = false, canEditCustomerLocation = false, canViewCustomerDebt = false, canViewCustomerStats = false, canViewCustomerOrderHistory = false, canViewCustomerPaymentHistory = false, searchKeyword: externalSearchKeyword, setSearchKeyword: setExternalSearchKeyword, showSearchBox: externalShowSearchBox, setShowSearchBox: setExternalShowSearchBox, showFilterPanel: externalShowFilterPanel, setShowFilterPanel: setExternalShowFilterPanel, quickActionIntent = null, onQuickActionHandled = () => {}, searchInHeader = false }) {
+  function CustomerCRMView({initialCustomerId=null,initialAction=null,onReturnToDirectory,navigationRequest=null, localCustomerSource=null,onDirectoryReady,lookupDataReady=true,directoryDataReady=true,financialDataReady=true,financialWritesReady=financialDataReady,customerDirectoryMode,financialReadError,onRetryFinancialRead,privacyScope = null, isVpsMode = false, employee, currentCompany, customers, orders, payments, expenses = [], paymentReconciliations = [], customerPoints = [], customerLoans = [], products = [], warehouseImports = [], warehouseDispatches = [], onAddCustomer, onEditCustomer, onDeleteCustomer, onDeleteCustomerLoan, onAddCustomerLoan, onEditCustomerLoan, onOpenCustomerDebt, onCustomerDetailTitleChange, customerManagementSlot, customerContactSlot, canRecordCustomerDebtPaymentFor, onRecordCustomerDebtPayment, onDeductCustomerPoints, onOpenOrder = () => false, onCreateCustomerOrder, canOpenOrderDetails = false, employees, isSuperAdmin, canViewAllCustomers = false, canViewAssignedCustomers = false, canViewSupplierImports = false, canEditCustomer = false, canDeleteCustomerPermission = false, canAddCustomerPermission = false, canBulkImportCustomersPermission = false, canReassignCustomerManagerPermission = false, canManageFixedProducts:fixedProductPermission = false, canManageCustomerPrices:pricePermission = false, canManageDriverDebtPermission = false, canViewCustomerLoyalty = false, canViewCustomerLoans = false, canCreateCustomerLoan = false, canReturnCustomerLoan = false, canEditCustomerLoan = false, canDeleteCustomerLoan = false, canManageCustomerDebtLimit = false, canViewCustomerDebtLimitAlerts = false, canViewCustomerPhone = false, canCopyCustomerPhone = false, canCallCustomerPhone = false, canViewCustomerLocation = false, canCopyCustomerLocation = false, canOpenCustomerMaps = false, canEditCustomerPhoneAddress = false, canEditCustomerLocation = false, canViewCustomerDebt = false, canViewCustomerStats = false, canViewCustomerOrderHistory = false, canViewCustomerPaymentHistory = false, searchKeyword: externalSearchKeyword, setSearchKeyword: setExternalSearchKeyword, showSearchBox: externalShowSearchBox, setShowSearchBox: setExternalShowSearchBox, showFilterPanel: externalShowFilterPanel, setShowFilterPanel: setExternalShowFilterPanel, quickActionIntent = null, onQuickActionHandled = () => {}, searchInHeader = false }) {
   const accountLoginEnabled = isVpsMode || isVpsStagingMode;
   const [showAddCustomer, setShowAddCustomer] = useState(initialAction==='create');
   const [showCustomerImportModal, setCustomerImportOpen] = useState(initialAction==='import');
@@ -42,7 +43,11 @@ export function createCustomerCRMView(runtime) {
   const customerProfileSubmitRef = useRef(false);
   const [isSavingNewCustomer, setIsSavingNewCustomer] = useState(false);
   const [selectedCustomerId, setSelectedCustomerId] = useState(initialCustomerId);
-  const [customerListMode, setCustomerListMode] = useState('customers');
+  const [debtReceiptCustomerId, setDebtReceiptCustomerId] = useState(null);
+  const [debtReceiptStatus, setDebtReceiptStatus] = useState(null);
+  const debtReceiptSavingRef = useRef(false);
+  const [localDirectoryMode, setLocalDirectoryMode] = useState('customers');
+  const customerListMode = customerDirectoryMode ?? localDirectoryMode;
   const [localCustomerSearchKeyword, setLocalCustomerSearchKeyword] = useState('');
   const [localShowSearchBox, setLocalShowSearchBox] = useState(false);
   const [localShowFilterPanel, setLocalShowFilterPanel] = useState(false);
@@ -74,6 +79,8 @@ export function createCustomerCRMView(runtime) {
   const [driverDebtAccessEnabledDraft, setDriverDebtAccessEnabledDraft] = useState(false);
   const [allowedDriverIdsDraft, setAllowedDriverIdsDraft] = useState([]);
   const [isSavingDriverAccess, setIsSavingDriverAccess] = useState(false);
+  const [driverAccessStatus, setDriverAccessStatus] = useState(null);
+  const driverAccessSavingRef = useRef(false);
   const [customerPriceDrafts, setCustomerPriceDrafts] = useState({});
   const customerPriceBaseRef = useRef('');
   const [customerPriceSearch, setCustomerPriceSearch] = useState('');
@@ -151,6 +158,10 @@ export function createCustomerCRMView(runtime) {
   const canEditCustomerContactFields = Boolean(canEditCustomer || canEditCustomerPhoneAddress);
   const canEditCustomerLocationFields = Boolean(canEditCustomer || canEditCustomerLocation);
   const canAddCustomerLocationFields = Boolean(canAddCustomer || canEditCustomerLocationFields);
+  const awaitingDirectoryFinances = !financialDataReady && !localCustomerSource?.queryManaged
+    && (isOwnerCustomerAccount || canViewCustomerDebt || canViewCustomerStats || canViewCustomerOrderHistory
+      || canViewCustomerPaymentHistory || canViewSupplierImports || canViewCustomerLoyalty || canViewCustomerLoans
+      || canManageCustomerDebtLimit || canViewCustomerDebtLimitAlerts);
   const canSeeCustomerDebt = financialDataReady && Boolean(isOwnerCustomerAccount || canViewCustomerDebt);
   const canSeeCustomerLoans = financialDataReady && Boolean(isOwnerCustomerAccount || canViewCustomerLoans);
   const canCreateCustomerLoanRecord = financialWritesReady && Boolean(isOwnerCustomerAccount || canCreateCustomerLoan);
@@ -276,7 +287,7 @@ export function createCustomerCRMView(runtime) {
 
   const driverEmployees = useMemo(() => employees ? employees.filter(e => isEmployeeDeliveryParticipant(e)) : [], [employees]);
   const customerManagerOptions = useMemo(
-    () => [{ value: 'all', label: 'Tất cả NVKD' }, ...(localCustomerSource?.queryManaged?localCustomerSource.managerOptions||[]:salesEmployees.map(emp => ({ value: emp.id, label: emp.name })))],
+    () => [{ value: 'all', label: 'Tất cả' }, ...(localCustomerSource?.queryManaged?localCustomerSource.managerOptions||[]:salesEmployees.map(emp => ({ value: emp.id, label: emp.name })))],
     [localCustomerSource?.queryManaged,localCustomerSource?.managerOptions,salesEmployees]
   );
   const customerPointLookup = useMemo(() => {
@@ -377,9 +388,9 @@ export function createCustomerCRMView(runtime) {
   // projection. Use the SAME existing summary function without an idle/worker
   // round trip. Full accounting and unbounded cloud arrays keep cooperation.
   const localDirectorySummaries=useMemo(()=>localCustomerSource?.queryManaged&&!financialDataReady&&activeCustomers.length<=100?activeCustomers.map(buildCustomerSummary):null,[localCustomerSource?.queryManaged,financialDataReady,activeCustomers,buildCustomerSummary]);
-  const cooperativeCustomerSummary=useCooperativeProjection(prepareCustomerSummaries,customerSummaryEntry,{enabled:directoryDataReady&&localDirectorySummaries===null});
+  const cooperativeCustomerSummary=useCooperativeProjection(prepareCustomerSummaries,customerSummaryEntry,{enabled:directoryDataReady&&!awaitingDirectoryFinances&&localDirectorySummaries===null});
   const customerSummaryProjection=localDirectorySummaries===null?cooperativeCustomerSummary:{value:localDirectorySummaries,pending:false,error:null};
-  const customerSummaryReady = !customerSummaryProjection.pending && !customerSummaryProjection.error;
+  const customerSummaryReady = directoryDataReady && !awaitingDirectoryFinances && !customerSummaryProjection.pending && !customerSummaryProjection.error;
   const completedCustomerSummaries = useRef({ scope: null, value: EMPTY_CUSTOMER_SUMMARIES });
   React.useLayoutEffect(() => {
     if (customerSummaryReady) completedCustomerSummaries.current = { scope: customerSummaryScope, value: customerSummaryProjection.value };
@@ -471,7 +482,7 @@ export function createCustomerCRMView(runtime) {
   );
 
   const filteredCustomers = useMemo(() => {
-    if(localCustomerSource?.queryManaged)return customerSummaries;
+    if (localCustomerSource?.queryManaged) return customerSummaries;
     const rawKeyword = `${debouncedCustomerSearch || ''}`.trim();
     const hasKeyword = hasTokenSearchQuery(rawKeyword);
     const dateActivityTimes = new Map();
@@ -517,21 +528,18 @@ export function createCustomerCRMView(runtime) {
     const matchesCustomerKeyword = (cus) => !hasKeyword || customerSearchRankById.has(cus.id);
     const filteredList = customerSummaries.filter(cus => {
       if (!matchesCustomerKeyword(cus)) return false;
-      if (!hasKeyword) {
-        if (canSeeCustomerDebt) {
-          if (customerStatusFilter === 'debt' && !(cus.currentDebt > 0)) return false;
-          if (customerStatusFilter === 'credit' && !(cus.creditBalance > 0)) return false;
-          if (customerStatusFilter === 'balanced' && (cus.currentDebt > 0 || cus.creditBalance > 0)) return false;
-        }
-        if (customerSortFilter === 'date' && customerDateFilter && getCustomerDateActivityTime(cus) <= 0) return false;
-        if (customerManagerFilter !== 'all' && cus.empId !== customerManagerFilter) return false;
+      if (canSeeCustomerDebt) {
+        if (customerStatusFilter === 'debt' && !(cus.currentDebt > 0)) return false;
+        if (customerStatusFilter === 'no_debt' && cus.currentDebt > 0) return false;
       }
+      if (customerSortFilter === 'date' && customerDateFilter && getCustomerDateActivityTime(cus) <= 0) return false;
+      if (customerManagerFilter !== 'all' && cus.empId !== customerManagerFilter) return false;
       return true;
     });
     return filteredList.sort((a, b) => {
-      if (hasKeyword) {
-        const scoreDiff = (customerSearchRankById.get(b.id) || 0) - (customerSearchRankById.get(a.id) || 0);
-        if (scoreDiff !== 0) return scoreDiff;
+      if (customerSortFilter === 'default' && canSeeCustomerDebt) {
+        const debtDiff = (Number(b.currentDebt) || 0) - (Number(a.currentDebt) || 0);
+        if (debtDiff !== 0) return debtDiff;
       }
       if ((customerSortFilter === 'revenue' || customerSortFilter === 'revenue_desc') && canSeeCustomerStats) {
         if (b.totalRevenue !== a.totalRevenue) return b.totalRevenue - a.totalRevenue;
@@ -542,6 +550,10 @@ export function createCustomerCRMView(runtime) {
       if (customerSortFilter === 'date') {
         const timeDiff = getCustomerDateActivityTime(b) - getCustomerDateActivityTime(a);
         if (timeDiff !== 0) return timeDiff;
+      }
+      if (hasKeyword && customerSortFilter === 'default' && !canSeeCustomerDebt) {
+        const scoreDiff = (customerSearchRankById.get(b.id) || 0) - (customerSearchRankById.get(a.id) || 0);
+        if (scoreDiff !== 0) return scoreDiff;
       }
       return compareCustomerNames(a.displayName || a.name || '', b.displayName || b.name || '');
     });
@@ -574,10 +586,6 @@ export function createCustomerCRMView(runtime) {
       .map(([phoneKey, entries]) => ({ phoneKey, entries }))
       .filter(group => group.entries.length > 1);
   }, [activeCustomers]);
-  const duplicateCustomerPhoneKeySet = useMemo(
-    () => new Set(duplicateCustomerPhoneGroups.map(group => group.phoneKey)),
-    [duplicateCustomerPhoneGroups]
-  );
   const newCustomerPhoneDuplicate = useMemo(() => {
     const phoneKey = buildCustomerPhoneDuplicateKey(newCus.phone);
     if (!phoneKey) return null;
@@ -615,6 +623,41 @@ export function createCustomerCRMView(runtime) {
   const selectedCustomer = (localCustomerSource?.detail?.id === selectedCustomerId || activeCustomerIdSet.has(selectedCustomerId))
     ? selectedCustomerLive || (selectedCustomerSnapshotRef.current?.id === selectedCustomerId ? selectedCustomerSnapshotRef.current : null)
     : null;
+  const customerDetailName = selectedCustomer ? (selectedCustomer.displayName || getCustomerDisplayName(selectedCustomer)) : '';
+  const customerDetailManager = selectedCustomer?.managerName || 'Chưa gán';
+  const driverAccessCustomerId = selectedCustomer?.id;
+  const savedDriverIds = Array.isArray(selectedCustomer?.allowedDriverIds) ? selectedCustomer.allowedDriverIds : [];
+  const savedDriverIdsKey = JSON.stringify(savedDriverIds);
+  const savedDriverAccessEnabled = selectedCustomer?.driverDebtAccessEnabled ?? Boolean(savedDriverIds.length);
+  useEffect(() => {
+    setAllowedDriverIdsDraft(JSON.parse(savedDriverIdsKey));
+    setDriverDebtAccessEnabledDraft(savedDriverAccessEnabled);
+  }, [driverAccessCustomerId, savedDriverIdsKey, savedDriverAccessEnabled]);
+  useEffect(() => {
+    setDriverAccessStatus(null);
+  }, [driverAccessCustomerId]);
+  useEffect(() => {
+    if (!onCustomerDetailTitleChange) return;
+    onCustomerDetailTitleChange(customerDetailName ? { name: customerDetailName, managerName: customerDetailManager } : null);
+    return () => onCustomerDetailTitleChange(null);
+  }, [customerDetailName, customerDetailManager, onCustomerDetailTitleChange]);
+  const canCollectCustomerDebt = Boolean(canSeeCustomerDebt && onRecordCustomerDebtPayment
+    && canRecordCustomerDebtPaymentFor?.(selectedCustomer));
+  const isDebtReceiptOpen = Boolean(selectedCustomer && selectedCustomer.id === debtReceiptCustomerId
+    && onRecordCustomerDebtPayment && canRecordCustomerDebtPaymentFor?.(selectedCustomer));
+  const openDebtReceipt = () => {
+    if (!canCollectCustomerDebt || !financialWritesReady || !(selectedCustomer.currentDebt > 0)) return;
+    setDebtReceiptStatus(null);
+    setDebtReceiptCustomerId(selectedCustomer.id);
+  };
+  const closeDebtReceipt = () => { if (!debtReceiptSavingRef.current) setDebtReceiptCustomerId(null); };
+  const setDebtReceiptSaving = value => { debtReceiptSavingRef.current = value; };
+  const recordDebtReceipt = draft => onRecordCustomerDebtPayment(selectedCustomer.id, draft);
+  const finishDebtReceipt = result => {
+    setDebtReceiptStatus({ customerId: selectedCustomer.id, message: result.queued
+      ? 'Đã lưu tạm khoản thu. Đang đồng bộ, chưa xác nhận từ máy chủ.' : 'Đã ghi nhận khoản thu.' });
+    setDebtReceiptCustomerId(null);
+  };
   const handleOpenSelectedCustomerDebt = () => {
     if (!selectedCustomer) return;
     const openedDebtLedger = onOpenCustomerDebt?.(selectedCustomer.id);
@@ -785,12 +828,12 @@ export function createCustomerCRMView(runtime) {
     if (openingPayableAmount > 0) {
       addRow({
         id: `opening_payable_${customerId}`,
-        direction: CUSTOMER_RECONCILIATION_FILTERS.COMPANY_PURCHASE,
+        direction: 'opening_payable',
         title: 'Nợ cũ công ty với khách',
         detail: selectedCustomer.openingPayableNote || 'Số dư công ty nợ khách từ trước khi dùng app.',
         reference: 'Nợ cũ',
         amount: openingPayableAmount,
-        amountLabel: 'Cty nợ/mua',
+        amountLabel: 'Nợ cũ công ty',
         tone: 'indigo',
         dateLabel: formatDateLabel(selectedCustomer.openingPayableDate || getTodayString()),
         time: parseEntityTimestampValue(selectedCustomer.openingPayableDate) || 0,
@@ -813,6 +856,36 @@ export function createCustomerCRMView(runtime) {
         source: item
       });
     });
+
+    const ledger = customerLedgerIndex[customerId];
+    const openingOrder = ledger?.orders.find(order => order.isOpeningDebt);
+    if (openingOrder) {
+      addRow({
+        id: openingOrder.id,
+        direction: 'opening_receivable',
+        title: 'Nợ cũ của khách',
+        detail: openingOrder.note,
+        reference: 'Nợ cũ',
+        amount: parseLooseMoneyValue(openingOrder.amount),
+        amountLabel: 'Nợ cũ của khách',
+        tone: 'emerald',
+        source: openingOrder
+      });
+    }
+
+    for (const repayment of ledger?.repayments || []) {
+      addRow({
+        id: 'repayment_' + repayment.id,
+        direction: 'repayment',
+        title: 'Công ty trả nợ',
+        detail: repayment.note || repayment.description || 'Khoản chi trả nợ đã ghi sổ',
+        reference: repayment.referenceCode || repayment.code || repayment.id,
+        amount: parseLooseMoneyValue(repayment.amount),
+        amountLabel: 'Đã trả',
+        tone: 'indigo',
+        source: repayment
+      });
+    }
 
     selectedCustomerOrders.forEach(order => {
       const amount = parseLooseMoneyValue(order.amount ?? order.totalAmount ?? order.total)
@@ -844,11 +917,11 @@ export function createCustomerCRMView(runtime) {
       addRow({
         id: `payment_${payment.id || getPaymentTimestamp(payment) || rows.length}`,
         direction: 'payment',
-        title: appliedAmount > 0 ? 'Khách thanh toán và cấn trừ' : 'Khách thanh toán',
+        title: 'Khách thanh toán',
         detail: payment.note || getPaymentSourceLabel(payment) || 'Khoản thu từ khách hàng',
         reference: payment.orderCode || payment.invoiceCode || payment.orderId || payment.referenceCode || '',
         amount,
-        amountLabel: appliedAmount > 0 ? `Đã cấn trừ ${formatCurrency(appliedAmount)} đ` : 'Đã thu',
+        amountLabel: appliedAmount > 0 ? `Đã áp vào nợ ${formatCurrency(appliedAmount)} đ` : 'Đã thu',
         tone: 'emerald',
         orderId: linkedOrder?.id || '',
         metrics: linkedOrder ? buildOrderMetrics(linkedOrder) : null,
@@ -900,7 +973,7 @@ export function createCustomerCRMView(runtime) {
     });
 
     return rows.sort((left, right) => (right.time || 0) - (left.time || 0));
-  }, [paymentReconciliations, selectedCustomer]);
+  }, [paymentReconciliations, selectedCustomer, customerLedgerIndex]);
   const filteredCustomerReconciliationRows = useMemo(
     () => filterCustomerReconciliationRows(selectedCustomerReconciliationRows, customerReconciliationFilter),
     [customerReconciliationFilter, selectedCustomerReconciliationRows]
@@ -936,7 +1009,8 @@ export function createCustomerCRMView(runtime) {
     customerName: getCustomerDisplayName(selectedCustomer) || selectedCustomer?.name || 'Khách hàng',
     filter: customerReconciliationFilter,
     generatedAt: new Date().toLocaleString('vi-VN'),
-    rows: filteredCustomerReconciliationRows
+    rows: filteredCustomerReconciliationRows,
+    balances: getCustomerReconciliationBalances(selectedCustomer)
   });
 
   const handleExportCustomerReconciliationExcel = () => {
@@ -1022,8 +1096,6 @@ export function createCustomerCRMView(runtime) {
       // Reset once when leaving a previously selected customer, not every time.
       if (selectedCustomerDraftSourceIdRef.current === null) return;
       selectedCustomerDraftSourceIdRef.current = null;
-      setAllowedDriverIdsDraft([]);
-      setDriverDebtAccessEnabledDraft(false);
       setCustomerPriceDrafts({});
       setCustomerProductIdsDraft([]);
       setCustomerBranchesDraft([]);
@@ -1056,11 +1128,8 @@ export function createCustomerCRMView(runtime) {
     const isSameCustomerRefresh = selectedCustomerDraftSourceIdRef.current === selectedCustomerId;
     const shouldPreserveProfileEditor = showCustomerEditFormRef.current && isSameCustomerRefresh;
     selectedCustomerDraftSourceIdRef.current = selectedCustomerId;
-    const sourceAllowedDriverIds = sourceCustomer?.allowedDriverIds || [];
     const normalizedProductIds = normalizeCustomerProductIds(sourceCustomer || {}, activeProductsForPricing);
     const normalizedBranches = normalizeCustomerBranches(sourceCustomer || {}, activeProductsForPricing);
-    setAllowedDriverIdsDraft(sourceAllowedDriverIds);
-    setDriverDebtAccessEnabledDraft(sourceCustomer?.driverDebtAccessEnabled ?? (sourceAllowedDriverIds.length > 0));
     if (!isSameCustomerRefresh || !customerPriceDirty) {
       setCustomerPriceDrafts(normalizeCustomerPriceOverrides(sourceCustomer || {}));
       setCustomerProductIdsDraft(normalizedProductIds);
@@ -1338,13 +1407,6 @@ export function createCustomerCRMView(runtime) {
     });
   }, [customerPricingProducts, customerProductUsageStats]);
 
-  const dashboardStats = useMemo(() => filteredCustomers.reduce((acc, cus) => {
-    acc.totalRevenue += cus.totalRevenue;
-    acc.totalDebt += cus.currentDebt;
-    acc.totalOrders += cus.orderCount;
-    return acc;
-  }, { totalRevenue: 0, totalDebt: 0, totalOrders: 0 }), [filteredCustomers]);
-
   const resetCustomerListView = () => {
     setCustomerSearch('');
     setCustomerStatusFilter('all');
@@ -1453,7 +1515,10 @@ export function createCustomerCRMView(runtime) {
   };
 
   const handleResetCustomerFilters = () => {
-    resetCustomerListView();
+    setCustomerStatusFilter('all');
+    setCustomerSortFilter('default');
+    setCustomerDateFilter(getTodayString());
+    setCustomerManagerFilter('all');
   };
 
   useEffect(() => {
@@ -1485,6 +1550,11 @@ export function createCustomerCRMView(runtime) {
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
     const handleScreenBack = (event) => {
+      if (isDebtReceiptOpen) {
+        closeDebtReceipt();
+        markAppBackHandled(event);
+        return;
+      }
       if (showCustomerDebtList) {
         setShowCustomerDebtList(false);
         markAppBackHandled(event);
@@ -1529,7 +1599,7 @@ export function createCustomerCRMView(runtime) {
     };
     window.addEventListener(APP_SCREEN_BACK_EVENT, handleScreenBack);
     return () => window.removeEventListener(APP_SCREEN_BACK_EVENT, handleScreenBack);
-  }, [selectedCustomerId, showAddCustomer, showCustomerDebtList, showCustomerEditForm, showCustomerImportModal, showCustomerQuickActions, showFilterPanel, showSearchBox]);
+  }, [isDebtReceiptOpen, selectedCustomerId, showAddCustomer, showCustomerDebtList, showCustomerEditForm, showCustomerImportModal, showCustomerQuickActions, showFilterPanel, showSearchBox]);
 
   const handleAddCustomerSubmit = async (e) => {
     e.preventDefault();
@@ -2190,6 +2260,7 @@ export function createCustomerCRMView(runtime) {
   };
 
   const toggleAllowedDriver = (driverId) => {
+    setDriverAccessStatus(null);
     setAllowedDriverIdsDraft(prev => prev.includes(driverId)
       ? prev.filter(id => id !== driverId)
       : [...prev, driverId]
@@ -2197,14 +2268,31 @@ export function createCustomerCRMView(runtime) {
   };
 
   const handleSaveDriverAccess = async () => {
-    if (!selectedCustomer || !onEditCustomer) return;
+    if (!canManageDriverDebtPermission || !selectedCustomer || !onEditCustomer || driverAccessSavingRef.current) return;
+    const customerId = selectedCustomer.id;
+    if (driverDebtAccessEnabledDraft && !allowedDriverIdsDraft.length) {
+      setDriverAccessStatus({ customerId, type: 'error', message: 'Chọn ít nhất một tài xế được phép xem công nợ.' });
+      return;
+    }
+    driverAccessSavingRef.current = true;
     setIsSavingDriverAccess(true);
+    setDriverAccessStatus(null);
     try {
-      await onEditCustomer(selectedCustomer.id, {
+      const saved = await onEditCustomer(customerId, {
         allowedDriverIds: driverDebtAccessEnabledDraft ? allowedDriverIdsDraft : [],
         driverDebtAccessEnabled: driverDebtAccessEnabledDraft
       });
+      if (!saved || saved.queued) throw new Error('Máy chủ chưa xác nhận quyền xem công nợ. Vui lòng thử lại.');
+      setDriverAccessStatus({ customerId, type: 'success', message: 'Đã lưu quyền xem công nợ.' });
+    } catch (error) {
+      const message = error?.code === 'permission-denied'
+        ? 'Máy chủ từ chối lưu quyền xem công nợ. Vui lòng kiểm tra quyền tài khoản.'
+        : error?.code
+          ? 'Máy chủ chưa xác nhận quyền xem công nợ. Kiểm tra kết nối rồi thử lại.'
+          : error?.message || 'Không thể lưu quyền xem công nợ.';
+      setDriverAccessStatus({ customerId, type: 'error', message });
     } finally {
+      driverAccessSavingRef.current = false;
       setIsSavingDriverAccess(false);
     }
   };
@@ -2513,6 +2601,7 @@ export function createCustomerCRMView(runtime) {
   };
 
   const toggleDriverDebtAccess = () => {
+    setDriverAccessStatus(null);
     setDriverDebtAccessEnabledDraft(prev => !prev);
   };
 
@@ -2702,84 +2791,22 @@ export function createCustomerCRMView(runtime) {
   };
 
   const onOpenCustomerCard = useCommittedCallback(handleOpenCustomer);
-  // Keep unchanged result cards while a new asynchronous SQLite page is being
-  // requested. Scope and every visible permission remain memo dependencies.
-  // These are stateless DOM cards (no inputs or child component state). Reuse
-  // the bounded visible slots on search instead of destroying/recreating the
-  // entire contact DOM. Every displayed identity and click closure is replaced
-  // in the same React commit; pending result cards remain guarded by the host.
-  const customerCardNodes = useMemo(() => customerPage.items.map((cus, slot) => {
-          const displayName = cus.displayName || getCustomerDisplayName(cus) || cus.name || '';
-          const isDuplicatePhone = duplicateCustomerPhoneKeySet.has(buildCustomerPhoneDuplicateKey(cus.phone));
-          const needsImmediateCollection = shouldCollectCustomerDebtImmediately(cus.debtLimitStatus);
-          const customerPhone = canSeeCustomerPhone ? (cus.phone || 'Chưa có') : 'Đã ẩn theo quyền';
-          const customerAddress = canSeeCustomerLocation ? (cus.address || 'Chưa có') : 'Đã ẩn theo quyền';
-          return (
-            <div
-              key={slot}
-              data-customer-card="true" data-customer-id={cus.id}
-              data-customer-revenue={cus.totalRevenue || 0}
-              onClick={() => onOpenCustomerCard(cus.id)}
-              className="hd-customer-card hd-render-contained bg-white rounded-2xl shadow-sm border border-gray-100 p-4 cursor-pointer hover:bg-gray-50 transition"
-            >
-              <div className="hd-customer-card__identity-row">
-                <span className="hd-customer-card__avatar" aria-hidden="true">{displayName.trim().split(/\s+/u).slice(-2).map(word => word.charAt(0)).join('').toLocaleUpperCase('vi')}</span>
-                <h3 className="hd-customer-card__name font-bold text-gray-800 text-sm">{displayName}</h3>
-                <span className="hd-customer-card__manager text-[11px] bg-gray-100 text-gray-600 px-2 py-1 rounded-full font-medium">NVKD: {cus.managerName || 'Chưa phân công'}</span>
-                <ChevronRight size={16} className="hd-customer-card__chevron text-gray-300 shrink-0" />
-              </div>
-
-              <div className="hd-customer-card__contact-row">
-                <p><span>SĐT</span><strong>{customerPhone}</strong></p>
-                <p><span>Địa chỉ</span><strong>{customerAddress}</strong></p>
-              </div>
-
-              {(canSeeCustomerStats || canSeeCustomerDebt) && (
-                <div className="hd-customer-card__stats-row">
-                  {canSeeCustomerStats && (
-                    <div className="bg-gray-50 rounded-xl p-2.5">
-                      <p className="text-[10px] uppercase text-gray-500 font-bold mb-1">DT</p>
-                      <p className="font-bold text-emerald-600 text-xs">{formatCurrency(cus.totalRevenue)}</p>
-                    </div>
-                  )}
-                  {canSeeCustomerStats && (
-                    <div className="bg-gray-50 rounded-xl p-2.5">
-                      <p className="text-[10px] uppercase text-gray-500 font-bold mb-1">Đơn hàng</p>
-                      <p className="font-bold text-gray-800 text-xs">{cus.orderCount}</p>
-                    </div>
-                  )}
-                  {canSeeCustomerDebt && (
-                    <div className="bg-gray-50 rounded-xl p-2.5">
-                      <p className={`text-[10px] uppercase font-bold ${cus.currentDebt > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>Còn nợ</p>
-                      <p className={`font-bold text-xs ${cus.currentDebt > 0 ? 'text-red-600' : 'text-emerald-600'}`}>{formatCurrency(cus.currentDebt)}</p>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {(cus.customerGroup || isDuplicatePhone || (canSeeCustomerDebtLimitAlerts && needsImmediateCollection)) && (
-                <div className="hd-customer-card__badges">
-                  {cus.customerGroup && <span className="text-[11px] bg-emerald-50 text-emerald-700 px-2 py-1 rounded-full font-medium">Nhóm: {cus.customerGroup}</span>}
-                  {isDuplicatePhone && <span className="text-[11px] bg-amber-50 text-amber-700 px-2 py-1 rounded-full font-bold border border-amber-100">Trùng SĐT</span>}
-                  {canSeeCustomerDebtLimitAlerts && needsImmediateCollection && (
-                    <span className="text-[11px] bg-rose-50 text-rose-700 px-2 py-1 rounded-full font-black border border-rose-100">
-                      Giao hàng - Phải thu tiền ngay{canSeeCustomerDebt && cus.currentDebt > 0 ? ` • ${formatCurrency(cus.currentDebt)} đ` : ''}
-                    </span>
-                  )}
-                </div>
-              )}
-            </div>
-          );
-        }),
-    [customerPage.items,privacyScope,duplicateCustomerPhoneKeySet,canSeeCustomerPhone,canSeeCustomerLocation,
-     canSeeCustomerStats,canSeeCustomerDebt,canSeeCustomerDebtLimitAlerts,onOpenCustomerCard]);
-
-  if (selectedCustomer) {
+    if (selectedCustomer) {
     return (
-      <PreloadedWorkspace module={deferredCustomerDetailRender} viewProps={{context:{AlertCircle,CUSTOMER_HONORIFIC_OPTIONS,CUSTOMER_RECONCILIATION_FILTERS,CalendarDays,Check,ChevronDown,ChevronRight,ChevronUp,Download,Filter,Gift,Loader2,MapPin,PRODUCT_PRICING_UNIT_OPTIONS,Package,Phone,Receipt,Search,ShareActionGrid,Trash2,UserCircle,Wallet,X,accountLoginEnabled,activeProductsForPricing,addCustomerBranchDraft,addCustomerPriceVariantDraft,allowedDriverIdsDraft,availableCustomerProductOptions,availableOrderMonths,buildCustomerLoanQuantityLabel,canCallVisibleCustomerPhone,canCreateCustomerLoanRecord,canDeleteCustomer,canDeleteCustomerLoanRecord,canEditCustomer,canEditCustomerContactFields,canEditCustomerLoanRecord,canEditCustomerLocationFields,canEditCustomerProfile,canManageCustomerDebtLimit,canManageCustomerPrices,canManageDriverDebtPermission,canManageFixedProducts,canOpenOrderDetails,canReassignCustomerManager,canReturnCustomerLoanRecord,canSeeCustomerDebt,canSeeCustomerDebtLimitAlerts,canSeeCustomerLoans,canSeeCustomerLocation,canSeeCustomerOrderHistory,canSeeCustomerPaymentHistory,canSeeCustomerPhone,canSeeCustomerStats,canUseCustomerLoyalty,clearCustomerPriceDraft,currentCompany,customerBranchStatus,customerBranchesDraft,customerDebtLimitStatus,customerEditForm,customerEditPhoneDuplicate,customerEditStatus,customerLoanDraft,customerLoanEditDrafts,customerLoanReturnDrafts,customerLoanStatus,customerLoansRef,customerLocationStatus,customerOpeningDebtStatus,customerOrderHistoryRef,customerPaymentHistoryRef,customerPriceDrafts,customerPriceStatus,customerPricingProducts,customerProductPickerSearch,customerProductUsageStats,customerReconciliationExportStatus,customerReconciliationFilter,customerReconciliationFilterCounts,customerReconciliationReportPages,customerReconciliationReportRef,customerReconciliationSummary,debtShareStatus,driverDebtAccessEnabledDraft,driverEmployees,editingCustomerLoanId,filteredCustomerReconciliationRows,filteredOrders,filteredPricingProducts,formatCurrency,formatCustomerLocationForDisplay,formatCustomerNameDraft,formatDateLabel,formatInputCurrency,formatNumber,formatOrderCode,formatReturnGoodsQty,getCustomerBranchDisplayName,getCustomerDisplayName,getCustomerLoanBalance,getCustomerOpeningDebtAmount,getCustomerOpeningPayableAmount,getCustomerReconciliationDirectionLabel,getCustomerReconciliationFilterLabel,getDuplicateCustomerDisplayName,getLedgerOrderDisplayCode,getPaymentDateKey,getPaymentMethodLabel,getPaymentSourceLabel,getProductAttributes,getProductPrimaryPricingUnit,getProductShortName,getTodayString,handleApplyCustomerEditLocationInput,handleArchiveCustomerLoan,handleCaptureCustomerEditLocation,handleCopyDebt,handleCreateCustomerLoan,handleDeleteCustomerProfile,handleDownloadDebt,handleExportCustomerReconciliationExcel,handleExportCustomerReconciliationPdf,handleOpenCustomerMaps,handleOpenSelectedCustomerDebt,handleRecordCustomerLoanReturn,handleSaveAndNotifyCustomerPrices,handleSaveCustomerBranches,handleSaveCustomerDebtLimit,handleSaveCustomerLoanEdit,handleSaveCustomerOpeningDebt,handleSaveCustomerPriceSettings,handleSaveCustomerProfile,handleSaveDriverAccess,handleShareDebt,handleShareDebtReminder,hasCustomerOrderConfigurationValue,inferCustomerHonorificFromName,isCustomerDetailSectionOpen,isCustomerFixedProductsOpen,isDeletingCustomer,isExportingCustomerReconciliation,isSales,isSavingCustomerBranches,isSavingCustomerDebtLimit,isSavingCustomerLoan,isSavingCustomerOpeningDebt,isSavingCustomerPrices,isSavingCustomerProfile,isSavingDriverAccess,isUpdatingSelectedCustomerLocation,localCustomerSource,normalizeLookupText,normalizeProductPricingUnit,onOpenOrder,onCreateCustomerOrder,openCustomerDetailSection,openCustomerLoanEditor,orderMonth,orderSearch,orderSort,parseInputCurrency,parseLooseMoneyValue,removeCustomerBranchDraft,removeCustomerPriceVariantDraft,salesEmployees:customerManagerChoices(salesEmployees,employees,customerEditForm.empId),savingCustomerLoanEditId,savingCustomerLoanReturnId,selectedCustomer,selectedCustomerDebtOrders,selectedCustomerDirectionsUrl,selectedCustomerLoanStats,selectedCustomerLoans,selectedCustomerLocationText,selectedCustomerNeedsImmediateCollection,selectedCustomerPendingReturnGoods,selectedCustomerPendingReturnSummary,selectedCustomerProductIdSet,selectedCustomerReconciliationRows,setCustomerEditForm,setCustomerProductPickerSearch,setCustomerReconciliationExportStatus,setCustomerReconciliationFilter,setEditingCustomerLoanId,setIsCustomerFixedProductsOpen,setOrderMonth,setOrderSearch,setOrderSort,setShowCustomerDebtList,setShowCustomerEditForm,showCustomerDebtList,showCustomerEditForm,toggleAllowedDriver,toggleCustomerBranchProduct,toggleCustomerDetailSection,toggleCustomerProductForPricing,toggleDriverDebtAccess,updateCustomerBranchDraft,updateCustomerLoanDraft,updateCustomerLoanEditDraft,updateCustomerLoanReturnDraft,updateCustomerPriceDraft,updateCustomerPriceVariantDraft}}} label="chi tiết khách hàng" />
+      <PreloadedWorkspace module={deferredCustomerDetailRender} viewProps={{context:{hasCustomerTitleInHeader:Boolean(onCustomerDetailTitleChange),customerManagementSlot,customerContactSlot,canCollectCustomerDebt,isDebtReceiptOpen,debtReceiptStatus,openDebtReceipt,closeDebtReceipt,recordDebtReceipt,finishDebtReceipt,setDebtReceiptSaving,financialWritesReady,employee,getFriendlyFirebaseErrorMessage,AlertCircle,CUSTOMER_HONORIFIC_OPTIONS,CUSTOMER_RECONCILIATION_FILTERS,CalendarDays,Check,ChevronDown,ChevronRight,ChevronUp,Download,Filter,Gift,Loader2,MapPin,PRODUCT_PRICING_UNIT_OPTIONS,Package,Phone,Receipt,Search,ShareActionGrid,Trash2,UserCircle,Wallet,X,accountLoginEnabled,activeProductsForPricing,addCustomerBranchDraft,addCustomerPriceVariantDraft,allowedDriverIdsDraft,availableCustomerProductOptions,availableOrderMonths,buildCustomerLoanQuantityLabel,canCallVisibleCustomerPhone,canCreateCustomerLoanRecord,canDeleteCustomer,canDeleteCustomerLoanRecord,canEditCustomer,canEditCustomerContactFields,canEditCustomerLoanRecord,canEditCustomerLocationFields,canEditCustomerProfile,canManageCustomerDebtLimit,canManageCustomerPrices,canManageDriverDebtPermission,canManageFixedProducts,canOpenOrderDetails,canReassignCustomerManager,canReturnCustomerLoanRecord,canSeeCustomerDebt,canSeeCustomerDebtLimitAlerts,canSeeCustomerLoans,canSeeCustomerLocation,canSeeCustomerOrderHistory,canSeeCustomerPaymentHistory,canSeeCustomerPhone,canSeeCustomerStats,canUseCustomerLoyalty,onDeductCustomerPoints,clearCustomerPriceDraft,currentCompany,customerBranchStatus,customerBranchesDraft,customerDebtLimitStatus,customerEditForm,customerEditPhoneDuplicate,customerEditStatus,customerLoanDraft,customerLoanEditDrafts,customerLoanReturnDrafts,customerLoanStatus,customerLoansRef,customerLocationStatus,customerOpeningDebtStatus,customerOrderHistoryRef,customerPaymentHistoryRef,customerPriceDrafts,customerPriceStatus,driverAccessStatus,customerPricingProducts,customerProductPickerSearch,customerProductUsageStats,customerReconciliationExportStatus,customerReconciliationFilter,customerReconciliationFilterCounts,customerReconciliationReportPages,customerReconciliationReportRef,customerReconciliationSummary,debtShareStatus,driverDebtAccessEnabledDraft,driverEmployees,editingCustomerLoanId,filteredCustomerReconciliationRows,filteredOrders,filteredPricingProducts,formatCurrency,formatCustomerLocationForDisplay,formatCustomerNameDraft,formatDateLabel,formatInputCurrency,formatNumber,formatOrderCode,formatReturnGoodsQty,getCustomerBranchDisplayName,getCustomerDisplayName,getCustomerLoanBalance,getCustomerOpeningDebtAmount,getCustomerOpeningPayableAmount,getCustomerReconciliationDirectionLabel,getCustomerReconciliationFilterLabel,getDuplicateCustomerDisplayName,getLedgerOrderDisplayCode,getPaymentDateKey,getPaymentMethodLabel,getPaymentSourceLabel,getProductAttributes,getProductPrimaryPricingUnit,getProductShortName,getTodayString,handleApplyCustomerEditLocationInput,handleArchiveCustomerLoan,handleCaptureCustomerEditLocation,handleCopyDebt,handleCreateCustomerLoan,handleDeleteCustomerProfile,handleDownloadDebt,handleExportCustomerReconciliationExcel,handleExportCustomerReconciliationPdf,handleOpenCustomerMaps,handleOpenSelectedCustomerDebt,handleRecordCustomerLoanReturn,handleSaveAndNotifyCustomerPrices,handleSaveCustomerBranches,handleSaveCustomerDebtLimit,handleSaveCustomerLoanEdit,handleSaveCustomerOpeningDebt,handleSaveCustomerPriceSettings,handleSaveCustomerProfile,handleSaveDriverAccess,handleShareDebt,handleShareDebtReminder,hasCustomerOrderConfigurationValue,inferCustomerHonorificFromName,isCustomerDetailSectionOpen,isCustomerFixedProductsOpen,isDeletingCustomer,isExportingCustomerReconciliation,isSales,isSavingCustomerBranches,isSavingCustomerDebtLimit,isSavingCustomerLoan,isSavingCustomerOpeningDebt,isSavingCustomerPrices,isSavingCustomerProfile,isSavingDriverAccess,isUpdatingSelectedCustomerLocation,localCustomerSource,normalizeLookupText,normalizeProductPricingUnit,onOpenOrder,onCreateCustomerOrder,openCustomerDetailSection,openCustomerLoanEditor,orderMonth,orderSearch,orderSort,parseInputCurrency,parseLooseMoneyValue,removeCustomerBranchDraft,removeCustomerPriceVariantDraft,salesEmployees:customerManagerChoices(salesEmployees,employees,customerEditForm.empId),savingCustomerLoanEditId,savingCustomerLoanReturnId,selectedCustomer,selectedCustomerDebtOrders,selectedCustomerDirectionsUrl,selectedCustomerLoanStats,selectedCustomerLoans,selectedCustomerLocationText,selectedCustomerNeedsImmediateCollection,selectedCustomerPendingReturnGoods,selectedCustomerPendingReturnSummary,selectedCustomerProductIdSet,selectedCustomerReconciliationRows,setCustomerEditForm,setCustomerProductPickerSearch,setCustomerReconciliationExportStatus,setCustomerReconciliationFilter,setEditingCustomerLoanId,setIsCustomerFixedProductsOpen,setOrderMonth,setOrderSearch,setOrderSort,setShowCustomerDebtList,setShowCustomerEditForm,showCustomerDebtList,showCustomerEditForm,toggleAllowedDriver,toggleCustomerBranchProduct,toggleCustomerDetailSection,toggleCustomerProductForPricing,toggleDriverDebtAccess,updateCustomerBranchDraft,updateCustomerLoanDraft,updateCustomerLoanEditDraft,updateCustomerLoanReturnDraft,updateCustomerPriceDraft,updateCustomerPriceVariantDraft}}} label="chi tiết khách hàng" />
     );
   }
 
+    if (awaitingDirectoryFinances) {
+      return financialReadError ? (
+        <div className="hd-directory-state" role="alert">
+          Chưa tải được công nợ khách hàng.
+          {onRetryFinancialRead && <button type="button" onClick={onRetryFinancialRead}>Thử lại</button>}
+        </div>
+      ) : (
+        <div className="hd-directory-state" role="status" aria-busy="true" data-hd-module-loading>Đang tải danh bạ và công nợ…</div>
+      );
+    }
     if (!customerDirectoryAvailable) return <div className="premium-data-module premium-customer-module min-h-40 p-4" aria-busy={customerSummaryProjection.pending} data-hd-module-loading={customerSummaryProjection.pending || undefined}>
     {customerSummaryProjection.error
       ? <div role="alert">Chưa tổng hợp được danh sách khách hàng. <button type="button" className="font-bold underline" onClick={retryCustomerSummaries}>Thử lại</button></div>
@@ -2787,40 +2814,12 @@ export function createCustomerCRMView(runtime) {
   </div>;
 
 return (
-    <div className="premium-data-module premium-customer-module space-y-4 pb-16" aria-busy={customerSummaryProjection.pending} data-directory-ready={directoryDataReady&&customerSummaryReady?"true":"false"}>
-      {!financialDataReady&&<div className="rounded-xl border border-blue-100 bg-blue-50 p-3 text-sm text-slate-700" role="status">
-        Danh bạ đã sẵn sàng. Công nợ, thống kê và lịch sử chưa được xác minh đầy đủ.
-        {onRequestSupplements&&<button type="button" onClick={onRequestSupplements} disabled={supplementsRequested} className="ml-2 font-semibold text-blue-700 underline">{supplementsRequested?'Đang tải dữ liệu liên quan…':'Mở công nợ và lịch sử'}</button>}
-      </div>}
-      {customerListMode === 'customers' && !showFilterPanel && (canSeeCustomerStats || canSeeCustomerDebt) && (
-      <div
-        data-customer-summary="true"
-        role="group"
-        aria-label="Tổng quan khách hàng"
-        className={`hd-customer-summary-grid grid min-w-0 ${canSeeCustomerStats && canSeeCustomerDebt ? '' : canSeeCustomerStats ? 'hd-customer-summary-grid--two' : 'hd-customer-summary-grid--one'}`}
-      >
-          {canSeeCustomerStats && (
-            <HDKpiCard label="DT" value={formatCurrency(dashboardStats.totalRevenue)} className="min-w-0 text-center" />
-          )}
-          {canSeeCustomerStats && (
-            <HDKpiCard label="Đơn hàng" value={dashboardStats.totalOrders} className="min-w-0 text-center" />
-          )}
-          {canSeeCustomerDebt && (
-            <HDKpiCard
-              label="Công nợ"
-              value={formatCurrency(dashboardStats.totalDebt)}
-              className="min-w-0 text-center"
-            />
-          )}
-      </div>
+    <div className="premium-data-module premium-customer-module hd-directory-view pb-16" aria-busy={customerSummaryProjection.pending} data-directory-ready={directoryDataReady&&customerSummaryReady?"true":"false"}>
+      {customerDirectoryMode == null && (
+        <CustomerDirectoryTabs mode={customerListMode} onChange={mode => { setLocalDirectoryMode(mode); setShowFilterPanel(false); }} />
       )}
-
-      <div className="hd-customer-directory-tabs" role="tablist" aria-label="Danh bạ đối tác">
-        <button type="button" role="tab" aria-selected={customerListMode === 'customers'} onClick={() => { setCustomerListMode('customers'); setShowFilterPanel(false); }}>Khách hàng</button>
-        <button type="button" role="tab" aria-selected={customerListMode === 'suppliers'} onClick={() => { setCustomerListMode('suppliers'); setShowFilterPanel(false); }}>Nhà cung cấp</button>
-      </div>
-      {((!searchInHeader && (showSearchBox || customerSearch)) || showFilterPanel) && (
-        <div className={`premium-data-toolbar bg-white rounded-2xl shadow-sm border border-gray-100 p-4 space-y-3 ${showFilterPanel && searchInHeader ? 'hidden' : ''}`}>
+      {!searchInHeader && (showSearchBox || customerSearch) && (
+        <div className="premium-data-toolbar bg-white rounded-2xl border border-gray-100 p-4">
           {!searchInHeader && (showSearchBox || customerSearch) && (
             <div className="bg-gray-50 border border-gray-100 rounded-2xl px-3 py-2 flex items-center gap-2">
               <Search size={16} className="text-gray-400 shrink-0" />
@@ -2839,89 +2838,18 @@ return (
               )}
             </div>
           )}
-          {showFilterPanel && customerListMode === 'suppliers' && (
-            <HDFilterSheet
-              open
-              title="Sắp xếp nhà cung cấp"
-              onClose={() => setShowFilterPanel(false)}
-              id="hd-customer-filter-sheet"
-              footer={<HDButton onClick={() => setShowFilterPanel(false)}>Áp dụng</HDButton>}
-            >
-              <div className="grid gap-2">
-                <button type="button" aria-pressed={supplierSortFilter === 'recent'} onClick={() => setSupplierSortFilter('recent')} className={`rounded-xl p-3 text-left text-sm font-semibold ${supplierSortFilter === 'recent' ? 'bg-blue-50 text-blue-700' : 'bg-slate-50 text-slate-600'}`}>Nhập kho gần nhất</button>
-                <button type="button" aria-pressed={supplierSortFilter === 'name'} onClick={() => setSupplierSortFilter('name')} className={`rounded-xl p-3 text-left text-sm font-semibold ${supplierSortFilter === 'name' ? 'bg-blue-50 text-blue-700' : 'bg-slate-50 text-slate-600'}`}>Tên A-Z</button>
-              </div>
-            </HDFilterSheet>
-          )}
-          {showFilterPanel && customerListMode === 'customers' && (
-            <HDFilterSheet
-              open
-              title="Bộ lọc khách hàng"
-              onClose={() => setShowFilterPanel(false)}
-              className="hd-customer-filter-sheet"
-              id="hd-customer-filter-sheet"
-              footer={<HDButton onClick={() => setShowFilterPanel(false)}>Áp dụng</HDButton>}
-            >
-            <div data-customer-filter-panel="true" className="space-y-3">
-              <HDFilterBar label="Lọc và sắp xếp khách hàng">
-                {canSeeCustomerDebt && (
-                  <button
-                    type="button"
-                    onClick={() => setCustomerStatusFilter(prev => (prev === 'debt' ? 'all' : 'debt'))}
-                    aria-pressed={customerStatusFilter === 'debt'}
-                    className={`hd-customer-filter-chip rounded-xl px-2 py-3 text-xs font-bold transition-colors ${customerStatusFilter === 'debt' ? 'bg-rose-50 text-rose-700' : 'bg-slate-100 text-gray-600 hover:bg-slate-200'}`}
-                  >
-                    Còn nợ
-                  </button>
-                )}
-                {canSeeCustomerStats && (
-                  <button
-                    type="button"
-                    onClick={() => setCustomerSortFilter(prev => (prev === 'revenue' || prev === 'revenue_desc' ? 'revenue_asc' : 'revenue_desc'))}
-                    aria-label={`Doanh thu${customerSortFilter === 'revenue_asc' ? ' tăng dần' : customerSortFilter === 'revenue' || customerSortFilter === 'revenue_desc' ? ' giảm dần' : ''}`}
-                    aria-pressed={customerSortFilter === 'revenue' || customerSortFilter === 'revenue_desc' || customerSortFilter === 'revenue_asc'}
-                    data-sort-direction={customerSortFilter === 'revenue_asc' ? 'asc' : customerSortFilter === 'revenue' || customerSortFilter === 'revenue_desc' ? 'desc' : 'none'}
-                    className={`hd-customer-filter-chip flex items-center justify-center gap-1 rounded-xl px-2 py-3 text-xs font-bold transition-colors ${customerSortFilter === 'revenue' || customerSortFilter === 'revenue_desc' || customerSortFilter === 'revenue_asc' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-gray-600 hover:bg-slate-200'}`}
-                  >
-                    <span>Doanh thu</span>
-                    {customerSortFilter === 'revenue_asc' ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!customerDateFilter) setCustomerDateFilter(getTodayString());
-                    setCustomerSortFilter(prev => (prev === 'date' ? 'default' : 'date'));
-                  }}
-                  aria-pressed={customerSortFilter === 'date'}
-                  className={`hd-customer-filter-chip rounded-xl px-2 py-3 text-xs font-bold transition-colors ${customerSortFilter === 'date' ? 'bg-blue-50 text-blue-700' : 'bg-slate-100 text-gray-600 hover:bg-slate-200'}`}
-                >
-                  Lọc theo ngày
-                </button>
-              </HDFilterBar>
-              {customerSortFilter === 'date' && (
-                <input
-                  type="date"
-                  value={customerDateFilter}
-                  onChange={(e) => setCustomerDateFilter(e.target.value || getTodayString())}
-                  className="w-full rounded-xl border border-blue-100 bg-blue-50/60 p-3 text-sm font-bold text-blue-700 outline-none"
-                />
-              )}
-              <div>
-                <label className="block text-xs font-bold text-gray-500 mb-1">Nhóm KH</label>
-                <select value={customerManagerFilter} onChange={e => setCustomerManagerFilter(e.target.value)} className="w-full border border-gray-200 rounded-xl p-3 text-sm bg-white outline-none">
-                  {customerManagerOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-                </select>
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <p className="text-[11px] text-gray-500">Đang hiển thị {filteredCustomers.length}/{customerSummaries.length} khách hàng.</p>
-                <button type="button" onClick={handleResetCustomerFilters} className="text-blue-600 font-bold hover:text-blue-700">Đặt lại</button>
-              </div>
-            </div>
-            </HDFilterSheet>
-          )}
         </div>
       )}
+      {showFilterPanel && (customerListMode === 'suppliers' ? (
+        <SupplierDirectoryFilter count={filteredSuppliers.length} sort={supplierSortFilter} onSort={setSupplierSortFilter}
+          onClose={() => setShowFilterPanel(false)} />
+      ) : (
+        <CustomerDirectoryFilter count={filteredCustomers.length} canSeeDebt={canSeeCustomerDebt} canSeeStats={canSeeCustomerStats}
+          local={Boolean(localCustomerSource?.queryManaged)} status={customerStatusFilter} sort={customerSortFilter} date={customerDateFilter}
+          manager={customerManagerFilter} managerOptions={customerManagerOptions} onStatus={setCustomerStatusFilter}
+          onSort={setCustomerSortFilter} onDate={value => setCustomerDateFilter(value || getTodayString())}
+          onManager={setCustomerManagerFilter} onReset={handleResetCustomerFilters} onClose={() => setShowFilterPanel(false)} />
+      ))}
 
       {customerListMode === 'customers' && <div className="space-y-3" role="tabpanel" aria-label="Khách hàng">
         {canSeeCustomerPhone && duplicateCustomerPhoneGroups.length > 0 && (
@@ -2953,46 +2881,21 @@ return (
           </div>
         )}
 
-        {customerCardNodes}
+        <CustomerDirectoryRows records={customerPage.items} count={filteredCustomers.length} sort={customerSortFilter}
+          canSeeAddress={canSeeCustomerLocation} canSeeDebt={canSeeCustomerDebt} canSeeStats={canSeeCustomerStats}
+          formatCurrency={formatCurrency} getDisplayName={getCustomerDisplayName} onOpen={onOpenCustomerCard} />
         <ListPagination pagination={customerPage} label="Phân trang khách hàng" />
       </div>}
 
       {customerListMode === 'suppliers' && (
-        <div className="hd-customer-supplier-list" role="tabpanel" aria-label="Nhà cung cấp">
-          <p className="hd-customer-supplier-count">{filteredSuppliers.length} nhà cung cấp</p>
+        <div className="space-y-3" role="tabpanel" aria-label="Nhà cung cấp">
           {filteredSuppliers.length === 0 && (
             <div className="rounded-xl border border-gray-100 bg-white p-6 text-center text-sm text-gray-500">
               {debouncedCustomerSearch ? 'Không tìm thấy nhà cung cấp phù hợp.' : 'Chưa có nhà cung cấp nào.'}
             </div>
           )}
-          {supplierPage.items.map(supplier => {
-            const SupplierCard = supplier.customerId ? 'button' : 'div';
-            return (
-              <SupplierCard
-                key={supplier.id}
-                type={supplier.customerId ? 'button' : undefined}
-                onClick={supplier.customerId ? () => handleOpenCustomer(supplier.customerId) : undefined}
-                data-supplier-card="true"
-                className="hd-customer-supplier-card"
-              >
-                <span className="hd-customer-supplier-card__heading">
-                  <strong>{supplier.name}</strong>
-                  {supplier.customerId && <ChevronRight size={17} aria-hidden="true" />}
-                </span>
-                {(supplier.phone || supplier.address) && (
-                  <span className="hd-customer-supplier-card__contact">
-                    {supplier.phone && <span>{supplier.phone}</span>}
-                    {supplier.address && <span>{supplier.address}</span>}
-                  </span>
-                )}
-                <span className="hd-customer-supplier-card__metrics">
-                  <span><small>Phiếu nhập</small><strong>{supplier.importCount}</strong></span>
-                  <span><small>Giá trị nhập</small><strong>{formatCurrency(supplier.totalAmount)} đ</strong></span>
-                  <span><small>Gần nhất</small><strong>{supplier.lastImportTime ? new Date(supplier.lastImportTime).toLocaleDateString('vi-VN') : 'Chưa có'}</strong></span>
-                </span>
-              </SupplierCard>
-            );
-          })}
+          <SupplierDirectoryRows records={supplierPage.items} count={filteredSuppliers.length} sort={supplierSortFilter}
+            canSeeImports={canViewSupplierImports} formatCurrency={formatCurrency} onOpen={handleOpenCustomer} />
           <ListPagination pagination={supplierPage} label="Phân trang nhà cung cấp" />
         </div>
       )}
