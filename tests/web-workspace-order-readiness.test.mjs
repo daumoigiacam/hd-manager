@@ -18,7 +18,8 @@ test('cursor, authorization failure and repeated checkpoint races remain visible
 test('the complete online order view requests every source required by its ledger gate',()=>{
  const source=readFileSync(new URL('../development/hd-manager/application/src/App.jsx',import.meta.url),'utf8');
  const plan=source.match(/orders:\s*\[([^\]]+)\]/)[1];
- const required=source.match(/const mainLedgerSourcesReady[\s\S]*?collections:\s*\[([^\]]+)\]/)[1];
+ assert.match(source,/const mainLedgerSourcesReady[\s\S]*?collections:CUSTOMER_LEDGER_COLLECTIONS/);
+ const required=source.match(/const CUSTOMER_LEDGER_COLLECTIONS = \[([^\]]+)\]/)[1];
  const names=text=>[...text.matchAll(/'([^']+)'/g)].map(x=>x[1]);
  for(const name of names(required))assert(names(plan).includes(name),'Orders would wait forever for '+name);
 });

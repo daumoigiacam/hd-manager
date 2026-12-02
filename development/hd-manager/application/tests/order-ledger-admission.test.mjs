@@ -24,7 +24,8 @@ test('Orders waits for committed sales/catalog data and calls the original build
  assert.match(text,/prepareOrderSalesLedger=useCallback\(function\*\(\)[\s\S]*?yield\* buildCustomerLedgerMap\(customers,orders,payments,\{cooperative:true\}\)/);
  assert.match(text,/<OrderReadBoundary projection=\{orderLedgerProjection\} identity=\{orderReadIdentity\} enabled=\{orderLedgerSourcesAvailable\}/);
  assert.match(text,/customerLedgerMap=\{orderReadLedgerMap\}/);
- assert.match(text,/collections:\['customers','orders','payments','warehouseImports','expenses'\]/);
+ assert.match(text,/const mainLedgerSourcesReady = areHomeSourcesCommitted\([\s\S]*?collections:CUSTOMER_LEDGER_COLLECTIONS/);
+ assert.deepEqual(actual('app','CUSTOMER_LEDGER_COLLECTIONS',{}).sort(),['customers','expenses','orders','payments','warehouseImports']);
  assert.match(text,/orderLedgerScope=JSON.stringify\(\[dashboardPrivacyScope,notificationDateKey\]\)/);
  assert.match(text,/enabled:activeTab==='orders'&&!mainLedgerReady&&orderLedgerSourcesAvailable/);
 });

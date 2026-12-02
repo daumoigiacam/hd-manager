@@ -3,21 +3,12 @@
   align-items: center;
   gap: var(--hd-space-2);
 }
-.hd-dispatch-form-actions select {
-  flex: 1;
-  width: 0;
-  min-width: 0;
-  border: 1px solid var(--hd-color-border);
-  background: var(--hd-color-surface);
-  color: var(--hd-color-ink);
-}
 .hd-dispatch-form-actions button {
   flex-shrink: 0;
   border: 1px solid transparent;
   background: var(--hd-color-surface-muted);
   color: var(--hd-color-ink);
 }
-.hd-dispatch-form-actions select,
 .hd-dispatch-form-actions button,
 .hd-dispatch-form-save {
   min-height: var(--hd-touch-target);

@@ -194,9 +194,9 @@ test('mo picker loai hang hien don khach da dat truoc va danh muc ben duoi', () 
 });
 
 test('tim kiem xuat kho nhap truc tiep khong mo bang rieng', () => {
-  assert.match(warehouseModuleSource, /flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center/);
+  assert.match(warehouseModuleSource, /className="hd-dispatch-list-toolbar"/);
   assert.doesNotMatch(warehouseModuleSource, /DS xuất kho - Ngày|dispatchSummary\.totalCustomers/);
-  assert.match(warehouseModuleSource, /flex w-full min-w-0 flex-wrap items-center justify-end gap-2 sm:w-auto sm:shrink-0/);
+  assert.match(warehouseModuleSource, /className="hd-dispatch-search-field"/);
   assert.match(warehouseModuleSource, /aria-label="Tìm kiếm phiếu xuất kho trong ngày"/);
   assert.doesNotMatch(warehouseModuleSource, /isDispatchListSearchOpen|dispatchListSearchInputRef/);
   assert.match(warehouseModuleSource, /usePreparedSearch\(compactEditableDispatchRows, getDispatchListSearchFields, dispatchListSearch\)/);

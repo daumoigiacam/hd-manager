@@ -1,7 +1,95 @@
 .hd-debt-customer-mark,
 .hd-debt-row-mark { display: none; }
 
-.hd-request-steps > li > span { margin-inline-end: 4px; }
+.hd-order-request-modal-panel[data-manual-order-step] {
+  --hd-request-step-surface: #315a47;
+}
+
+.hd-request-step-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  flex: none;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--hd-request-step-surface);
+  color: #f6fbf7;
+}
+
+.hd-request-step-header > .hd-request-steps {
+  display: grid;
+  grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr) minmax(0, 1.06fr);
+  min-width: 0;
+  width: 100%;
+  max-width: 550px;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hd-request-steps > li {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 0;
+  min-height: 36px;
+  padding: 4px;
+  border-radius: 10px;
+  color: #e2ede6;
+  font-size: clamp(11px, 3.05vw, 14px);
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: center;
+  overflow-wrap: normal;
+}
+
+.hd-request-steps > li[aria-current="step"] {
+  background: #e3efe7;
+  color: #274d3a;
+  font-weight: 700;
+}
+
+.hd-request-step-number {
+  display: grid;
+  flex: 0 0 20px;
+  height: 20px;
+  place-items: center;
+  border: 1px solid #ffffff40;
+  border-radius: 50%;
+  background: #ffffff14;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.hd-request-steps > li[aria-current="step"] > .hd-request-step-number {
+  border-color: #38634f;
+  background: #38634f;
+  color: #fff;
+}
+
+.hd-request-step-header > .hd-request-step-close {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  min-height: 40px;
+  place-items: center;
+  border: 1px solid #ffffff29;
+  border-radius: 12px;
+  background: #ffffff14;
+  color: #f6fbf7;
+}
+
+.hd-request-step-header > .hd-request-step-close:hover { background: #ffffff29; }
+.hd-request-step-header > .hd-request-step-close:focus-visible { outline: 2px solid #e3efe7; outline-offset: 2px; }
+
+@media (max-width: 360px) {
+  .hd-request-step-header { gap: 5px; padding-inline: 8px; }
+  .hd-request-step-header > .hd-request-steps { gap: 3px; }
+  .hd-request-steps > li { gap: 4px; padding-inline: 2px; }
+  .hd-request-step-number { flex-basis: 18px; height: 18px; }
+}
 
 @media (max-width: 767px) {
   [data-mobile-template] .premium-orders-module:has(.hd-request-search) .hd-request-search {
@@ -45,49 +133,7 @@
   .hd-order-request-modal-layer > .hd-order-request-modal-panel[data-manual-order-step] {
     height: min(calc(var(--hd-modal-viewport-height, 100dvh) - var(--hd-safe-top, 0px) - var(--hd-modal-safe-bottom, 0px)), 64rem);
     border-radius: 0;
-    background: var(--template-banner);
-  }
-  .hd-order-request-modal-panel[data-manual-order-step] > .hd-pdf-request-entry-title {
-    min-height: 64px;
-    padding-inline: 14px;
-  }
-  .hd-order-request-modal-panel[data-manual-order-step] > .hd-request-steps {
-    min-height: 45px;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 4px;
-    padding: 0 10px 7px;
-    background: transparent;
-  }
-  .hd-order-request-modal-panel[data-manual-order-step] > .hd-request-steps li {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 4px;
-    min-width: 0;
-    padding: 3px 2px;
-    border-radius: 9px;
-    background: transparent;
-    color: #e2eee6;
-    font-size: clamp(10.5px, 3.2vw, 12px);
-    white-space: nowrap;
-  }
-  .hd-order-request-modal-panel[data-manual-order-step] > .hd-request-steps li[aria-current="step"] {
-    background: #ffffff29;
-    color: #fff;
-  }
-  .hd-order-request-modal-panel > .hd-request-steps li > span {
-    display: inline-grid;
-    place-items: center;
-    flex: 0 0 23px;
-    height: 23px;
-    margin: 0;
-    border: 1px solid #ffffff53;
-    border-radius: 50%;
-    background: #ffffff21;
-  }
-  .hd-order-request-modal-panel > .hd-request-steps li[aria-current="step"] > span {
-    background: white;
-    color: #155d37;
+    background: var(--hd-request-step-surface);
   }
   .hd-order-request-modal-panel[data-manual-order-step] > form {
     border-radius: 22px 22px 0 0;

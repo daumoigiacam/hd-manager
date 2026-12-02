@@ -88,6 +88,7 @@ const appRuntime = (() => {
     'LOYALTY_ELIGIBILITY_SCAN_KEY', 'loyaltyMaintenanceDataReady',
     'LOYALTY_MAINTENANCE_COLLECTION_NAMES', 'loyaltyMissingCollectionNames', 'loyaltyMissingCollectionKey',
     'handleRunDailyAutoBackup', 'saveAutomaticBackupFile', 'FOREGROUND_REALTIME_COLLECTIONS_BY_TAB',
+    'DISPATCH_PRIMARY_COLLECTIONS', 'CUSTOMER_LEDGER_COLLECTIONS', 'CUSTOMER_DIRECTORY_READ_COLLECTIONS',
   ]);
   const declarations = new Map();
   const assignments = new Map();
@@ -193,9 +194,17 @@ function appHarness({ idle = false } = {}) {
   document.visibilityState = 'visible';
   document.activeElement = null;
   document.createElement = () => { throw new Error('automatic downloads are forbidden in this harness'); };
-  const foregroundCollections=appRuntime.declaration('FOREGROUND_REALTIME_COLLECTIONS_BY_TAB',{QUOTE_PRIMARY_COLLECTIONS,getMessageWorkspaceReadCollections});
+  const foregroundBindings = {
+    QUOTE_PRIMARY_COLLECTIONS,
+    getMessageWorkspaceReadCollections,
+    DISPATCH_PRIMARY_COLLECTIONS: appRuntime.declaration('DISPATCH_PRIMARY_COLLECTIONS', {}),
+    CUSTOMER_DIRECTORY_READ_COLLECTIONS: appRuntime.declaration('CUSTOMER_DIRECTORY_READ_COLLECTIONS', {
+      CUSTOMER_LEDGER_COLLECTIONS: appRuntime.declaration('CUSTOMER_LEDGER_COLLECTIONS', {}),
+    }),
+  };
+  const foregroundCollections = appRuntime.declaration('FOREGROUND_REALTIME_COLLECTIONS_BY_TAB', foregroundBindings);
   const bindings = {
-    QUOTE_PRIMARY_COLLECTIONS,getMessageWorkspaceReadCollections,
+    ...foregroundBindings,
     window: browser, document, navigator: { onLine: true }, Date: RuntimeDate,
     console: { warn: (...args) => errors.push(args) },
     Capacitor: { getPlatform: () => 'web' },

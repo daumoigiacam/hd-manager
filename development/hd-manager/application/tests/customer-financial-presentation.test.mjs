@@ -33,7 +33,9 @@ test('actual source starts existing financial reads with customer intent and kee
  assert.match(app.replace(/\s+/g,''),/customerSupplementsRequested=customerSupplementDemand===readOwnerKey\|\|\(activeTab==='customers'&&\(!offlineWorkspace\.enabled\|\|\(!localWorkspaceMode&&offlineWorkspace\.online!==false\)\)\)/);
  assert.match(app,/customerFinancialReadCache=useRef\(null\)/);assert.match(app,/financialReadAllowed=\{hasRetainedModuleSources\(\{tenantId:currentUser\?\.companyId,ownerKey:currentReadOwnerKey/);
  assert.match(shared,/financialFresh=props.financialDataReady!==false/);
- assert.match(shared,/financialDataReady:financialRead.available,financialWritesReady:financialFresh/);
+ assert.match(app,/directoryFinancesReady=\{customerDirectoryFinancesReady\}/);
+ assert.match(shared,/financialDataReady:financialRead\.available \|\| props\.directoryFinancesReady === true/);
+ assert.match(shared,/financialDetailsReady:financialRead\.available,financialWritesReady:financialFresh/);
  assert.match(shared,/value=\{financialRead.available\?financialRead.value.ledgerMap:sharedLedger\}/);
  assert.match(shared,/runReadyFinancialMutation\(financialFresh,props\[name\],args\)/);
  const controller=fs.readFileSync(new URL('../src/features/legacy/CustomerCRMController.jsx',import.meta.url),'utf8');

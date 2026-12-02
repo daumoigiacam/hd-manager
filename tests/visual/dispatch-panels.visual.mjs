@@ -50,12 +50,14 @@ try {
     await page.screenshot({ path: `test-results/dispatch-shortage-${width}.png` });
     await page.keyboard.press('Escape');
     const shortages = page.getByRole('region', {name: 'Danh sách đơn thiếu'});
-    assert.equal(await shortages.locator('.hd-dispatch-shortage-customer').count(), 3);
-    await shortages.getByRole('button', {name: 'Xem thêm 2 khách còn thiếu'}).click();
+    assert.equal(await shortages.locator('.hd-dispatch-shortage-customer').count(), 4);
+    await shortages.getByRole('button', {name: 'Xem thêm 1 khách còn thiếu'}).click();
     assert.equal(await shortages.locator('.hd-dispatch-shortage-customer').count(), 5);
     await shortages.getByRole('button', {name: 'Thu gọn danh sách thiếu'}).click();
+    await page.locator('.hd-dispatch-calendar-jump summary').click();
     await page.getByLabel('Tháng lịch sử').selectOption('09');
     assert.equal(await page.getByLabel('Tháng lịch sử').inputValue(), '09');
+    await page.locator('.hd-dispatch-calendar-jump summary').click();
     await page.getByRole('button', {name: 'day-5: 2 đơn xuất kho', exact: true}).click();
     assert.equal(await page.locator('output').textContent(), 'day-5');
     assert(await page.locator('main').evaluate(node => node.scrollWidth <= node.clientWidth));

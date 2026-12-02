@@ -149,20 +149,17 @@
     font-size: 12px;
   }
   [data-mobile-template] .hd-customer-settings > .hd-template-section-caption { margin-top: 10px; }
-  [data-mobile-template] .hd-customer-settings > div:has(> button:first-child) {
+  [data-mobile-template] .hd-customer-settings > div:has(> .hd-customer-section-heading:first-child) {
     border-color: #e4ece6;
     border-radius: 13px;
     box-shadow: none;
   }
-  [data-mobile-template] .hd-customer-settings > div:has(> button:first-child).p-4 { padding: 8px 10px; }
-  [data-mobile-template] .hd-customer-settings > div > button:first-child {
+  [data-mobile-template] .hd-customer-settings > div:has(> .hd-customer-section-heading:first-child).p-4 { padding: 8px 10px; }
+  [data-mobile-template] .hd-customer-settings > div > .hd-customer-section-heading:first-child > button {
     min-height: 42px;
     align-items: center;
   }
-  .hd-shell--staff[data-mobile-template] .hd-customer-settings > div > button:first-child h3 {
-    font-size: 13px;
-  }
-  [data-mobile-template] .hd-customer-settings > div > button:first-child h3 > svg {
+  [data-mobile-template] .hd-customer-settings > div > .hd-customer-section-heading:first-child > button .hd-customer-section-title > svg {
     box-sizing: content-box;
     padding: 6px;
     border-radius: 9px;

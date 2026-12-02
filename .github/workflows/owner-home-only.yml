@@ -1,4 +1,4 @@
-name: HD Manager frontend release for b5311a9e
+name: HD Manager updated modules static frontend release
 on:
   push:
     branches:

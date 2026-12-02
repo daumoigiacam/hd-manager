@@ -1,3 +1,29 @@
+/* Join the workspace to its title bar without a strip of canvas between them. */
+.hd-shell--staff.hd-app-shell.hd-enterprise-app-shell > .hd-app-header + .hd-app-content {
+  padding-block-start: 0 !important;
+}
+
+@media (max-width: 767px) {
+  /* A horizontal gradient stays aligned across the two independently sized panels. */
+  .hd-shell--staff.hd-app-shell[data-mobile-template] {
+    --hd-module-header-fill: linear-gradient(90deg, #157936, #125231);
+  }
+
+  .hd-shell--staff.hd-app-shell[data-mobile-template] > .hd-app-header,
+  .hd-shell--staff.hd-app-shell[data-mobile-template] > .hd-app-content :is(
+    .hd-debt-summary, .hd-debt-customer-overview, .hd-customer-summary-grid,
+    .hd-customer-detail-identity,
+    .hd-finance-summary, .hd-dispatch-summary, .hd-delivery-report-summary,
+    .hd-catalog-summary, .hd-attendance-summary, .hd-asset-kpis,
+    .hd-pdf-pricing-hero, .hd-pdf-quote-intro, .hd-pdf-role-scope,
+    .hd-pdf-payroll-hero, [data-payroll-detail-summary],
+    [data-settings-page="menu"] > .hd-settings-identity,
+    .premium-orders-module > .premium-data-summary
+  ) {
+    background: var(--hd-module-header-fill) !important;
+  }
+}
+
 @media (max-width: 767px) {
   .hd-shell--staff.hd-app-shell[data-mobile-template] > .hd-app-header {
     --hd-header-pad-y: 4px;
@@ -30,7 +56,6 @@
   }
 
   .hd-shell--staff[data-mobile-template] > .hd-app-header + main {
-    padding-top: 10px;
     border-start-start-radius: 20px;
     border-start-end-radius: 20px;
   }

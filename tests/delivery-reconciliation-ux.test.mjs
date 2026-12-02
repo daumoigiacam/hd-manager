@@ -156,9 +156,9 @@ test('pending list preparation stays well below one frame for a large workday', 
 
 const appSource = readApplicationSource();
 
-test('delivery report screen uses the memoized pending-only reconciliation section', () => {
-  assert.match(appSource, /const DeliveryReconciliationCard = React\.memo/);
-  assert.match(appSource, /const deliveryReconciliationSection = \(/);
+test('the delivery overview uses the pending-only projection and removes reported dispatches', () => {
+  assert.match(appSource, /<DeliveryOverview\s+rows=\{overviewRows\} pendingCount=\{basePendingReconciliationGroups\.length\}/);
+  assert.match(appSource, /getVisibleDeliveryReconciliationGroups\(\s*pendingReconciliationGroups/);
   assert.match(appSource, /stageReportedReconciliationRows\(rowsToSave\.map\(row => row\.dispatchId\)\)/);
   assert.match(appSource, /sessionStorage\.setItem\(reconciliationExpandedSessionKey/);
   assert.match(appSource, /calculateDeliveryActualCollectionTotal\(billingRows\)/);
@@ -173,7 +173,7 @@ test('delivery actual rows show the frozen dispatched-order selling price instea
   );
 
   assert.match(deliveryReportSource, /<span>Giá<\/span>/);
-  assert.match(deliveryReportSource, /formatCurrency\(pricingMeta\.unitPrice\)/);
+  assert.match(deliveryReportSource, /formatCurrency\(pricing\.unitPrice\)/);
   assert.doesNotMatch(deliveryReportSource, /placeholder="Bọc"/);
   assert.match(deliveryReportSource, /source: 'dispatch_snapshot'/);
   assert.match(deliveryReportSource, /source: requestSnapshot\.hasFrozenPricing \? 'order_snapshot' : 'legacy_order'/);

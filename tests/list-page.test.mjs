@@ -37,7 +37,8 @@ test('large financial/customer lists paginate rendering, not business totals', (
     ['debtCustomerPage', 'displayedDebtPage'], ['bankTransactionPage', 'bankTransactionPage']]) {
     assert.match(source, new RegExp(`const ${name} = usePagedList\\(`));
     if (name === 'customerPage' || name === 'supplierPage') {
-      assert.match(source, new RegExp(`records=\\{${renderedName}\\.items\\}`));
+      const component = name === 'customerPage' ? 'CustomerDirectoryRows' : 'SupplierDirectoryRows';
+      assert(source.includes('<' + component + ' records={' + renderedName + '.items}'));
     } else {
       assert.match(source, new RegExp(`${renderedName}\\.items\\.map\\(`));
     }

@@ -18,7 +18,14 @@ test('extracted workspace receives exactly its declared local bindings, with dir
     let factory,component,destructured;
     traverse(source,{FunctionDeclaration(p){if(p.node.id?.name===view.factory)factory=p;if(p.node.id?.name===view.name)component=p;},
       VariableDeclarator(p){if(p.node.id.type==='ObjectPattern'&&p.node.init?.name==='runtime')destructured=p.node.id.properties.map(property=>property.key.name).sort();}});
-    const expected=external?[...view.runtimeBindings,'buildCustomerDirectionsUrl','sortOrdersByNewest'].sort():view.runtimeBindings;
+    // The manifest records the bindings at extraction. These two legacy helpers
+    // were retired when the delivery overview switched to its own screens.
+    const deliveryRetiredBindings = new Set(['DeliveryReconciliationCard', 'buildCustomerReconciledLedger']);
+    const expected = external
+      ? [...view.runtimeBindings, 'buildCustomerDirectionsUrl', 'sortOrdersByNewest'].sort()
+      : view.name === 'DeliveryReportView'
+        ? view.runtimeBindings.filter(binding => !deliveryRetiredBindings.has(binding))
+        : view.runtimeBindings;
     assert(factory&&component);assert.deepEqual(destructured,expected);
     const supplied=[];
     traverse(bindingsRoot,{CallExpression(p){if(p.node.callee.name===view.factory){const object=p.node.arguments[0]?.arguments?.[0];assert.equal(object?.type,'ObjectExpression');supplied.push(...object.properties.map(property=>property.key.name))}}});

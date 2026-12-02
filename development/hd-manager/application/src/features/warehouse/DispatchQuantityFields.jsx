@@ -19,12 +19,12 @@ export default function DispatchQuantityFields({ quantity, unit, weightLabel, on
     </div>
     <input type="number" min="0" step="1" value={quantity}
       onChange={event => onQuantityChange(event.target.value)}
-      placeholder="Số lượng" aria-label="Số lượng xuất kho" />
+      placeholder="0" aria-label="Số lượng xuất kho" />
     <div className="hd-dispatch-quantity-unit" aria-label={`Đơn vị số lượng thực tế ${unit || 'chưa cấu hình'}`}>
-      {unit || '--'}
+      {unit || '–'}
     </div>
     <button type="button" onClick={onOpenWeight} aria-label="Nhập các lần cân kg">
-      <span className={weightLabel ? '' : 'hd-dispatch-quantity-placeholder'}>{weightLabel || 'Số kg'}</span>
+      <span className={weightLabel ? '' : 'hd-dispatch-quantity-placeholder'}>{weightLabel || '0,0'}</span>
     </button>
   </div>;
 }

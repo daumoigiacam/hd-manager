@@ -250,7 +250,7 @@ try {
     await firstCustomerCard.click();
     const customerDetail = page.locator('.premium-customer-detail');
     await customerDetail.waitFor({ state: 'visible', timeout: 10000 });
-    const detailTitleStyle = await customerDetail.locator('.hd-customer-detail__title').evaluate(element => {
+    const detailTitleStyle = await page.locator('.hd-app-header .hd-customer-detail__title').evaluate(element => {
       const style = getComputedStyle(element);
       return { fontFamily: style.fontFamily, fontSize: style.fontSize };
     });
@@ -260,7 +260,7 @@ try {
     assert.equal(detailTitleStyle.fontSize, pageTitleSize, `${viewport.name}: customer detail title must use the shared page-title token`);
     assert.equal(await customerDetail.evaluate(element => getComputedStyle(element).fontSize), '14px', `${viewport.name}: customer detail body must use the requested 14px size`);
 
-    await customerDetail.locator('.hd-customer-detail__title').click();
+    await customerDetail.getByRole('button', { name: 'Chỉnh sửa khách hàng', exact: true }).click();
     const customerEditForm = customerDetail.locator('[data-customer-edit-form="true"]');
     await customerEditForm.waitFor({ state: 'visible', timeout: 5000 });
     assert.equal(await customerEditForm.getByText('Cập nhật tên, số điện thoại, địa chỉ và nhân viên phụ trách.', { exact: true }).count(), 0, `${viewport.name}: customer edit helper copy must be removed`);

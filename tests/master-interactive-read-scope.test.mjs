@@ -4,7 +4,15 @@ import { appObject,appFunction,applicationSource as source } from './helpers/app
 import {QUOTE_PRIMARY_COLLECTIONS} from '../src/services/quoteWorkspaceReadPlan.js';
 import {getMessageWorkspaceReadCollections} from '../src/services/messageWorkspaceReadPlan.js';
 
-const evaluateLiteral = name => appFunction(name,{QUOTE_PRIMARY_COLLECTIONS,getMessageWorkspaceReadCollections});
+const foregroundBindings = {
+  QUOTE_PRIMARY_COLLECTIONS,
+  getMessageWorkspaceReadCollections,
+  DISPATCH_PRIMARY_COLLECTIONS: appFunction('DISPATCH_PRIMARY_COLLECTIONS'),
+  CUSTOMER_DIRECTORY_READ_COLLECTIONS: appFunction('CUSTOMER_DIRECTORY_READ_COLLECTIONS', {
+    CUSTOMER_LEDGER_COLLECTIONS: appFunction('CUSTOMER_LEDGER_COLLECTIONS'),
+  }),
+};
+const evaluateLiteral = name => appFunction(name, foregroundBindings);
 
 test('unused pricing log is absent from every interactive activation and binding', () => {
   const foreground = evaluateLiteral('FOREGROUND_REALTIME_COLLECTIONS_BY_TAB');

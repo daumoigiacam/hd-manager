@@ -1,3 +1,4 @@
+import { useCommittedCallback } from '../utils/useCommittedCallback.js';
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown, ChevronLeft, ChevronUp, GripVertical, Inbox, Plus, Search, X } from 'lucide-react';
@@ -70,24 +71,37 @@ export function HDFilterChip({ selected = false, children, className = '', type 
   return <button type={type} className={cx('hd-ds-filter-chip', className)} aria-pressed={selected} data-selected={selected || undefined} {...props}>{children}</button>;
 }
 
-export function HDFilterSheet({ open, title = 'Bộ lọc', onClose, footer, children, className = '', ...props }) {
+export function HDFilterSheet({ open, title = 'Bộ lọc', onClose, headerAction, footer, children, className = '', layerClassName, keepSearchFocus = false, ...props }) {
   const titleId = React.useId();
   const sheetRef = React.useRef(null);
+  const keptInputRef = React.useRef(null);
+  const closeSheet = useCommittedCallback(() => onClose?.());
 
   React.useEffect(() => {
     if (!open || typeof document === 'undefined') return undefined;
     const previousFocus = document.activeElement;
-    const focusFrame = window.requestAnimationFrame(() => sheetRef.current?.querySelector('button')?.focus({ preventScroll: true }));
-    return () => {
-      window.cancelAnimationFrame(focusFrame);
-      if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true });
+    const keepFocus = keepSearchFocus && previousFocus?.matches('[data-hd-search-input]')
+      && document.documentElement.classList.contains('hd-keyboard-open');
+    keptInputRef.current = keepFocus ? previousFocus : null;
+    const focusFirst = () => sheetRef.current?.querySelector('button')?.focus({ preventScroll: true });
+    const focusFrame = keepFocus ? null : window.requestAnimationFrame(focusFirst);
+    const handleInputKeys = event => {
+      if (event.key === 'Tab') { event.preventDefault(); focusFirst(); }
+      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeSheet(); }
     };
-  }, [open]);
+    if (keepFocus) previousFocus.addEventListener('keydown', handleInputKeys);
+    return () => {
+      if (focusFrame !== null) window.cancelAnimationFrame(focusFrame);
+      if (keepFocus) previousFocus.removeEventListener('keydown', handleInputKeys);
+      keptInputRef.current = null;
+      if (!keepFocus && previousFocus?.isConnected) previousFocus.focus({ preventScroll: true });
+    };
+  }, [open, keepSearchFocus, closeSheet]);
 
   if (!open || typeof document === 'undefined') return null;
 
   return createPortal(
-    <div className="hd-ds-filter-sheet-layer" role="presentation" onClick={onClose}>
+    <div className={cx("hd-ds-filter-sheet-layer", layerClassName)} data-search-zone={keepSearchFocus || undefined} role="presentation" onClick={onClose}>
       <section
         ref={sheetRef}
         className={cx('hd-ds-filter-sheet', className)}
@@ -95,6 +109,10 @@ export function HDFilterSheet({ open, title = 'Bộ lọc', onClose, footer, chi
         aria-modal="true"
         aria-labelledby={titleId}
         onClick={(event) => event.stopPropagation()}
+        onPointerDown={(event) => {
+          if (keptInputRef.current && document.activeElement === keptInputRef.current
+            && event.target.closest('button, summary')) event.preventDefault();
+        }}
         onKeyDown={(event) => {
           if (event.key === 'Escape') {
             event.preventDefault();
@@ -103,7 +121,7 @@ export function HDFilterSheet({ open, title = 'Bộ lọc', onClose, footer, chi
             return;
           }
           if (event.key !== 'Tab') return;
-          const focusable = Array.from(event.currentTarget.querySelectorAll('button:not([disabled]), input:not([disabled]), select:not([disabled])'));
+          const focusable = Array.from(event.currentTarget.querySelectorAll('button:not([disabled]), input:not([disabled]), select:not([disabled]), summary'));
           if (!focusable.length) return;
           const first = focusable[0];
           const last = focusable[focusable.length - 1];
@@ -119,7 +137,7 @@ export function HDFilterSheet({ open, title = 'Bộ lọc', onClose, footer, chi
       >
         <header className="hd-ds-filter-sheet__header">
           <h2 id={titleId}>{title}</h2>
-          <HDIconButton label="Đóng bộ lọc" onClick={onClose}><X aria-hidden="true" /></HDIconButton>
+          {headerAction ?? <HDIconButton label="Đóng bộ lọc" onClick={onClose}><X aria-hidden="true" /></HDIconButton>}
         </header>
         <div className="hd-ds-filter-sheet__body">{children}</div>
         {footer ? <footer className="hd-ds-filter-sheet__footer">{footer}</footer> : null}

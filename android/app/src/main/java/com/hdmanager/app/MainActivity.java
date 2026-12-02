@@ -79,6 +79,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(WifiInfoPlugin.class);
         registerPlugin(NativeSafeAreaPlugin.class);
         registerPlugin(ScopedBackupWriterPlugin.class);
+        registerPlugin(OrderImageSharePlugin.class);
         bridgeBuilder.addWebViewListener(new WebViewListener() {
             @Override public void onPageStarted(WebView view) { startupEvent("webview.page-started"); }
             @Override public void onPageLoaded(WebView view) { startupEvent("webview.page-loaded"); }
