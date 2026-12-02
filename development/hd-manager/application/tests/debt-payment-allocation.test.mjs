@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { parse } from '@babel/parser';
+import { buildDebtReceiptPayment } from '../src/features/debt/debtReceipt.js';
 
 const source = fs.readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8');
 const tree = parse(source, { sourceType: 'module', plugins: ['jsx'] });
@@ -34,6 +35,7 @@ function fixture(paymentTargetOrderId, method = 'Chuyển khoản') {
     newPayment: Object.freeze({ kind: 'receipt', amount: '10000', date: '2026-11-21', method, clientMutationId: 'stable-debt-payment' }),
     canRecordCustomerPayment: true, canRecordRepayment: true, isDriver: false,
     employee: { id: 'collector', name: 'Kế toán' }, parseLooseMoneyValue: Number,
+    buildDebtReceiptPayment,
     getLedgerOrderDisplayCode: order => order.code,
     setDebtPaymentStatus: value => statuses.push(value), setIsSavingDebtPayment() {},
     resetPaymentDraft: () => resets++, window: { alert: message => assert.fail(message) },
