@@ -30,7 +30,7 @@ test('retained reads do not admit financial mutations and contact-only patches r
 });
 test('actual source starts existing financial reads with customer intent and keeps freshness separate from presentation',()=>{
  const app=fs.readFileSync(new URL('../src/App.jsx',import.meta.url),'utf8'),shared=fs.readFileSync(new URL('../src/features/customers/productCRMShared.jsx',import.meta.url),'utf8');
- assert.match(app,/customerSupplementsRequested=customerSupplementDemand===readOwnerKey\|\|\(activeTab==='customers'&&!offlineWorkspace.enabled\)/);
+ assert.match(app.replace(/\s+/g,''),/customerSupplementsRequested=customerSupplementDemand===readOwnerKey\|\|\(activeTab==='customers'&&\(!offlineWorkspace\.enabled\|\|\(!localWorkspaceMode&&offlineWorkspace\.online!==false\)\)\)/);
  assert.match(app,/customerFinancialReadCache=useRef\(null\)/);assert.match(app,/financialReadAllowed=\{hasRetainedModuleSources\(\{tenantId:currentUser\?\.companyId,ownerKey:currentReadOwnerKey/);
  assert.match(shared,/financialFresh=props.financialDataReady!==false/);
  assert.match(shared,/financialDataReady:financialRead.available,financialWritesReady:financialFresh/);
