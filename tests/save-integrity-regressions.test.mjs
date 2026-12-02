@@ -413,22 +413,31 @@ test('debt share text uses each payment, not a fabricated invoice repeated as hi
   assert.ok(format({ name: 'Empty' }).includes('Chưa có khoản thu nào'));
 });
 
-test('switching delivery panels preserves already entered cashflow amounts', () => {
-  const state = { income: true, expense: false, returned: false, shipping: false };
-  const toggle = appFunction('toggleDeliveryReportPanel', {
-    setShowIncomeReportSection: update => { state.income = update(state.income); },
-    setShowExpenseReportSection: update => { state.expense = update(state.expense); },
-    setShowReturnReportSection: update => { state.returned = update(state.returned); },
-    setShowShippingReportSection: update => { state.shipping = update(state.shipping); },
+test('delivery options toggle independently and preserve already entered cashflow amounts', () => {
+  const source = readApplicationSource();
+  const state = { shipping: false, returned: false, expense: false, collected: 100000, fee: 20000 };
+  const bind = key => update => { state[key] = update(state[key]); };
+  const bindings = {
+    setShowShippingReportSection: bind('shipping'),
+    setShowReturnReportSection: bind('returned'),
+    setShowExpenseReportSection: bind('expense'),
     setCollectedAmount() { assert.fail('Panel navigation must not clear the payment draft'); },
-    setCollectedAmountManuallyEdited() { assert.fail('Panel navigation must retain manual input'); },
-  }, { scope: 'DeliveryReportView' });
-  toggle('expense');
-  assert.equal(state.income, false);
-  assert.equal(state.expense, true);
-  toggle('income');
-  assert.equal(state.income, true);
-  assert.equal(state.expense, false);
+    setDeliveryExpenseAmount() { assert.fail('Panel navigation must not clear the expense draft'); },
+  };
+  const toggle = id => {
+    const start = source.indexOf('id="hd-driver-' + id + '"');
+    assert(start >= 0, 'Missing delivery option ' + id);
+    const option = source.slice(start, source.indexOf('</DeliveryOption>', start));
+    const handler = option.match(/onChange=\{(\(\) => [^}]+)\}/)?.[1];
+    assert(handler, 'Missing interaction for delivery option ' + id);
+    Function(...Object.keys(bindings), 'return (' + handler + ')')(...Object.values(bindings))();
+  };
+  toggle('shipping');
+  toggle('returns');
+  toggle('expenses');
+  assert.deepEqual(state, { shipping: true, returned: true, expense: true, collected: 100000, fee: 20000 });
+  toggle('returns');
+  assert.deepEqual(state, { shipping: true, returned: false, expense: true, collected: 100000, fee: 20000 });
 });
 
 test('expenses use stable command IDs and common durable save for create/edit/archive', async () => {

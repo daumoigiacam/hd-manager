@@ -433,8 +433,7 @@ test('existing order rows edit one selected cell and keep delete inside the edit
   assert.match(appSource, /const openRequestTableCell = useCurrentCallback\(openOrderCellEditor\)/);
   assert.match(appSource, /title: 'Sửa đơn giá'/);
   assert.match(appSource, /\[field\]: field === 'unitPrice' \? parseInputCurrency\(nextValue\) : nextValue/);
-  assert.match(appSource, /onDelete=\{deleteOrderCellEditorRow\}/);
-  assert.match(appSource, /Nút xóa nằm trong bảng sửa của ô đã chọn/);
+  assert.match(appSource, /<HDSingleCellEditDialog\b[^>]*onDelete=\{deleteOrderCellEditorRow\}/);
   assert.doesNotMatch(appSource, /title="Xoa toan bo don dat hang"/);
 });
 
