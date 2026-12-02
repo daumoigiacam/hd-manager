@@ -1,4 +1,4 @@
-name: HD Manager delivery and warehouse static frontend release
+name: HD Manager frontend release for b5311a9e
 on:
   push:
     branches:
