@@ -53,6 +53,6 @@ test('all actual browser/native send calls live in the audited transport utility
  }}}
  visit(root);
  assert.deepEqual(direct.sort(),['App.jsx','features/customers/productCRMShared.jsx','utils/shareDelivery.js']);
- assert.match(fs.readFileSync(new URL('App.jsx',root),'utf8'),/share: options => CapacitorShare\.share\(options\)/);
+ assert.match(fs.readFileSync(new URL('App.jsx',root),'utf8'),/share: options => useImageBatch \? orderImageShare\.share\(options\) : CapacitorShare\.share\(options\)/);
  assert.match(fs.readFileSync(new URL('features/customers/productCRMShared.jsx',root),'utf8'),/deliverShareText\(/);
 });
