@@ -21,6 +21,9 @@ export const getCustomerReconciliationDirectionLabel = (direction) => {
   if (direction === CUSTOMER_RECONCILIATION_FILTERS.COMPANY_PURCHASE) return 'Công ty mua';
   if (direction === CUSTOMER_RECONCILIATION_FILTERS.CUSTOMER_PURCHASE) return 'Khách mua';
   if (direction === 'payment') return 'Thanh toán / cấn trừ';
+  if (direction === 'opening_payable') return 'Nợ cũ công ty';
+  if (direction === 'opening_receivable') return 'Nợ cũ của khách';
+  if (direction === 'repayment') return 'Công ty trả nợ';
   if (direction === 'pending') return 'Chờ đối soát';
   return 'Khác';
 };
@@ -29,7 +32,9 @@ export const filterCustomerReconciliationRows = (rows, filter) => {
   const safeRows = Array.isArray(rows) ? rows : [];
   const normalized = normalizeCustomerReconciliationFilter(filter);
   if (normalized === CUSTOMER_RECONCILIATION_FILTERS.ALL) return safeRows;
-  return safeRows.filter(row => row?.direction === normalized);
+  const openingDirection = normalized === CUSTOMER_RECONCILIATION_FILTERS.COMPANY_PURCHASE
+    ? 'opening_payable' : 'opening_receivable';
+  return safeRows.filter(row => row?.direction === normalized || row?.direction === openingDirection);
 };
 
 export const summarizeCustomerReconciliationRows = (rows) => (
@@ -39,6 +44,9 @@ export const summarizeCustomerReconciliationRows = (rows) => (
     if (row?.direction === CUSTOMER_RECONCILIATION_FILTERS.COMPANY_PURCHASE) summary.companyPurchaseAmount += amount;
     else if (row?.direction === CUSTOMER_RECONCILIATION_FILTERS.CUSTOMER_PURCHASE) summary.customerPurchaseAmount += amount;
     else if (row?.direction === 'payment') summary.paymentAmount += amount;
+    else if (row?.direction === 'opening_payable') summary.openingPayable += amount;
+    else if (row?.direction === 'opening_receivable') summary.openingReceivable += amount;
+    else if (row?.direction === 'repayment') summary.repaymentAmount += amount;
     else if (row?.direction === 'pending') summary.pendingAmount += amount;
     return summary;
   }, {
@@ -46,9 +54,39 @@ export const summarizeCustomerReconciliationRows = (rows) => (
     companyPurchaseAmount: 0,
     customerPurchaseAmount: 0,
     paymentAmount: 0,
+    openingPayable: 0,
+    openingReceivable: 0,
+    repaymentAmount: 0,
     pendingAmount: 0
   })
 );
+
+export function getCustomerReconciliationBalances(customer) {
+  const customerOwes = customer.currentDebt || 0;
+  const companyOwes = customer.creditBalance || 0;
+  return [
+    { label: 'Công ty nợ trước cấn trừ', amount: customer.companyOwesBeforeReconcile ?? customer.purchaseDebt ?? 0, tone: 'indigo' },
+    { label: 'Khách nợ trước cấn trừ', amount: customer.salesDebtBeforeReconcile || 0, tone: 'rose' },
+    { label: 'Đã cấn trừ hai chiều', amount: customer.reconciliationOffset || 0, tone: 'emerald' },
+    {
+      label: customerOwes > 0 ? 'Khách còn nợ' : companyOwes > 0 ? 'Công ty còn nợ' : 'Đã cân đối',
+      amount: customerOwes || companyOwes,
+      tone: customerOwes > 0 ? 'rose' : companyOwes > 0 ? 'indigo' : 'emerald'
+    }
+  ];
+}
+
+export function getCustomerReconciliationHistoryTotals(summary) {
+  return [
+    { label: 'Công ty mua', amount: summary.companyPurchaseAmount, tone: 'indigo' },
+    { label: 'Khách mua', amount: summary.customerPurchaseAmount, tone: 'emerald' },
+    ...(summary.openingPayable > 0 ? [{ label: 'Nợ cũ công ty', amount: summary.openingPayable, tone: 'indigo' }] : []),
+    ...(summary.openingReceivable > 0 ? [{ label: 'Nợ cũ của khách', amount: summary.openingReceivable, tone: 'rose' }] : []),
+    { label: 'Đã thu từ khách', amount: summary.paymentAmount, tone: 'cyan' },
+    ...(summary.repaymentAmount > 0 ? [{ label: 'Công ty đã trả', amount: summary.repaymentAmount, tone: 'cyan' }] : []),
+    { label: 'Chờ đối soát', amount: summary.pendingAmount, tone: 'amber' }
+  ];
+}
 
 export const paginateCustomerReconciliationRows = (rows, pageSize = 14) => {
   const safeRows = Array.isArray(rows) ? rows : [];
@@ -257,7 +295,8 @@ export const buildCustomerReconciliationWorkbook = ({
   customerName,
   filter,
   generatedAt,
-  rows
+  rows,
+  balances = []
 } = {}) => {
   const safeRows = Array.isArray(rows) ? rows : [];
   const summary = summarizeCustomerReconciliationRows(safeRows);
@@ -287,14 +326,14 @@ export const buildCustomerReconciliationWorkbook = ({
   });
 
   worksheetRows.push([]);
-  [
-    ['Tổng công ty mua', summary.companyPurchaseAmount],
-    ['Tổng khách mua', summary.customerPurchaseAmount],
-    ['Tổng thanh toán / cấn trừ', summary.paymentAmount],
-    ['Tổng chờ đối soát', summary.pendingAmount]
-  ].forEach(([label, amount]) => {
+  const appendTotal = (label, amount) => {
     worksheetRows.push([textCell(label, 2), textCell(''), textCell(''), textCell(''), textCell(''), textCell(''), textCell(''), textCell(''), numberCell(amount, 6)]);
-  });
+  };
+  for (const {label, amount} of getCustomerReconciliationHistoryTotals(summary)) appendTotal('Tổng ' + label.toLocaleLowerCase('vi-VN'), amount);
+  if (balances.length > 0) {
+    worksheetRows.push([], [textCell('Số dư toàn hồ sơ', 2)]);
+    for (const {label, amount} of balances) appendTotal(label, amount);
+  }
 
   const files = [
     {

@@ -221,6 +221,8 @@ export const normalizeVpsCustomer = (record = {}) => {
   const attributes = normalizeAttributes(record);
   const phones = toStringArray(record.phones);
   const emails = toStringArray(record.emails);
+  const configuredDriverIds = attributes.allowedDriverIds ?? attributes.legacyUi?.allowedDriverIds ?? record.allowedDriverIds;
+  const allowedDriverIds = Array.isArray(configuredDriverIds) ? configuredDriverIds : [];
 
   return {
     ...attributes,
@@ -234,6 +236,8 @@ export const normalizeVpsCustomer = (record = {}) => {
     email: emails[0] || attributes.email || '',
     emails,
     empId: record.salesOwnerId || attributes.empId || '',
+    allowedDriverIds,
+    driverDebtAccessEnabled: attributes.driverDebtAccessEnabled ?? attributes.legacyUi?.driverDebtAccessEnabled ?? record.driverDebtAccessEnabled ?? (allowedDriverIds.length > 0),
     creditLimit: toFiniteNumber(record.creditLimit) ?? attributes.creditLimit ?? 0,
     isArchived: Boolean(record.deletedAt),
     createdAt: record.createdAt || attributes.createdAt || '',
@@ -363,6 +367,7 @@ const toCustomerPayload = (record = {}) => {
     'debtLimitMode',
     'debtLimitAmount',
     'allowedDriverIds',
+    'driverDebtAccessEnabled',
     'legacySourceId',
   ]);
 
@@ -396,6 +401,7 @@ const toCustomerPayload = (record = {}) => {
       : undefined,
     attributes: {
       ...normalizeAttributes(record),
+      ...preservedLegacyFields(record, ['allowedDriverIds', 'driverDebtAccessEnabled']),
       legacyUi: legacyFields,
     },
   });

@@ -1,157 +1,170 @@
-import React, { useRef } from 'react';
+import { getCustomerReconciliationBalances, getCustomerReconciliationHistoryTotals } from '../../utils/customerReconciliationExport.js';
+import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import CustomerPointsDeduction from '../customers/CustomerPointsDeduction.jsx';
+import { CreditCard, Edit3 } from 'lucide-react';
+import { CustomerDebtReceipt } from '../debt/DebtPaymentDialog.jsx';
 import { customerHistoryItemLabel } from '../../utils/customerHistoryPresentation.js';
-// Exact existing JSX; parent retains all state, permissions, callbacks and data.
+const reconciliationTones = {
+  indigo: 'bg-indigo-50 text-indigo-800',
+  rose: 'bg-rose-50 text-rose-800',
+  emerald: 'bg-emerald-50 text-emerald-800',
+  cyan: 'bg-cyan-50 text-cyan-800',
+  amber: 'bg-amber-50 text-amber-800'
+};
+
+function ReconciliationAmountCards({ amounts, formatCurrency }) {
+  return amounts.map(({label, amount, tone}) => (
+    <div key={label} className={'min-w-0 rounded-xl px-2.5 py-2 ' + reconciliationTones[tone]}>
+      <p className="text-[11px] font-semibold leading-4">{label}</p>
+      <p className="mt-0.5 text-[13px] font-bold tabular-nums">{formatCurrency(amount)} đ</p>
+    </div>
+  ));
+}
+
 export default function CustomerDetailRender({context}) {
-const {AlertCircle,CUSTOMER_HONORIFIC_OPTIONS,CUSTOMER_RECONCILIATION_FILTERS,CalendarDays,Check,ChevronDown,ChevronRight,ChevronUp,Download,Filter,Gift,Loader2,MapPin,PRODUCT_PRICING_UNIT_OPTIONS,Package,Phone,Receipt,Search,ShareActionGrid,Trash2,UserCircle,Wallet,X,accountLoginEnabled,activeProductsForPricing,addCustomerBranchDraft,addCustomerPriceVariantDraft,allowedDriverIdsDraft,availableCustomerProductOptions,availableOrderMonths,buildCustomerLoanQuantityLabel,canCallVisibleCustomerPhone,canCreateCustomerLoanRecord,canDeleteCustomer,canDeleteCustomerLoanRecord,canEditCustomer,canEditCustomerContactFields,canEditCustomerLoanRecord,canEditCustomerLocationFields,canEditCustomerProfile,canManageCustomerDebtLimit,canManageCustomerPrices,canManageDriverDebtPermission,canManageFixedProducts,canOpenOrderDetails,canReassignCustomerManager,canReturnCustomerLoanRecord,canSeeCustomerDebt,canSeeCustomerDebtLimitAlerts,canSeeCustomerLoans,canSeeCustomerLocation,canSeeCustomerOrderHistory,canSeeCustomerPaymentHistory,canSeeCustomerPhone,canSeeCustomerStats,canUseCustomerLoyalty,clearCustomerPriceDraft,currentCompany,customerBranchStatus,customerBranchesDraft,customerDebtLimitStatus,customerEditForm,customerEditPhoneDuplicate,customerEditStatus,customerLoanDraft,customerLoanEditDrafts,customerLoanReturnDrafts,customerLoanStatus,customerLoansRef,customerLocationStatus,customerOpeningDebtStatus,customerOrderHistoryRef,customerPaymentHistoryRef,customerPriceDrafts,customerPriceStatus,customerPricingProducts,customerProductPickerSearch,customerProductUsageStats,customerReconciliationExportStatus,customerReconciliationFilter,customerReconciliationFilterCounts,customerReconciliationReportPages,customerReconciliationReportRef,customerReconciliationSummary,debtShareStatus,driverDebtAccessEnabledDraft,driverEmployees,editingCustomerLoanId,filteredCustomerReconciliationRows,filteredOrders,filteredPricingProducts,formatCurrency,formatCustomerLocationForDisplay,formatCustomerNameDraft,formatDateLabel,formatInputCurrency,formatNumber,formatOrderCode,formatReturnGoodsQty,getCustomerBranchDisplayName,getCustomerDisplayName,getCustomerLoanBalance,getCustomerOpeningDebtAmount,getCustomerOpeningPayableAmount,getCustomerReconciliationDirectionLabel,getCustomerReconciliationFilterLabel,getDuplicateCustomerDisplayName,getLedgerOrderDisplayCode,getPaymentDateKey,getPaymentMethodLabel,getPaymentSourceLabel,getProductAttributes,getProductPrimaryPricingUnit,getProductShortName,getTodayString,handleApplyCustomerEditLocationInput,handleArchiveCustomerLoan,handleCaptureCustomerEditLocation,handleCopyDebt,handleCreateCustomerLoan,handleDeleteCustomerProfile,handleDownloadDebt,handleExportCustomerReconciliationExcel,handleExportCustomerReconciliationPdf,handleOpenCustomerMaps,handleOpenSelectedCustomerDebt,handleRecordCustomerLoanReturn,handleSaveAndNotifyCustomerPrices,handleSaveCustomerBranches,handleSaveCustomerDebtLimit,handleSaveCustomerLoanEdit,handleSaveCustomerOpeningDebt,handleSaveCustomerPriceSettings,handleSaveCustomerProfile,handleSaveDriverAccess,handleShareDebt,handleShareDebtReminder,hasCustomerOrderConfigurationValue,inferCustomerHonorificFromName,isCustomerDetailSectionOpen,isCustomerFixedProductsOpen,isDeletingCustomer,isExportingCustomerReconciliation,isSales,isSavingCustomerBranches,isSavingCustomerDebtLimit,isSavingCustomerLoan,isSavingCustomerOpeningDebt,isSavingCustomerPrices,isSavingCustomerProfile,isSavingDriverAccess,isUpdatingSelectedCustomerLocation,localCustomerSource,normalizeLookupText,normalizeProductPricingUnit,onOpenOrder,onCreateCustomerOrder,openCustomerDetailSection,openCustomerLoanEditor,orderMonth,orderSearch,orderSort,parseInputCurrency,parseLooseMoneyValue,removeCustomerBranchDraft,removeCustomerPriceVariantDraft,salesEmployees,savingCustomerLoanEditId,savingCustomerLoanReturnId,selectedCustomer,selectedCustomerDebtOrders,selectedCustomerDirectionsUrl,selectedCustomerLoanStats,selectedCustomerLoans,selectedCustomerLocationText,selectedCustomerNeedsImmediateCollection,selectedCustomerPendingReturnGoods,selectedCustomerPendingReturnSummary,selectedCustomerProductIdSet,selectedCustomerReconciliationRows,setCustomerEditForm,setCustomerProductPickerSearch,setCustomerReconciliationExportStatus,setCustomerReconciliationFilter,setEditingCustomerLoanId,setIsCustomerFixedProductsOpen,setOrderMonth,setOrderSearch,setOrderSort,setShowCustomerDebtList,setShowCustomerEditForm,showCustomerDebtList,showCustomerEditForm,toggleAllowedDriver,toggleCustomerBranchProduct,toggleCustomerDetailSection,toggleCustomerProductForPricing,toggleDriverDebtAccess,updateCustomerBranchDraft,updateCustomerLoanDraft,updateCustomerLoanEditDraft,updateCustomerLoanReturnDraft,updateCustomerPriceDraft,updateCustomerPriceVariantDraft}=context;
-const settingsRef = useRef(null);
+const {hasCustomerTitleInHeader,customerManagementSlot,customerContactSlot,canCollectCustomerDebt,isDebtReceiptOpen,debtReceiptStatus,openDebtReceipt,closeDebtReceipt,recordDebtReceipt,finishDebtReceipt,setDebtReceiptSaving,financialWritesReady,employee,getFriendlyFirebaseErrorMessage,AlertCircle,CUSTOMER_HONORIFIC_OPTIONS,CUSTOMER_RECONCILIATION_FILTERS,CalendarDays,Check,ChevronDown,ChevronRight,ChevronUp,Download,Filter,Gift,Loader2,MapPin,PRODUCT_PRICING_UNIT_OPTIONS,Package,Phone,Receipt,Search,ShareActionGrid,Trash2,Wallet,X,accountLoginEnabled,activeProductsForPricing,addCustomerBranchDraft,addCustomerPriceVariantDraft,allowedDriverIdsDraft,availableCustomerProductOptions,availableOrderMonths,buildCustomerLoanQuantityLabel,canCallVisibleCustomerPhone,canCreateCustomerLoanRecord,canDeleteCustomer,canDeleteCustomerLoanRecord,canEditCustomer,canEditCustomerContactFields,canEditCustomerLoanRecord,canEditCustomerLocationFields,canEditCustomerProfile,canManageCustomerDebtLimit,canManageCustomerPrices,canManageDriverDebtPermission,canManageFixedProducts,canOpenOrderDetails,canReassignCustomerManager,canReturnCustomerLoanRecord,canSeeCustomerDebt,canSeeCustomerDebtLimitAlerts,canSeeCustomerLoans,canSeeCustomerLocation,canSeeCustomerOrderHistory,canSeeCustomerPaymentHistory,canSeeCustomerPhone,canSeeCustomerStats,canUseCustomerLoyalty,onDeductCustomerPoints,clearCustomerPriceDraft,currentCompany,customerBranchStatus,customerBranchesDraft,customerDebtLimitStatus,customerEditForm,customerEditPhoneDuplicate,customerEditStatus,customerLoanDraft,customerLoanEditDrafts,customerLoanReturnDrafts,customerLoanStatus,customerLoansRef,customerLocationStatus,customerOpeningDebtStatus,customerOrderHistoryRef,customerPaymentHistoryRef,customerPriceDrafts,customerPriceStatus,driverAccessStatus,customerPricingProducts,customerProductPickerSearch,customerProductUsageStats,customerReconciliationExportStatus,customerReconciliationFilter,customerReconciliationFilterCounts,customerReconciliationReportPages,customerReconciliationReportRef,customerReconciliationSummary,debtShareStatus,driverDebtAccessEnabledDraft,driverEmployees,editingCustomerLoanId,filteredCustomerReconciliationRows,filteredOrders,filteredPricingProducts,formatCurrency,formatCustomerLocationForDisplay,formatCustomerNameDraft,formatDateLabel,formatInputCurrency,formatNumber,formatOrderCode,formatReturnGoodsQty,getCustomerBranchDisplayName,getCustomerDisplayName,getCustomerLoanBalance,getCustomerOpeningDebtAmount,getCustomerOpeningPayableAmount,getCustomerReconciliationDirectionLabel,getCustomerReconciliationFilterLabel,getDuplicateCustomerDisplayName,getLedgerOrderDisplayCode,getPaymentDateKey,getPaymentMethodLabel,getPaymentSourceLabel,getProductAttributes,getProductPrimaryPricingUnit,getProductShortName,getTodayString,handleApplyCustomerEditLocationInput,handleArchiveCustomerLoan,handleCaptureCustomerEditLocation,handleCopyDebt,handleCreateCustomerLoan,handleDeleteCustomerProfile,handleDownloadDebt,handleExportCustomerReconciliationExcel,handleExportCustomerReconciliationPdf,handleOpenCustomerMaps,handleOpenSelectedCustomerDebt,handleRecordCustomerLoanReturn,handleSaveAndNotifyCustomerPrices,handleSaveCustomerBranches,handleSaveCustomerDebtLimit,handleSaveCustomerLoanEdit,handleSaveCustomerOpeningDebt,handleSaveCustomerPriceSettings,handleSaveCustomerProfile,handleSaveDriverAccess,handleShareDebt,handleShareDebtReminder,hasCustomerOrderConfigurationValue,inferCustomerHonorificFromName,isCustomerDetailSectionOpen,isCustomerFixedProductsOpen,isDeletingCustomer,isExportingCustomerReconciliation,isSales,isSavingCustomerBranches,isSavingCustomerDebtLimit,isSavingCustomerLoan,isSavingCustomerOpeningDebt,isSavingCustomerPrices,isSavingCustomerProfile,isSavingDriverAccess,isUpdatingSelectedCustomerLocation,localCustomerSource,normalizeLookupText,normalizeProductPricingUnit,onOpenOrder,onCreateCustomerOrder,openCustomerDetailSection,openCustomerLoanEditor,orderMonth,orderSearch,orderSort,parseInputCurrency,parseLooseMoneyValue,removeCustomerBranchDraft,removeCustomerPriceVariantDraft,salesEmployees,savingCustomerLoanEditId,savingCustomerLoanReturnId,selectedCustomer,selectedCustomerDebtOrders,selectedCustomerDirectionsUrl,selectedCustomerLoanStats,selectedCustomerLoans,selectedCustomerLocationText,selectedCustomerNeedsImmediateCollection,selectedCustomerPendingReturnGoods,selectedCustomerPendingReturnSummary,selectedCustomerProductIdSet,selectedCustomerReconciliationRows,setCustomerEditForm,setCustomerProductPickerSearch,setCustomerReconciliationExportStatus,setCustomerReconciliationFilter,setEditingCustomerLoanId,setIsCustomerFixedProductsOpen,setOrderMonth,setOrderSearch,setOrderSort,setShowCustomerDebtList,setShowCustomerEditForm,showCustomerDebtList,showCustomerEditForm,toggleAllowedDriver,toggleCustomerBranchProduct,toggleCustomerDetailSection,toggleCustomerProductForPricing,toggleDriverDebtAccess,updateCustomerBranchDraft,updateCustomerLoanDraft,updateCustomerLoanEditDraft,updateCustomerLoanReturnDraft,updateCustomerPriceDraft,updateCustomerPriceVariantDraft}=context;
+const productPageSize = 10;
+const productToggleRef = useRef(null);
+const loyaltySectionRef = useRef(null);
+const profileFormRef = useRef(null);
+useEffect(() => {
+  if (showCustomerEditForm) profileFormRef.current?.scrollIntoView({ block: 'start' });
+}, [showCustomerEditForm]);
+const [visibleProductCount, setVisibleProductCount] = useState(productPageSize);
+const toggleProducts = () => {
+  setVisibleProductCount(productPageSize);
+  setIsCustomerFixedProductsOpen(open => !open);
+};
 const selectedDisplayName = selectedCustomer.displayName || getCustomerDisplayName(selectedCustomer);
-const customerInitials = String(selectedDisplayName || '?').trim().split(/\s+/u).slice(-2).map(word => word.charAt(0)).join('').toLocaleUpperCase('vi');
+const phone = canSeeCustomerPhone ? selectedCustomer.phone : '';
+const visibleAddress = canSeeCustomerLocation ? (selectedCustomer.address || selectedCustomerLocationText) : '';
+const addressLabel = visibleAddress ? `Địa chỉ: ${visibleAddress}` : canSeeCustomerLocation ? 'Chưa có địa chỉ' : 'Vị trí ẩn';
+const phoneLabel = phone ? `Điện thoại: ${phone}` : canSeeCustomerPhone ? 'Chưa có số điện thoại' : 'Số điện thoại ẩn';
 const canSeeSettings = canSeeCustomerDebt || canSeeCustomerLoans || canManageCustomerDebtLimit
   || canUseCustomerLoyalty || canManageDriverDebtPermission || canSeeCustomerOrderHistory || canSeeCustomerPaymentHistory;
 
-return (<div className="premium-data-module premium-customer-module premium-customer-detail space-y-4 animate-in fade-in pb-16">
-        <div className="hd-pdf-identity-card relative bg-white rounded-2xl shadow-sm border border-gray-100 p-4">
+const contactActions = (
+  <div className="hd-customer-contact-icons" role="group" aria-label="Liên hệ khách hàng">
+    {phone && canCallVisibleCustomerPhone ? (
+      <a href={'tel:' + phone} title={phoneLabel} aria-label={`Gọi ${phone}`} className="hd-customer-contact-icon">
+        <Phone size={19} aria-hidden="true" />
+      </a>
+    ) : (
+      <span role="img" title={phoneLabel} aria-label={phoneLabel} className="hd-customer-contact-icon">
+        <Phone size={19} aria-hidden="true" />
+      </span>
+    )}
+    <button type="button" className="hd-customer-contact-icon" onClick={handleOpenCustomerMaps}
+      disabled={!canSeeCustomerLocation || !selectedCustomerDirectionsUrl}
+      title={addressLabel} aria-label={canSeeCustomerLocation && selectedCustomerDirectionsUrl ? `Mở chỉ đường đến ${visibleAddress || 'khách hàng'}` : addressLabel}>
+      <MapPin size={19} aria-hidden="true" />
+    </button>
+  </div>
+);
+const managementActions = (canEditCustomerProfile || canDeleteCustomer) && (
+  <div className="hd-customer-contact-icons" role="group" aria-label="Quản lý hồ sơ">
+    {canEditCustomerProfile && (
+      <button type="button" className="hd-customer-contact-icon" title="Chỉnh sửa khách hàng" aria-label="Chỉnh sửa khách hàng"
+        aria-expanded={showCustomerEditForm}
+        onClick={() => {
+          if (showCustomerEditForm) profileFormRef.current?.scrollIntoView({ block: 'start' });
+          else setShowCustomerEditForm(true);
+        }}>
+        <Edit3 size={19} aria-hidden="true" />
+      </button>
+    )}
+    {canDeleteCustomer && (
+      <button type="button" className="hd-customer-contact-icon hd-customer-contact-icon--delete"
+        title="Xóa khách hàng" aria-label="Xóa khách hàng" onClick={handleDeleteCustomerProfile} disabled={isDeletingCustomer}>
+        <Trash2 size={19} aria-hidden="true" />
+      </button>
+    )}
+  </div>
+);
+
+return (<div className="premium-data-module premium-customer-module premium-customer-detail hd-customer-profile-view">
+        <div className="hd-customer-hero">
+          <div className="hd-customer-hero__identity">
+            {hasCustomerTitleInHeader ? (
+              <>
+                {customerManagementSlot && managementActions && createPortal(managementActions, customerManagementSlot)}
+                {customerContactSlot && createPortal(contactActions, customerContactSlot)}
+              </>
+            ) : (
+              <div className="hd-customer-header-grid hd-customer-header-grid--standalone">
+                <h1 className="hd-customer-detail__title">{selectedDisplayName}</h1>
+                <div className="hd-customer-header__management">{managementActions}</div>
+                <span className="hd-customer-detail__manager">NVKD: {selectedCustomer.managerName || 'Chưa gán'}</span>
+                <div className="hd-customer-header__contact">{contactActions}</div>
+              </div>
+            )}
+            {customerLocationStatus && (
+              <p role="status" className="mt-2 rounded-xl bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700">{customerLocationStatus}</p>
+            )}
+            {canSeeCustomerDebt && (
+              <button type="button" onClick={handleOpenSelectedCustomerDebt} className="hd-customer-hero__debt"
+                title="Bấm để xem danh sách nợ của khách">
+                <span>Tổng nợ</span>
+                <strong>{formatCurrency(selectedCustomer.currentDebt)} <small>đ</small></strong>
+              </button>
+            )}
+          </div>
+          {(canSeeCustomerStats || canSeeCustomerDebt || canUseCustomerLoyalty) && (
+            <div className="hd-customer-overview">
+              {(canSeeCustomerStats || canSeeCustomerDebt) && (
+                <div className="hd-customer-overview__row" data-metric-row="primary">
+                  {canSeeCustomerStats && (
+                    <div className="hd-customer-overview__metric" data-metric="revenue">
+                      <span>Tổng doanh thu</span>
+                      <strong>{formatCurrency(selectedCustomer.totalRevenue)} đ</strong>
+                    </div>
+                  )}
+                  {canSeeCustomerDebt && (
+                    <button type="button" className="hd-customer-overview__metric" data-metric="paid"
+                      onClick={() => openCustomerDetailSection('payments', customerPaymentHistoryRef)} disabled={!canSeeCustomerPaymentHistory}>
+                      <span>Đã thanh toán</span>
+                      <strong>{formatCurrency(selectedCustomer.totalPaid)} đ</strong>
+                    </button>
+                  )}
+                </div>
+              )}
+              <div className="hd-customer-overview__row" data-metric-row="secondary">
+                {canSeeCustomerStats && (
+                  <button type="button" className="hd-customer-overview__metric" data-metric="orders"
+                    onClick={() => openCustomerDetailSection('orders', customerOrderHistoryRef)} disabled={!canSeeCustomerOrderHistory}>
+                    <span>Tổng đơn</span>
+                    <strong>{formatNumber(selectedCustomer.orderCount)}</strong>
+                  </button>
+                )}
+                {canSeeCustomerDebt && (
+                  <div className="hd-customer-overview__metric" data-metric="credit">
+                    <span>Tiền dư</span>
+                    <strong>{formatCurrency(selectedCustomer.creditBalance || 0)} đ</strong>
+                  </div>
+                )}
+                {canUseCustomerLoyalty && (
+                  <button type="button" className="hd-customer-overview__metric" data-metric="points" onClick={() => openCustomerDetailSection('loyalty', loyaltySectionRef)}>
+                    <span>Tích điểm</span>
+                    <strong>{formatNumber(selectedCustomer.loyaltyPoints || 0)}</strong>
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+        <div className="hd-customer-detail-body">
           {localCustomerSource?.renderStatus(selectedCustomer)}
           {localCustomerSource?.renderHistory?.(selectedCustomer)}
-          {canDeleteCustomer && (
-            <button
-              type="button"
-              onClick={handleDeleteCustomerProfile}
-              disabled={isDeletingCustomer}
-              aria-label="Xóa khách hàng"
-              title="Xóa khách hàng"
-              className="absolute right-3 top-3 inline-flex h-8 w-8 items-center justify-center rounded-full border border-red-200 bg-red-50 text-red-600 disabled:opacity-60"
-            >
-              <Trash2 size={13} />
-            </button>
-          )}
-          <div className="space-y-3">
-            <div className="hd-customer-detail-identity min-w-0 pr-10">
-              <div className="hd-customer-profile-heading flex min-w-0 flex-wrap items-center gap-2">
-                <span className="hd-customer-profile-initials" aria-hidden="true">{customerInitials}</span>
-                <button
-                  type="button"
-                  onClick={() => canEditCustomerProfile && setShowCustomerEditForm(true)}
-                  disabled={!canEditCustomerProfile}
-                  className={`hd-customer-detail__title min-w-0 max-w-full truncate whitespace-nowrap text-left font-bold leading-tight text-gray-800 ${canEditCustomerProfile ? 'underline decoration-emerald-200 underline-offset-4' : ''}`}
-                  title={canEditCustomerProfile ? 'Bấm để chỉnh sửa thông tin khách hàng' : 'Bạn chỉ được xem thông tin khách hàng'}
-                >
-                  {selectedDisplayName}
-                </button>
-                {selectedCustomer.customerGroup && <span className="shrink-0 rounded-full border border-emerald-100 bg-white px-2 py-1 text-[11px] font-bold text-emerald-700">Nhóm KH: {selectedCustomer.customerGroup}</span>}
-              </div>
-              <div className="mt-2 grid grid-cols-2 gap-2">
-                {canSeeCustomerPhone ? (
-                  <div className="flex min-w-0 items-center gap-2 rounded-2xl border border-gray-100 bg-white px-2.5 py-2 text-sm text-gray-600">
-                    <Phone size={14} className="shrink-0 text-emerald-600"/>
-                    <div className="min-w-0 flex-1">
-                      <span className="block truncate font-black text-slate-700">{selectedCustomer.phone || 'Chưa có SĐT'}</span>
-                    </div>
-                  </div>
-                ) : (
-                  <p className="flex min-w-0 items-center gap-2 rounded-2xl border border-gray-100 bg-white px-2.5 py-2 text-sm text-gray-400"><Phone size={14} className="shrink-0"/> <span className="truncate">SĐT ẩn</span></p>
-                )}
-                {canSeeCustomerLocation ? (
-                  <button
-                    type="button"
-                    onClick={handleOpenCustomerMaps}
-                    disabled={!selectedCustomerDirectionsUrl}
-                    aria-label={selectedCustomerDirectionsUrl ? `Mở chỉ đường đến ${selectedCustomer.address || selectedCustomerLocationText || 'khách hàng'}` : 'Khách hàng chưa có vị trí để chỉ đường'}
-                    title={selectedCustomerDirectionsUrl ? 'Mở Google Maps để chỉ đường' : 'Khách hàng chưa có GPS hoặc địa chỉ'}
-                    className={`flex min-w-0 items-center gap-2 rounded-2xl border px-2.5 py-2 text-left text-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300 disabled:cursor-not-allowed disabled:opacity-60 ${
-                      selectedCustomerDirectionsUrl
-                        ? 'border-blue-100 bg-white text-gray-600 hover:border-blue-300 hover:bg-blue-50 active:scale-[0.99]'
-                        : 'border-gray-100 bg-white text-gray-400'
-                    }`}
-                  >
-                    <MapPin size={14} className="shrink-0 text-blue-600"/>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate font-black text-slate-700">{selectedCustomer.address || 'Chưa có địa chỉ'}</p>
-                      {selectedCustomerLocationText && selectedCustomerLocationText !== selectedCustomer.address && (
-                        <p className="truncate text-[10px] font-bold text-blue-700">GPS: {selectedCustomerLocationText}</p>
-                      )}
-                    </div>
-                  </button>
-                ) : (
-                  <p className="flex min-w-0 items-center gap-2 rounded-2xl border border-gray-100 bg-white px-2.5 py-2 text-sm text-gray-400"><MapPin size={14} className="shrink-0"/> <span className="truncate">Vị trí ẩn</span></p>
-                )}
-              </div>
-              <p className="mt-1 flex min-w-0 items-center gap-2 text-sm text-gray-500"><UserCircle size={14} className="shrink-0"/> <span className="truncate">NVKD phụ trách: {selectedCustomer.managerName}</span></p>
-              {customerLocationStatus && (
-                <p className="mt-2 rounded-xl border border-blue-100 bg-blue-50 px-3 py-2 text-[11px] font-bold text-blue-700">{customerLocationStatus}</p>
-              )}
-            </div>
-            {(canSeeCustomerStats || canSeeCustomerDebt || canUseCustomerLoyalty) && (
-            <div className="hd-customer-detail-kpis grid w-full grid-cols-6 gap-2">
-              {canSeeCustomerDebt && (
-              <button
-                type="button"
-                onClick={handleOpenSelectedCustomerDebt}
-                className={`min-w-0 rounded-xl border px-2 py-2 text-center transition hover:scale-[1.01] active:scale-[0.99] ${
-                selectedCustomer.currentDebt > 0
-                  ? 'border-rose-100 bg-white text-rose-700'
-                  : 'border-emerald-100 bg-white text-emerald-700'
-              } col-span-2`}
-                title="Bấm để xem danh sách nợ của khách"
-              >
-                <p className="text-[9px] font-bold uppercase tracking-tight">Tổng nợ</p>
-                <p className="mx-auto mt-0.5 max-w-full break-words text-[11px] font-black leading-tight">{formatCurrency(selectedCustomer.currentDebt)} đ</p>
-              </button>
-              )}
-              {canSeeCustomerStats && (
-              <div className="col-span-2 min-w-0 rounded-xl border border-gray-100 bg-white px-2 py-2 text-center">
-                <p className="text-[9px] font-bold uppercase tracking-tight text-slate-500">Tổng DT</p>
-                <p className="mx-auto mt-0.5 max-w-full break-words text-[11px] font-black leading-tight text-emerald-600">{formatCurrency(selectedCustomer.totalRevenue)} đ</p>
-              </div>
-              )}
-              {canSeeCustomerStats && (
-              <button
-                type="button"
-                onClick={() => openCustomerDetailSection('orders', customerOrderHistoryRef)}
-                disabled={!canSeeCustomerOrderHistory}
-                className="col-span-2 min-w-0 rounded-xl border border-gray-100 bg-white px-2 py-2 text-center transition hover:border-emerald-200"
-              >
-                <p className="text-[9px] font-bold uppercase tracking-tight text-slate-500">Tổng Đơn</p>
-                <p className="mx-auto mt-0.5 max-w-full break-words text-[11px] font-black leading-tight text-slate-800">{selectedCustomer.orderCount}</p>
-              </button>
-              )}
-              {canSeeCustomerDebt && (
-              <button
-                type="button"
-                onClick={() => openCustomerDetailSection('payments', customerPaymentHistoryRef)}
-                disabled={!canSeeCustomerPaymentHistory}
-                className={`${canUseCustomerLoyalty ? 'col-span-2' : 'col-span-3'} min-w-0 rounded-xl border border-gray-100 bg-white px-2 py-2 text-center transition hover:border-blue-200`}
-              >
-                <p className="text-[9px] font-bold uppercase tracking-tight text-blue-500">Đã TT</p>
-                <p className="mx-auto mt-0.5 max-w-full break-words text-[11px] font-black leading-tight text-blue-700">{formatCurrency(selectedCustomer.totalPaid)} đ</p>
-              </button>
-              )}
-              {canSeeCustomerDebt && (
-              <div className={`${canUseCustomerLoyalty ? 'col-span-2' : 'col-span-3'} min-w-0 rounded-xl border border-gray-100 bg-white px-2 py-2 text-center`}>
-                <p className="text-[9px] font-bold uppercase tracking-tight text-indigo-500">Tiền Dư</p>
-                <p className="mx-auto mt-0.5 max-w-full break-words text-[11px] font-black leading-tight text-indigo-700">{formatCurrency(selectedCustomer.creditBalance || 0)} đ</p>
-              </div>
-              )}
-              {canUseCustomerLoyalty && (
-              <button
-                type="button"
-                onClick={() => openCustomerDetailSection('loyalty')}
-                className={`${canSeeCustomerDebt ? 'col-span-2' : 'col-span-6'} min-w-0 rounded-xl border border-gray-100 bg-white px-2 py-2 text-center transition hover:border-amber-200`}
-              >
-                <p className="text-[9px] font-bold uppercase tracking-tight text-amber-600">Tích điểm</p>
-                <p className="mx-auto mt-0.5 max-w-full break-words text-[11px] font-black leading-tight text-amber-700">{formatNumber(selectedCustomer.loyaltyPoints || 0)}</p>
-              </button>
-              )}
-            </div>
-            )}
+          <div className="hd-customer-detail-actions-stack">
             {canSeeCustomerDebtLimitAlerts && selectedCustomerNeedsImmediateCollection && (
-              <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-rose-700">
-                <div className="flex items-start gap-2">
-                  <AlertCircle size={16} className="mt-0.5 shrink-0" />
-                  <div className="min-w-0 flex-1">
-                    <p className="text-xs font-black uppercase tracking-wide">giao hàng - phải thu tiền ngay</p>
+              <div className="hd-customer-collection-alert">
+                <div className="hd-customer-collection-alert__row">
+                  <span className="hd-customer-collection-alert__icon"><AlertCircle size={18} aria-hidden="true" /></span>
+                  <div className="min-w-0">
+                    <p className="hd-customer-collection-alert__title">Giao hàng – phải thu tiền ngay</p>
                     {canSeeCustomerDebt && selectedCustomer.currentDebt > 0 && (
-                      <p className="mt-1 text-[11px] font-semibold">Tổng nợ cần nhắc: {formatCurrency(selectedCustomer.currentDebt)} đ</p>
+                      <p>Tổng nợ cần nhắc: <strong>{formatCurrency(selectedCustomer.currentDebt)} đ</strong></p>
                     )}
                   </div>
                 </div>
@@ -166,21 +179,31 @@ return (<div className="premium-data-module premium-customer-module premium-cust
                 )}
               </div>
             )}
-            {(onCreateCustomerOrder || (canSeeCustomerPhone && canCallVisibleCustomerPhone && selectedCustomer.phone)) && (
-              <div className="hd-customer-detail-actions flex flex-wrap gap-2">
-                {canSeeCustomerPhone && canCallVisibleCustomerPhone && selectedCustomer.phone && (
-                  <a href={'tel:' + selectedCustomer.phone} className="hd-template-secondary inline-flex flex-1 items-center justify-center gap-2 px-3">
-                    <Phone size={16} aria-hidden="true" /> Gọi điện
-                  </a>
+            {(onCreateCustomerOrder || canCollectCustomerDebt) && (
+              <div className="hd-customer-detail-actions">
+                {canCollectCustomerDebt && (
+                  <button type="button" className="hd-template-secondary inline-flex flex-1 items-center justify-center gap-2 px-3"
+                    disabled={!financialWritesReady || !(selectedCustomer.currentDebt > 0)} onClick={openDebtReceipt}>
+                    <CreditCard size={18} aria-hidden="true" /> Thu nợ
+                  </button>
                 )}
                 {onCreateCustomerOrder && (
                   <button type="button" className="hd-sheet-done inline-flex flex-1 items-center justify-center gap-2 px-3"
                     onClick={() => onCreateCustomerOrder(selectedCustomer.id)}>
-                    <Receipt size={16} aria-hidden="true" /> Tạo đơn hàng
+                    <Receipt size={18} aria-hidden="true" /> Tạo đơn hàng
                   </button>
                 )}
               </div>
             )}
+            {debtReceiptStatus?.customerId === selectedCustomer.id && (
+              <p role="status" className="text-sm text-emerald-700">{debtReceiptStatus.message}</p>
+            )}
+            {isDebtReceiptOpen && <CustomerDebtReceipt key={selectedCustomer.id} name={selectedDisplayName}
+              balanceLabel={`${formatCurrency(selectedCustomer.currentDebt)} đ`} initialDate={getTodayString()}
+              ready={financialWritesReady && selectedCustomer.currentDebt > 0} collectorName={employee?.name || employee?.displayName}
+              onClose={closeDebtReceipt} onSave={recordDebtReceipt} onSaved={finishDebtReceipt} onSavingChange={setDebtReceiptSaving}
+              formatAmount={formatInputCurrency} parseAmount={parseInputCurrency} parseValue={parseLooseMoneyValue}
+              explainError={getFriendlyFirebaseErrorMessage} />}
             {selectedCustomerPendingReturnGoods.length > 0 && (
               <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-amber-800">
                 <div className="flex items-start gap-2">
@@ -205,10 +228,9 @@ return (<div className="premium-data-module premium-customer-module premium-cust
               </div>
             )}
           </div>
-        </div>
 
         {showCustomerEditForm && canEditCustomerProfile && (
-        <form data-customer-edit-form="true" onSubmit={handleSaveCustomerProfile} className="hd-customer-edit-form bg-white rounded-2xl border border-gray-100 p-4 shadow-sm space-y-3">
+        <form ref={profileFormRef} data-customer-edit-form="true" onSubmit={handleSaveCustomerProfile} className="hd-customer-edit-form bg-white rounded-2xl border border-gray-100 p-4 shadow-sm space-y-3">
           <div className="flex items-start justify-between gap-3">
             <div>
               <h3 className="font-bold text-lg text-gray-800">Chỉnh sửa khách hàng</h3>
@@ -378,25 +400,20 @@ return (<div className="premium-data-module premium-customer-module premium-cust
         )}
 
         {((canManageFixedProducts || canManageCustomerPrices) || (canManageFixedProducts || canEditCustomerProfile)) && (
-        <div className="grid grid-cols-2 gap-2">
+        <div className="hd-customer-profile-config">
         {(canManageFixedProducts || canManageCustomerPrices) && (
         <div
           data-customer-detail-products="true"
-          className="hd-customer-detail-products col-span-2 bg-white rounded-2xl border border-gray-100 p-3 shadow-sm space-y-3"
+          className="hd-customer-detail-products hd-customer-profile-card"
         >
-          <div className="rounded-2xl border border-emerald-100 bg-emerald-50/50 p-3 space-y-3">
-            <div className="hd-customer-detail-products__heading-row">
-              <button
-                type="button"
-                onClick={() => setIsCustomerFixedProductsOpen(prev => !prev)}
-                className="hd-customer-detail-products__toggle"
-              >
-                <span className="hd-customer-detail-products__title">SP khách lấy</span>
-                <span className="hd-customer-detail-products__count">
-                  {customerPricingProducts.length > 0 ? `${customerPricingProducts.length} SP` : 'Chưa cài'}
-                </span>
-                {isCustomerFixedProductsOpen ? <ChevronUp size={18} className="shrink-0 text-emerald-600" /> : <ChevronDown size={18} className="shrink-0 text-emerald-600" />}
+          <div className="hd-customer-detail-products__picker">
+            <div className="hd-customer-profile-card__header">
+              <h2 className="hd-customer-section-heading">SP khách lấy</h2>
+              <button type="button" onClick={toggleProducts} ref={productToggleRef} aria-expanded={isCustomerFixedProductsOpen}
+                className="hd-customer-inline-edit">
+                {isCustomerFixedProductsOpen ? 'Thu gọn' : 'Sửa'}
               </button>
+            </div>
 
               {isCustomerFixedProductsOpen && (
                 <label className="hd-customer-detail-products__search">
@@ -406,37 +423,40 @@ return (<div className="premium-data-module premium-customer-module premium-cust
                     data-customer-product-search="true"
                     type="text"
                     value={customerProductPickerSearch}
-                    onChange={(e) => setCustomerProductPickerSearch(e.target.value)}
+                    onChange={e => {
+                      setVisibleProductCount(productPageSize);
+                      setCustomerProductPickerSearch(e.target.value);
+                    }}
                     disabled={!canManageFixedProducts}
                     placeholder="Tìm SP"
                   />
                 </label>
               )}
-            </div>
 
             {!isCustomerFixedProductsOpen && customerPricingProducts.length > 0 && (
-              <div className="flex flex-wrap gap-1.5">
+              <div className="hd-customer-product-preview">
                 {customerPricingProducts.slice(0, 4).map(product => (
-                  <span key={product.id} className="rounded-full border border-emerald-100 bg-white px-2.5 py-1 text-[11px] font-bold text-emerald-700">
+                  <span key={product.id} className="hd-customer-product-chip">
                     {getProductShortName(product) || product.name}
                   </span>
                 ))}
                 {customerPricingProducts.length > 4 && (
-                  <span className="rounded-full border border-emerald-100 bg-white px-2.5 py-1 text-[11px] font-bold text-emerald-700">
-                    +{customerPricingProducts.length - 4}
-                  </span>
+                  <button type="button" className="hd-customer-show-products" onClick={toggleProducts}>
+                    Xem thêm ({customerPricingProducts.length - 4})
+                  </button>
                 )}
               </div>
             )}
+            {!isCustomerFixedProductsOpen && customerPricingProducts.length === 0 && <p className="hd-customer-branch-caption">Chưa có sản phẩm</p>}
 
             {isCustomerFixedProductsOpen && (
             <>
             <div
               data-customer-product-suggestions="true"
-              data-suggestion-limit="10"
+              data-suggestion-limit={visibleProductCount}
               className="hd-customer-detail-products__suggestions"
             >
-              {availableCustomerProductOptions.slice(0, 10).map(product => {
+              {availableCustomerProductOptions.slice(0, visibleProductCount).map(product => {
                 const usageStats = customerProductUsageStats.get(product.id);
                 const isSelectedProduct = selectedCustomerProductIdSet.has(product.id);
                 return (
@@ -477,6 +497,21 @@ return (<div className="premium-data-module premium-customer-module premium-cust
                 </p>
               )}
             </div>
+            {availableCustomerProductOptions.length > visibleProductCount ? (
+              <button type="button" className="hd-customer-show-products"
+                onClick={() => setVisibleProductCount(count => count + productPageSize)}>
+                Xem thêm ({availableCustomerProductOptions.length - visibleProductCount})
+              </button>
+            ) : visibleProductCount > productPageSize && (
+              <button type="button" className="hd-customer-show-products"
+                onClick={() => {
+                  setVisibleProductCount(productPageSize);
+                  productToggleRef.current?.focus({ preventScroll: true });
+                  productToggleRef.current?.scrollIntoView({ block: 'nearest' });
+                }}>
+                Thu gọn danh sách
+              </button>
+            )}
             </>
             )}
           </div>
@@ -722,19 +757,25 @@ return (<div className="premium-data-module premium-customer-module premium-cust
         {(canManageFixedProducts || canEditCustomerProfile) && (
         <div
           data-customer-detail-branches="true"
-          className="col-span-2 bg-white rounded-2xl border border-sky-100 p-3 shadow-sm space-y-3"
+          className="hd-customer-profile-card hd-customer-branches-card"
         >
-          <button type="button" onClick={() => toggleCustomerDetailSection('branches')} className="flex w-full items-center justify-between gap-2 text-left">
-            <div className="min-w-0">
-              <h3 className="flex items-center gap-1.5 truncate font-bold text-gray-800"><MapPin size={15} className="shrink-0 text-sky-500" /> <span className="truncate">Chi nhánh</span></h3>
-              <p className="mt-1 truncate text-[11px] font-semibold text-sky-700">
-                {customerBranchesDraft.length > 0
-                  ? `${customerBranchesDraft.length} chi nhánh`
-                  : 'Chưa có'}
-              </p>
+          <h2 className="hd-customer-section-heading">
+            <button type="button" aria-expanded={isCustomerDetailSectionOpen('branches')} onClick={() => toggleCustomerDetailSection('branches')}
+              className="hd-customer-branch-toggle">
+              Chi nhánh
+              {isCustomerDetailSectionOpen('branches') && <ChevronUp size={17} aria-hidden="true" />}
+            </button>
+          </h2>
+
+          {!isCustomerDetailSectionOpen('branches') && (
+            <div className="hd-customer-branch-summary">
+              <span className="hd-customer-branch-icon"><MapPin size={18} aria-hidden="true" /></span>
+              <button type="button" className="hd-customer-branch-caption" onClick={() => openCustomerDetailSection('branches')}>
+                {customerBranchesDraft.length ? `${customerBranchesDraft.length} chi nhánh` : 'Chưa có chi nhánh'}
+              </button>
+              <button type="button" className="hd-customer-add-branch" onClick={addCustomerBranchDraft}>+ Thêm</button>
             </div>
-            {isCustomerDetailSectionOpen('branches') ? <ChevronUp size={17} className="text-sky-600" /> : <ChevronDown size={17} className="text-sky-600" />}
-          </button>
+          )}
 
           {!isCustomerDetailSectionOpen('branches') && customerBranchesDraft.length > 0 && (
             <div className="flex flex-wrap gap-1.5">
@@ -773,29 +814,32 @@ return (<div className="premium-data-module premium-customer-module premium-cust
                       Xóa
                     </button>
                   </div>
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <div className="hd-customer-branch-fields">
                     <input
+                      aria-label="Tên chi nhánh"
                       value={branch.name || ''}
                       onChange={e => updateCustomerBranchDraft(branch.id, 'name', e.target.value)}
                       className="rounded-xl border border-sky-100 bg-white px-3 py-2.5 text-sm font-semibold outline-none focus:ring-2 focus:ring-sky-400"
                       placeholder="Tên chi nhánh"
                     />
                     <input
+                      type="tel"
+                      aria-label="SĐT chi nhánh"
                       value={branch.phone || ''}
                       onChange={e => updateCustomerBranchDraft(branch.id, 'phone', e.target.value)}
                       className="rounded-xl border border-sky-100 bg-white px-3 py-2.5 text-sm font-semibold outline-none focus:ring-2 focus:ring-sky-400"
-                      placeholder="SĐT chi nhánh nếu có"
+                      placeholder="SĐT chi nhánh"
                     />
                     <input
                       value={branch.address || ''}
                       onChange={e => updateCustomerBranchDraft(branch.id, 'address', e.target.value)}
-                      className="rounded-xl border border-sky-100 bg-white px-3 py-2.5 text-sm font-semibold outline-none focus:ring-2 focus:ring-sky-400 sm:col-span-2"
+                      className="rounded-xl border border-sky-100 bg-white px-3 py-2.5 text-sm font-semibold outline-none focus:ring-2 focus:ring-sky-400 col-span-2"
                       placeholder="Địa chỉ giao hàng của chi nhánh"
                     />
                     <input
                       value={branch.note || ''}
                       onChange={e => updateCustomerBranchDraft(branch.id, 'note', e.target.value)}
-                      className="rounded-xl border border-sky-100 bg-white px-3 py-2.5 text-sm font-semibold outline-none focus:ring-2 focus:ring-sky-400 sm:col-span-2"
+                      className="rounded-xl border border-sky-100 bg-white px-3 py-2.5 text-sm font-semibold outline-none focus:ring-2 focus:ring-sky-400 col-span-2"
                       placeholder="Ghi chú chi nhánh"
                     />
                   </div>
@@ -861,40 +905,31 @@ return (<div className="premium-data-module premium-customer-module premium-cust
         </div>
         )}
 
-        {canSeeSettings && <button type="button" className="hd-customer-settings-jump" onClick={() => {
-          settingsRef.current?.scrollIntoView({ block: 'start' });
-          settingsRef.current?.focus({ preventScroll: true });
-        }}>Thiết lập khách hàng <ChevronRight size={18} aria-hidden="true" /></button>}
-        {canSeeSettings && <section ref={settingsRef} className="hd-customer-settings" tabIndex={-1} aria-label="Thiết lập khách hàng">
-          <div className="hd-customer-settings-heading">
-            <span className="hd-customer-profile-initials" aria-hidden="true">{customerInitials}</span>
-            <div>
-              <strong className="hd-customer-settings-name">{selectedDisplayName}</strong>
-              <h2 className="hd-customer-settings__title">Thiết lập khách hàng</h2>
-            </div>
-          </div>
-          {(canSeeCustomerDebt || canSeeCustomerLoans || canManageCustomerDebtLimit) && (
-            <h3 className="hd-template-section-caption">Công nợ</h3>
-          )}
+        {canSeeSettings && <section className="hd-customer-settings" aria-label="Thông tin khách hàng">
 
+        {(canSeeCustomerDebt || canSeeCustomerLoans) && (
+          <section className="hd-customer-profile-card hd-customer-debt-card">
+            <h2 className="hd-customer-section-heading">Công nợ</h2>
         {canSeeCustomerDebt && (
-        <div className="bg-white rounded-2xl border border-rose-100 p-4 shadow-sm space-y-3">
-          <button type="button" onClick={() => toggleCustomerDetailSection('openingDebt')} className="flex w-full items-start justify-between gap-3 text-left">
-            <div className="min-w-0">
-              <h3 className="font-bold text-gray-800 flex items-center gap-2"><Wallet size={16} className="text-rose-500" /> Nợ cũ</h3>
-            </div>
-            <span className="flex shrink-0 items-center gap-2">
-              <span data-customer-opening-debt-summary="true" className="flex flex-col items-stretch gap-1 text-right">
-                <span data-debt-side="receivable" className="rounded-full border border-rose-100 bg-rose-50 px-2.5 py-1 text-[11px] font-black text-rose-700">
-                  Khách nợ: {formatCurrency(getCustomerOpeningDebtAmount(selectedCustomer))} đ
-                </span>
-                <span data-debt-side="payable" className="rounded-full border border-indigo-100 bg-indigo-50 px-2.5 py-1 text-[11px] font-black text-indigo-700">
-                  Công ty nợ: {formatCurrency(getCustomerOpeningPayableAmount(selectedCustomer))} đ
-                </span>
+        <div className="hd-customer-debt-row">
+          <h3 className="hd-customer-debt-row__heading">
+            <button type="button" aria-expanded={isCustomerDetailSectionOpen('openingDebt')} onClick={() => toggleCustomerDetailSection('openingDebt')} className="flex w-full items-start justify-between gap-3 text-left">
+              <span className="block min-w-0">
+                <span className="hd-customer-section-title font-bold text-gray-800 flex items-center gap-2"><span className="hd-customer-debt-row__icon is-opening"><CreditCard size={18} aria-hidden="true" /></span> Nợ cũ</span>
               </span>
-              {isCustomerDetailSectionOpen('openingDebt') ? <ChevronUp size={17} className="text-rose-500" /> : <ChevronDown size={17} className="text-rose-500" />}
-            </span>
-          </button>
+              <span className="flex shrink-0 items-center gap-2">
+                <span data-customer-opening-debt-summary="true" className="flex flex-col items-stretch gap-1 text-right">
+                  <span data-debt-side="receivable" className="rounded-full border border-rose-100 bg-rose-50 px-2.5 py-1 text-[11px] font-black text-rose-700">
+                    Khách nợ {formatCurrency(getCustomerOpeningDebtAmount(selectedCustomer))} đ
+                  </span>
+                  <span data-debt-side="payable" className="rounded-full border border-indigo-100 bg-indigo-50 px-2.5 py-1 text-[11px] font-black text-indigo-700">
+                    Công ty nợ {formatCurrency(getCustomerOpeningPayableAmount(selectedCustomer))} đ
+                  </span>
+                </span>
+                {isCustomerDetailSectionOpen('openingDebt') ? <ChevronUp size={17} aria-hidden="true" /> : <ChevronRight size={17} aria-hidden="true" />}
+              </span>
+            </button>
+          </h3>
           {isCustomerDetailSectionOpen('openingDebt') && (
           <>
             <p className="text-xs leading-5 text-slate-500">Nhập nợ cũ đầu kỳ theo đúng chiều phát sinh. App chỉ dùng để đối soát công nợ, không tạo phiếu kho hoặc hóa đơn giả.</p>
@@ -960,244 +995,33 @@ return (<div className="premium-data-module premium-customer-module premium-cust
         </div>
         )}
 
-        {canSeeCustomerDebt && selectedCustomer?.hasPurchaseReconciliation && (
-        <div className="bg-white rounded-2xl border border-cyan-100 p-4 shadow-sm space-y-3">
-          <button type="button" onClick={() => toggleCustomerDetailSection('reconciliation')} className="flex w-full items-start justify-between gap-3 text-left">
-            <div className="min-w-0">
-              <h3 className="font-bold text-gray-800 flex items-center gap-2"><Wallet size={16} className="text-cyan-600" /> Lịch sử đối soát</h3>
-              <p className="mt-1 text-xs leading-5 text-slate-500">Các lần công ty mua hàng từ khách và cấn trừ với hóa đơn bán cho khách.</p>
-            </div>
-            <span className="flex shrink-0 items-center gap-2">
-              <span className="rounded-full border border-cyan-100 bg-cyan-50 px-2.5 py-1 text-[11px] font-black text-cyan-700">
-                {isCustomerDetailSectionOpen('reconciliation')
-                  ? `${filteredCustomerReconciliationRows.length}/${selectedCustomerReconciliationRows.length} lần`
-                  : `${selectedCustomerReconciliationRows.length} lần`}
-              </span>
-              {isCustomerDetailSectionOpen('reconciliation') ? <ChevronUp size={17} className="text-cyan-600" /> : <ChevronDown size={17} className="text-cyan-600" />}
-            </span>
-          </button>
-          {!isCustomerDetailSectionOpen('reconciliation') && (
-            <div className="grid grid-cols-3 gap-2 text-center">
-              <div className="rounded-xl bg-indigo-50 px-2 py-2"><p className="text-[10px] font-bold uppercase text-indigo-500">Cty nợ/mua</p><p className="mt-1 text-xs font-black text-indigo-700">{formatCurrency(selectedCustomer.companyOwesBeforeReconcile ?? selectedCustomer.purchaseDebt ?? 0)} đ</p></div>
-              <div className="rounded-xl bg-emerald-50 px-2 py-2"><p className="text-[10px] font-bold uppercase text-emerald-500">Đã cấn trừ</p><p className="mt-1 text-xs font-black text-emerald-700">{formatCurrency(selectedCustomer.reconciliationOffset || 0)} đ</p></div>
-              <div className="rounded-xl bg-rose-50 px-2 py-2"><p className="text-[10px] font-bold uppercase text-rose-500">Khách còn nợ</p><p className="mt-1 text-xs font-black text-rose-700">{formatCurrency(selectedCustomer.currentDebt || 0)} đ</p></div>
-            </div>
-          )}
-          {isCustomerDetailSectionOpen('reconciliation') && (
-          <>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-              <div className="rounded-xl border border-indigo-100 bg-indigo-50/60 px-3 py-2"><p className="text-[10px] font-bold uppercase text-indigo-500">Cty nợ/mua</p><p className="mt-1 text-sm font-black text-indigo-700">{formatCurrency(selectedCustomer.companyOwesBeforeReconcile ?? selectedCustomer.purchaseDebt ?? 0)} đ</p></div>
-              <div className="rounded-xl border border-emerald-100 bg-emerald-50/60 px-3 py-2"><p className="text-[10px] font-bold uppercase text-emerald-500">Đã cấn trừ</p><p className="mt-1 text-sm font-black text-emerald-700">{formatCurrency(selectedCustomer.reconciliationOffset || 0)} đ</p></div>
-              <div className="rounded-xl border border-rose-100 bg-rose-50/60 px-3 py-2"><p className="text-[10px] font-bold uppercase text-rose-500">Số dư còn lại</p><p className="mt-1 text-sm font-black text-rose-700">{formatCurrency(selectedCustomer.currentDebt || 0)} đ</p></div>
-            </div>
-            <p className="rounded-xl border border-cyan-100 bg-cyan-50/60 px-3 py-2 text-xs leading-5 text-cyan-800">Các dòng dưới đây là nguồn dữ liệu dùng để đối soát. Giao dịch chờ xử lý chưa được tính là đã cấn trừ.</p>
-            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-2.5 space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex min-w-0 flex-wrap gap-1.5" role="group" aria-label="Lọc lịch sử đối soát">
-                  {[
-                    { id: CUSTOMER_RECONCILIATION_FILTERS.ALL, label: 'Tất cả' },
-                    { id: CUSTOMER_RECONCILIATION_FILTERS.COMPANY_PURCHASE, label: 'Công ty mua' },
-                    { id: CUSTOMER_RECONCILIATION_FILTERS.CUSTOMER_PURCHASE, label: 'Khách mua' }
-                  ].map(option => {
-                    const isActive = customerReconciliationFilter === option.id;
-                    return (
-                      <button
-                        key={option.id}
-                        type="button"
-                        onClick={() => {
-                          setCustomerReconciliationFilter(option.id);
-                          setCustomerReconciliationExportStatus('');
-                        }}
-                        aria-pressed={isActive}
-                        className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-black transition-colors ${
-                          isActive
-                            ? 'border-emerald-500 bg-emerald-500 text-white shadow-sm'
-                            : 'border-slate-200 bg-white text-slate-600 hover:border-emerald-300 hover:text-emerald-700'
-                        }`}
-                      >
-                        {option.label} ({customerReconciliationFilterCounts[option.id] || 0})
-                      </button>
-                    );
-                  })}
-                </div>
-                <div className="flex shrink-0 gap-1.5">
-                  <button
-                    type="button"
-                    onClick={handleExportCustomerReconciliationExcel}
-                    disabled={isExportingCustomerReconciliation || filteredCustomerReconciliationRows.length === 0}
-                    className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-emerald-200 bg-white px-2.5 py-1.5 text-[11px] font-black text-emerald-700 transition hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    <Download size={14} /> Excel
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleExportCustomerReconciliationPdf}
-                    disabled={isExportingCustomerReconciliation || filteredCustomerReconciliationRows.length === 0}
-                    className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-2.5 py-1.5 text-[11px] font-black text-rose-700 transition hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    {isExportingCustomerReconciliation ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />} PDF
-                  </button>
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
-                <div className="rounded-lg bg-indigo-50 px-2 py-1.5"><p className="text-[9px] font-bold uppercase text-indigo-500">Công ty mua</p><p className="text-[11px] font-black text-indigo-700">{formatCurrency(customerReconciliationSummary.companyPurchaseAmount)} đ</p></div>
-                <div className="rounded-lg bg-emerald-50 px-2 py-1.5"><p className="text-[9px] font-bold uppercase text-emerald-500">Khách mua</p><p className="text-[11px] font-black text-emerald-700">{formatCurrency(customerReconciliationSummary.customerPurchaseAmount)} đ</p></div>
-                <div className="rounded-lg bg-cyan-50 px-2 py-1.5"><p className="text-[9px] font-bold uppercase text-cyan-500">Đã thu / cấn</p><p className="text-[11px] font-black text-cyan-700">{formatCurrency(customerReconciliationSummary.paymentAmount)} đ</p></div>
-                <div className="rounded-lg bg-amber-50 px-2 py-1.5"><p className="text-[9px] font-bold uppercase text-amber-500">Chờ đối soát</p><p className="text-[11px] font-black text-amber-700">{formatCurrency(customerReconciliationSummary.pendingAmount)} đ</p></div>
-              </div>
-              {customerReconciliationExportStatus && (
-                <p className="text-[11px] font-semibold text-slate-600" role="status">{customerReconciliationExportStatus}</p>
-              )}
-            </div>
-            <div className="space-y-2">
-              {filteredCustomerReconciliationRows.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-3 py-4 text-center text-xs text-slate-500">Không có giao dịch phù hợp với bộ lọc đang chọn.</div>
-              ) : filteredCustomerReconciliationRows.map(row => {
-                const toneClass = row.tone === 'emerald'
-                  ? 'border-emerald-100 bg-emerald-50/40'
-                  : row.tone === 'amber'
-                    ? 'border-amber-100 bg-amber-50/50'
-                    : 'border-indigo-100 bg-indigo-50/40';
-                const amountClass = row.tone === 'emerald'
-                  ? 'text-emerald-700'
-                  : row.tone === 'amber'
-                    ? 'text-amber-700'
-                    : 'text-indigo-700';
-                const metricParts = [
-                  row.metrics?.weightKg > 0 ? `${formatNumber(row.metrics.weightKg)} kg` : '',
-                  row.metrics?.pieces > 0 ? `${formatNumber(row.metrics.pieces)} con` : '',
-                  row.metrics?.priceLabel || ''
-                ].filter(Boolean);
-                const canOpenOrder = Boolean(row.orderId && canOpenOrderDetails);
-                const RowContainer = canOpenOrder ? 'button' : 'div';
-                return (
-                  <RowContainer
-                    key={row.id}
-                    {...(canOpenOrder ? {
-                      type: 'button',
-                      onClick: () => onOpenOrder(row.orderId),
-                      title: 'Mở chi tiết hóa đơn',
-                      'aria-label': `Mở chi tiết ${row.reference || 'hóa đơn'}`
-                    } : {})}
-                    className={`w-full rounded-xl border px-3 py-2.5 text-left ${toneClass} ${canOpenOrder ? 'transition-colors hover:border-emerald-300 hover:bg-emerald-50 focus:outline-none focus:ring-2 focus:ring-emerald-300' : ''}`}
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <p className="flex items-center gap-1.5 text-sm font-bold text-slate-800">
-                          <span className="truncate">{row.title}</span>
-                          {canOpenOrder && <ChevronRight size={14} className="shrink-0 text-emerald-600" />}
-                        </p>
-                        <p className="mt-0.5 truncate text-xs text-slate-600">{row.detail}</p>
-                        {metricParts.length > 0 && (
-                          <p className="mt-1 truncate text-[11px] font-medium text-slate-500">{metricParts.join(' • ')}</p>
-                        )}
-                        <p className="mt-1 text-[11px] text-slate-500">{row.dateLabel}{row.reference ? ` • ${row.reference}` : ''}</p>
-                      </div>
-                      <div className="shrink-0 text-right">
-                        <p className={`text-sm font-black ${amountClass}`}>{formatCurrency(row.amount)} đ</p>
-                        <p className={`mt-0.5 text-[10px] font-bold ${amountClass}`}>{row.amountLabel}</p>
-                      </div>
-                    </div>
-                  </RowContainer>
-                );
-              })}
-            </div>
-            <div
-              ref={customerReconciliationReportRef}
-              aria-hidden="true"
-              className="pointer-events-none fixed left-[-12000px] top-0 z-[-1]"
-            >
-              {customerReconciliationReportPages.map((pageRows, pageIndex) => (
-                <section
-                  key={`reconciliation-report-page-${pageIndex}`}
-                  data-reconciliation-pdf-page
-                  className="relative flex flex-col bg-white p-9 text-slate-900"
-                  style={{ width: '794px', minHeight: '1123px' }}
-                >
-                  <div className="border-b-2 border-emerald-600 pb-4 text-center">
-                    <p className="text-[24px] font-black uppercase tracking-[0.08em] text-emerald-800">Báo cáo đối chiếu công nợ</p>
-                    <p className="mt-1 text-[13px] font-semibold text-slate-500">{currentCompany?.name || currentCompany?.companyName || currentCompany?.displayName || 'HD Manager'}</p>
-                  </div>
-                  <div className="mt-4 grid grid-cols-2 gap-x-8 gap-y-1.5 rounded-xl bg-slate-50 px-4 py-3 text-[12px]">
-                    <p><span className="font-bold">Khách hàng:</span> {getCustomerDisplayName(selectedCustomer) || selectedCustomer?.name || 'Khách hàng'}</p>
-                    <p><span className="font-bold">Phạm vi:</span> {getCustomerReconciliationFilterLabel(customerReconciliationFilter)}</p>
-                    <p><span className="font-bold">Ngày xuất:</span> {new Date().toLocaleString('vi-VN')}</p>
-                    <p><span className="font-bold">Số giao dịch:</span> {filteredCustomerReconciliationRows.length}</p>
-                  </div>
-                  {pageIndex === 0 && (
-                    <div className="mt-3 grid grid-cols-4 gap-2 text-center">
-                      <div className="rounded-lg bg-indigo-50 px-2 py-2"><p className="text-[9px] font-bold uppercase text-indigo-500">Công ty mua</p><p className="mt-1 text-[12px] font-black text-indigo-700">{formatCurrency(customerReconciliationSummary.companyPurchaseAmount)} đ</p></div>
-                      <div className="rounded-lg bg-emerald-50 px-2 py-2"><p className="text-[9px] font-bold uppercase text-emerald-500">Khách mua</p><p className="mt-1 text-[12px] font-black text-emerald-700">{formatCurrency(customerReconciliationSummary.customerPurchaseAmount)} đ</p></div>
-                      <div className="rounded-lg bg-cyan-50 px-2 py-2"><p className="text-[9px] font-bold uppercase text-cyan-500">Đã thu / cấn</p><p className="mt-1 text-[12px] font-black text-cyan-700">{formatCurrency(customerReconciliationSummary.paymentAmount)} đ</p></div>
-                      <div className="rounded-lg bg-amber-50 px-2 py-2"><p className="text-[9px] font-bold uppercase text-amber-500">Chờ đối soát</p><p className="mt-1 text-[12px] font-black text-amber-700">{formatCurrency(customerReconciliationSummary.pendingAmount)} đ</p></div>
-                    </div>
-                  )}
-                  <div className="mt-4 overflow-hidden rounded-lg border border-slate-200">
-                    <div
-                      className="grid bg-emerald-700 px-2 py-2 text-[9px] font-black uppercase text-white"
-                      style={{ gridTemplateColumns: '34px 72px 92px 96px minmax(0,1fr) 88px 102px' }}
-                    >
-                      <span>STT</span><span>Ngày</span><span>Phân loại</span><span>Chứng từ</span><span>Nội dung</span><span>Số lượng</span><span className="text-right">Số tiền</span>
-                    </div>
-                    {pageRows.map((row, rowIndex) => {
-                      const quantityParts = [
-                        row.metrics?.weightKg > 0 ? `${formatNumber(row.metrics.weightKg)} kg` : '',
-                        row.metrics?.pieces > 0 ? `${formatNumber(row.metrics.pieces)} con` : ''
-                      ].filter(Boolean);
-                      return (
-                        <div
-                          key={`pdf-${row.id}-${rowIndex}`}
-                          className="grid min-h-[52px] items-start border-t border-slate-100 px-2 py-2 text-[10px] leading-4"
-                          style={{ gridTemplateColumns: '34px 72px 92px 96px minmax(0,1fr) 88px 102px' }}
-                        >
-                          <span>{(pageIndex * 14) + rowIndex + 1}</span>
-                          <span>{row.dateLabel}</span>
-                          <span className="font-bold">{getCustomerReconciliationDirectionLabel(row.direction)}</span>
-                          <span className="break-all">{row.reference || '-'}</span>
-                          <span className="min-w-0 pr-2"><strong>{row.title}</strong><br />{row.detail}<br /><em className="text-slate-500">{row.amountLabel}</em></span>
-                          <span>{quantityParts.join(' / ') || '-'}{row.metrics?.priceLabel ? <><br />{row.metrics.priceLabel}</> : null}</span>
-                          <span className="text-right font-black">{formatCurrency(row.amount)} đ</span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                  <div className="mt-auto flex items-center justify-between border-t border-slate-200 pt-3 text-[10px] text-slate-400">
-                    <span>Dữ liệu xuất trực tiếp từ lịch sử đối soát HD Manager</span>
-                    <span>Trang {pageIndex + 1}/{customerReconciliationReportPages.length}</span>
-                  </div>
-                </section>
-              ))}
-            </div>
-          </>
-          )}
-        </div>
-        )}
-
         {canSeeCustomerLoans && (
-        <div ref={customerLoansRef} className="bg-white rounded-2xl border border-cyan-100 p-4 shadow-sm space-y-3">
-          <button type="button" onClick={() => toggleCustomerDetailSection('customerLoans')} className="flex w-full items-start justify-between gap-3 text-left">
-            <div className="min-w-0">
-              <h3 className="font-bold text-gray-800 flex items-center gap-2"><Package size={16} className="text-cyan-600" /> Vay / Trả</h3>
-              {!isCustomerDetailSectionOpen('customerLoans') && selectedCustomerLoanStats.open > 0 && (
-                <p className="mt-1 text-xs font-semibold text-cyan-700">
-                  Còn {selectedCustomerLoanStats.open} phiếu đang mở
-                  {selectedCustomerLoanStats.remainingWeightKg > 0 ? ` • ${formatNumber(selectedCustomerLoanStats.remainingWeightKg)} kg` : ''}
-                </p>
-              )}
-            </div>
-            <span className="flex shrink-0 items-center gap-2">
-              <span className={`rounded-full border px-2.5 py-1 text-[11px] font-black ${
-                selectedCustomerLoanStats.overdue > 0
-                  ? 'border-rose-200 bg-rose-50 text-rose-700'
-                  : selectedCustomerLoanStats.open > 0
-                    ? 'border-cyan-200 bg-cyan-50 text-cyan-700'
-                    : 'border-emerald-100 bg-emerald-50 text-emerald-700'
-              }`}>
-                {selectedCustomerLoanStats.overdue > 0 ? `${selectedCustomerLoanStats.overdue} quá hạn` : selectedCustomerLoanStats.open > 0 ? `${selectedCustomerLoanStats.open} đang vay` : 'Không còn vay'}
+        <div ref={customerLoansRef} className="hd-customer-debt-row">
+          <h3 className="hd-customer-debt-row__heading">
+            <button type="button" aria-expanded={isCustomerDetailSectionOpen('customerLoans')} onClick={() => toggleCustomerDetailSection('customerLoans')} className="flex w-full items-start justify-between gap-3 text-left">
+              <span className="block min-w-0">
+                <span className="hd-customer-section-title font-bold text-gray-800 flex items-center gap-2"><span className="hd-customer-debt-row__icon"><Package size={18} aria-hidden="true" /></span> Vay / Trả</span>
+                {!isCustomerDetailSectionOpen('customerLoans') && selectedCustomerLoanStats.open > 0 && (
+                  <span className="block mt-1 text-xs font-semibold text-cyan-700">
+                    Còn {selectedCustomerLoanStats.open} phiếu đang mở
+                    {selectedCustomerLoanStats.remainingWeightKg > 0 ? ` • ${formatNumber(selectedCustomerLoanStats.remainingWeightKg)} kg` : ''}
+                  </span>
+                )}
               </span>
-              {isCustomerDetailSectionOpen('customerLoans') ? <ChevronUp size={17} className="text-cyan-600" /> : <ChevronDown size={17} className="text-cyan-600" />}
-            </span>
-          </button>
+              <span className="flex shrink-0 items-center gap-2">
+                <span className={`hd-customer-debt-row__loan-status ${
+                  selectedCustomerLoanStats.overdue > 0
+                    ? 'border-rose-200 bg-rose-50 text-rose-700'
+                    : selectedCustomerLoanStats.open > 0
+                      ? 'border-cyan-200 bg-cyan-50 text-cyan-700'
+                      : 'border-emerald-100 bg-emerald-50 text-emerald-700'
+                }`}>
+                  {selectedCustomerLoanStats.overdue > 0 ? `${selectedCustomerLoanStats.overdue} quá hạn` : selectedCustomerLoanStats.open > 0 ? `${selectedCustomerLoanStats.open} đang vay` : 'Không còn vay'}
+                </span>
+                {isCustomerDetailSectionOpen('customerLoans') ? <ChevronUp size={17} aria-hidden="true" /> : <ChevronRight size={17} aria-hidden="true" />}
+              </span>
+            </button>
+          </h3>
 
           {isCustomerDetailSectionOpen('customerLoans') && (
           <>
@@ -1440,25 +1264,238 @@ return (<div className="premium-data-module premium-customer-module premium-cust
         </div>
         )}
 
+          </section>
+        )}
+
+        {canSeeCustomerDebt && selectedCustomer?.hasPurchaseReconciliation && (
+        <div className="bg-white rounded-2xl border border-cyan-100 p-4 shadow-sm space-y-3">
+          <h2 className="hd-customer-section-heading">
+            <button type="button" aria-expanded={isCustomerDetailSectionOpen('reconciliation')} onClick={() => toggleCustomerDetailSection('reconciliation')} className="flex w-full items-start justify-between gap-3 text-left">
+              <span className="block min-w-0">
+                <span className="hd-customer-section-title font-bold text-gray-800 flex items-center gap-2"><Wallet size={16} className="text-cyan-600" /> Lịch sử đối soát</span>
+                <span className="block mt-1 text-xs leading-5 text-slate-500">Đối chiếu phiếu nhập, hóa đơn bán, nợ cũ và các khoản thanh toán.</span>
+              </span>
+              <span className="flex shrink-0 items-center gap-2">
+                <span className="rounded-full border border-cyan-100 bg-cyan-50 px-2.5 py-1 text-[11px] font-black text-cyan-700">
+                  {isCustomerDetailSectionOpen('reconciliation')
+                    ? `${filteredCustomerReconciliationRows.length}/${selectedCustomerReconciliationRows.length} lần`
+                    : `${selectedCustomerReconciliationRows.length} lần`}
+                </span>
+                {isCustomerDetailSectionOpen('reconciliation') ? <ChevronUp size={17} className="text-cyan-600" /> : <ChevronDown size={17} className="text-cyan-600" />}
+              </span>
+            </button>
+          </h2>
+          <div className="grid grid-cols-2 gap-2" aria-label="Số dư toàn hồ sơ">
+            <ReconciliationAmountCards amounts={getCustomerReconciliationBalances(selectedCustomer)} formatCurrency={formatCurrency} />
+          </div>
+          {isCustomerDetailSectionOpen('reconciliation') && (
+          <>
+            <p className="rounded-xl border border-cyan-100 bg-cyan-50/60 px-3 py-2 text-xs leading-5 text-cyan-800">Số dư trên tính cho toàn hồ sơ. Các tổng bên dưới theo bộ lọc. Giao dịch chờ xử lý chưa được tính vào số dư.</p>
+            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-2.5 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex min-w-0 flex-wrap gap-1.5" role="group" aria-label="Lọc lịch sử đối soát">
+                  {[
+                    { id: CUSTOMER_RECONCILIATION_FILTERS.ALL, label: 'Tất cả' },
+                    { id: CUSTOMER_RECONCILIATION_FILTERS.COMPANY_PURCHASE, label: 'Công ty mua' },
+                    { id: CUSTOMER_RECONCILIATION_FILTERS.CUSTOMER_PURCHASE, label: 'Khách mua' }
+                  ].map(option => {
+                    const isActive = customerReconciliationFilter === option.id;
+                    return (
+                      <button
+                        key={option.id}
+                        type="button"
+                        onClick={() => {
+                          setCustomerReconciliationFilter(option.id);
+                          setCustomerReconciliationExportStatus('');
+                        }}
+                        aria-pressed={isActive}
+                        className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-black transition-colors ${
+                          isActive
+                            ? 'border-emerald-500 bg-emerald-500 text-white shadow-sm'
+                            : 'border-slate-200 bg-white text-slate-600 hover:border-emerald-300 hover:text-emerald-700'
+                        }`}
+                      >
+                        {option.label} ({customerReconciliationFilterCounts[option.id] || 0})
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="flex shrink-0 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={handleExportCustomerReconciliationExcel}
+                    disabled={isExportingCustomerReconciliation || filteredCustomerReconciliationRows.length === 0}
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-emerald-200 bg-white px-2.5 py-1.5 text-[11px] font-black text-emerald-700 transition hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <Download size={14} /> Excel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleExportCustomerReconciliationPdf}
+                    disabled={isExportingCustomerReconciliation || filteredCustomerReconciliationRows.length === 0}
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-2.5 py-1.5 text-[11px] font-black text-rose-700 transition hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {isExportingCustomerReconciliation ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />} PDF
+                  </button>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                <ReconciliationAmountCards amounts={getCustomerReconciliationHistoryTotals(customerReconciliationSummary)} formatCurrency={formatCurrency} />
+              </div>
+              {customerReconciliationExportStatus && (
+                <p className="text-[11px] font-semibold text-slate-600" role="status">{customerReconciliationExportStatus}</p>
+              )}
+            </div>
+            <div className="space-y-2">
+              {filteredCustomerReconciliationRows.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-3 py-4 text-center text-xs text-slate-500">Không có giao dịch phù hợp với bộ lọc đang chọn.</div>
+              ) : filteredCustomerReconciliationRows.map(row => {
+                const toneClass = row.tone === 'emerald'
+                  ? 'border-emerald-100 bg-emerald-50/40'
+                  : row.tone === 'amber'
+                    ? 'border-amber-100 bg-amber-50/50'
+                    : 'border-indigo-100 bg-indigo-50/40';
+                const amountClass = row.tone === 'emerald'
+                  ? 'text-emerald-700'
+                  : row.tone === 'amber'
+                    ? 'text-amber-700'
+                    : 'text-indigo-700';
+                const metricParts = [
+                  row.metrics?.weightKg > 0 ? `${formatNumber(row.metrics.weightKg)} kg` : '',
+                  row.metrics?.pieces > 0 ? `${formatNumber(row.metrics.pieces)} con` : '',
+                  row.metrics?.priceLabel || ''
+                ].filter(Boolean);
+                const canOpenOrder = Boolean(row.orderId && canOpenOrderDetails);
+                const RowContainer = canOpenOrder ? 'button' : 'div';
+                return (
+                  <RowContainer
+                    key={row.id}
+                    {...(canOpenOrder ? {
+                      type: 'button',
+                      onClick: () => onOpenOrder(row.orderId),
+                      title: 'Mở chi tiết hóa đơn',
+                      'aria-label': `Mở chi tiết ${row.reference || 'hóa đơn'}`
+                    } : {})}
+                    className={`w-full rounded-xl border px-3 py-2.5 text-left ${toneClass} ${canOpenOrder ? 'transition-colors hover:border-emerald-300 hover:bg-emerald-50 focus:outline-none focus:ring-2 focus:ring-emerald-300' : ''}`}
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="flex items-center gap-1.5 text-sm font-bold text-slate-800">
+                          <span className="truncate">{row.title}</span>
+                          {canOpenOrder && <ChevronRight size={14} className="shrink-0 text-emerald-600" />}
+                        </p>
+                        <p className="mt-0.5 truncate text-xs text-slate-600">{row.detail}</p>
+                        {metricParts.length > 0 && (
+                          <p className="mt-1 truncate text-[11px] font-medium text-slate-500">{metricParts.join(' • ')}</p>
+                        )}
+                        <p className="mt-1 text-[11px] text-slate-500">{row.dateLabel}{row.reference ? ` • ${row.reference}` : ''}</p>
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <p className={`text-sm font-black ${amountClass}`}>{formatCurrency(row.amount)} đ</p>
+                        <p className={`mt-0.5 text-[10px] font-bold ${amountClass}`}>{row.amountLabel}</p>
+                      </div>
+                    </div>
+                  </RowContainer>
+                );
+              })}
+            </div>
+            <div
+              ref={customerReconciliationReportRef}
+              aria-hidden="true"
+              className="pointer-events-none fixed left-[-12000px] top-0 z-[-1]"
+            >
+              {customerReconciliationReportPages.map((pageRows, pageIndex) => (
+                <section
+                  key={`reconciliation-report-page-${pageIndex}`}
+                  data-reconciliation-pdf-page
+                  className="relative flex flex-col bg-white p-9 text-slate-900"
+                  style={{ width: '794px', minHeight: '1123px' }}
+                >
+                  <div className="border-b-2 border-emerald-600 pb-4 text-center">
+                    <p className="text-[24px] font-black uppercase tracking-[0.08em] text-emerald-800">Báo cáo đối chiếu công nợ</p>
+                    <p className="mt-1 text-[13px] font-semibold text-slate-500">{currentCompany?.name || currentCompany?.companyName || currentCompany?.displayName || 'HD Manager'}</p>
+                  </div>
+                  <div className="mt-4 grid grid-cols-2 gap-x-8 gap-y-1.5 rounded-xl bg-slate-50 px-4 py-3 text-[12px]">
+                    <p><span className="font-bold">Khách hàng:</span> {getCustomerDisplayName(selectedCustomer) || selectedCustomer?.name || 'Khách hàng'}</p>
+                    <p><span className="font-bold">Phạm vi:</span> {getCustomerReconciliationFilterLabel(customerReconciliationFilter)}</p>
+                    <p><span className="font-bold">Ngày xuất:</span> {new Date().toLocaleString('vi-VN')}</p>
+                    <p><span className="font-bold">Số giao dịch:</span> {filteredCustomerReconciliationRows.length}</p>
+                  </div>
+                  {pageIndex === 0 && (
+                    <>
+                      <div className="mt-3 grid grid-cols-4 gap-2">
+                        <ReconciliationAmountCards amounts={getCustomerReconciliationHistoryTotals(customerReconciliationSummary)} formatCurrency={formatCurrency} />
+                      </div>
+                      <p className="mt-3 text-[11px] leading-5">
+                        <strong>Số dư toàn hồ sơ</strong>
+                        {getCustomerReconciliationBalances(selectedCustomer).map(({label, amount}) => (
+                          <span key={label}> · {label} {formatCurrency(amount)} đ</span>
+                        ))}
+                      </p>
+                    </>
+                  )}
+                  <div className="mt-4 overflow-hidden rounded-lg border border-slate-200">
+                    <div
+                      className="grid bg-emerald-700 px-2 py-2 text-[9px] font-black uppercase text-white"
+                      style={{ gridTemplateColumns: '34px 72px 92px 96px minmax(0,1fr) 88px 102px' }}
+                    >
+                      <span>STT</span><span>Ngày</span><span>Phân loại</span><span>Chứng từ</span><span>Nội dung</span><span>Số lượng</span><span className="text-right">Số tiền</span>
+                    </div>
+                    {pageRows.map((row, rowIndex) => {
+                      const quantityParts = [
+                        row.metrics?.weightKg > 0 ? `${formatNumber(row.metrics.weightKg)} kg` : '',
+                        row.metrics?.pieces > 0 ? `${formatNumber(row.metrics.pieces)} con` : ''
+                      ].filter(Boolean);
+                      return (
+                        <div
+                          key={`pdf-${row.id}-${rowIndex}`}
+                          className="grid min-h-[52px] items-start border-t border-slate-100 px-2 py-2 text-[10px] leading-4"
+                          style={{ gridTemplateColumns: '34px 72px 92px 96px minmax(0,1fr) 88px 102px' }}
+                        >
+                          <span>{(pageIndex * 14) + rowIndex + 1}</span>
+                          <span>{row.dateLabel}</span>
+                          <span className="font-bold">{getCustomerReconciliationDirectionLabel(row.direction)}</span>
+                          <span className="break-all">{row.reference || '-'}</span>
+                          <span className="min-w-0 pr-2"><strong>{row.title}</strong><br />{row.detail}<br /><em className="text-slate-500">{row.amountLabel}</em></span>
+                          <span>{quantityParts.join(' / ') || '-'}{row.metrics?.priceLabel ? <><br />{row.metrics.priceLabel}</> : null}</span>
+                          <span className="text-right font-black">{formatCurrency(row.amount)} đ</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <div className="mt-auto flex items-center justify-between border-t border-slate-200 pt-3 text-[10px] text-slate-400">
+                    <span>Dữ liệu xuất trực tiếp từ lịch sử đối soát HD Manager</span>
+                    <span>Trang {pageIndex + 1}/{customerReconciliationReportPages.length}</span>
+                  </div>
+                </section>
+              ))}
+            </div>
+          </>
+          )}
+        </div>
+        )}
+
         {canManageCustomerDebtLimit && (
         <div className="bg-white rounded-2xl border border-amber-100 p-4 shadow-sm space-y-3">
-          <button type="button" onClick={() => toggleCustomerDetailSection('debtLimit')} className="flex w-full items-start justify-between gap-3 text-left">
-            <div className="min-w-0">
-              <h3 className="font-bold text-gray-800 flex items-center gap-2"><AlertCircle size={16} className="text-amber-500" /> Hạn mức công nợ</h3>
-            </div>
-            <span className="flex shrink-0 items-center gap-2">
-              <span className={`rounded-full border px-2.5 py-1 text-[11px] font-black ${
-                customerEditForm.debtLimitMode === 'limited'
-                  ? 'border-amber-200 bg-amber-50 text-amber-700'
-                  : customerEditForm.debtLimitMode === 'unlimited'
-                    ? 'border-slate-200 bg-slate-50 text-slate-600'
-                    : 'border-rose-200 bg-rose-50 text-rose-700'
-              }`}>
-                {customerEditForm.debtLimitMode === 'limited' ? 'Có hạn mức' : customerEditForm.debtLimitMode === 'unlimited' ? 'Không giới hạn' : 'Không cho nợ'}
+          <h2 className="hd-customer-section-heading">
+            <button type="button" aria-expanded={isCustomerDetailSectionOpen('debtLimit')} onClick={() => toggleCustomerDetailSection('debtLimit')} className="flex w-full items-start justify-between gap-3 text-left">
+              <span className="block min-w-0">
+                <span className="hd-customer-section-title font-bold text-gray-800 flex items-center gap-2"><AlertCircle size={16} className="text-amber-500" /> Hạn mức công nợ</span>
               </span>
-              {isCustomerDetailSectionOpen('debtLimit') ? <ChevronUp size={17} className="text-amber-600" /> : <ChevronDown size={17} className="text-amber-600" />}
-            </span>
-          </button>
+              <span className="flex shrink-0 items-center gap-2">
+                <span className={`rounded-full border px-2.5 py-1 text-[11px] font-black ${
+                  customerEditForm.debtLimitMode === 'limited'
+                    ? 'border-amber-200 bg-amber-50 text-amber-700'
+                    : customerEditForm.debtLimitMode === 'unlimited'
+                      ? 'border-slate-200 bg-slate-50 text-slate-600'
+                      : 'border-rose-200 bg-rose-50 text-rose-700'
+                }`}>
+                  {customerEditForm.debtLimitMode === 'limited' ? 'Có hạn mức' : customerEditForm.debtLimitMode === 'unlimited' ? 'Không giới hạn' : 'Không cho nợ'}
+                </span>
+                {isCustomerDetailSectionOpen('debtLimit') ? <ChevronUp size={17} className="text-amber-600" /> : <ChevronDown size={17} className="text-amber-600" />}
+              </span>
+            </button>
+          </h2>
           {isCustomerDetailSectionOpen('debtLimit') && (
           <>
           <p className="text-xs leading-5 text-slate-500">Mặc định khách không được nợ. Nếu cần cho nợ, hãy cấu hình riêng tại đây.</p>
@@ -1548,41 +1585,40 @@ return (<div className="premium-data-module premium-customer-module premium-cust
         </div>
         )}
 
-        {(canUseCustomerLoyalty || canManageDriverDebtPermission) && (
-          <h3 className="hd-template-section-caption">Ưu đãi và phân quyền</h3>
-        )}
-
         {canUseCustomerLoyalty && (
-        <div data-customer-loyalty-section="true" className="bg-white rounded-2xl border border-gray-100 p-4 shadow-sm space-y-3">
-          <button data-customer-loyalty-heading="true" type="button" aria-expanded={isCustomerDetailSectionOpen('loyalty')} onClick={() => toggleCustomerDetailSection('loyalty')} className="flex w-full items-start justify-between gap-3 text-left">
-            <div className="min-w-0">
-              <h3 className="font-bold text-gray-800 flex items-center gap-2"><Gift size={16} className="text-amber-500" /> Tích điểm khách hàng</h3>
-            </div>
-            <div className="flex shrink-0 items-center gap-2">
-              {selectedCustomer.loyalty?.enabled && (
-                <span className="inline-flex px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-100">
-                  Đang bật
-                </span>
-              )}
-              {isCustomerDetailSectionOpen('loyalty') ? <ChevronUp size={17} className="text-amber-600" /> : <ChevronDown size={17} className="text-amber-600" />}
-            </div>
-          </button>
+        <div ref={loyaltySectionRef} data-customer-loyalty-section="true" className="bg-white rounded-2xl border border-gray-100 p-4 shadow-sm space-y-3">
+          <h2 className="hd-customer-section-heading">
+            <button data-customer-loyalty-heading="true" type="button" aria-expanded={isCustomerDetailSectionOpen('loyalty')} onClick={() => toggleCustomerDetailSection('loyalty')} className="flex w-full items-start justify-between gap-3 text-left">
+              <span className="block min-w-0">
+                <span className="hd-customer-section-title font-bold text-gray-800 flex items-center gap-2"><Gift size={16} className="text-amber-500" /> Tích điểm khách hàng</span>
+              </span>
+              <span className="block flex shrink-0 items-center gap-2">
+                {selectedCustomer.loyalty?.enabled && (
+                  <span className="inline-flex px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-100">
+                    Đang bật
+                  </span>
+                )}
+                {isCustomerDetailSectionOpen('loyalty') ? <ChevronUp size={17} className="text-amber-600" /> : <ChevronDown size={17} className="text-amber-600" />}
+              </span>
+            </button>
+          </h2>
           {isCustomerDetailSectionOpen('loyalty') && (
           <div data-customer-loyalty-content="true">
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 gap-3">
             <div className="rounded-2xl border border-amber-100 bg-amber-50 p-4">
               <p className="text-xs font-bold uppercase text-amber-700 mb-1">Điểm hiện có</p>
               <p className="text-xl font-black text-amber-700">{formatNumber(selectedCustomer.loyaltyPoints || 0)}</p>
-            </div>
-            <div className="rounded-2xl border border-gray-100 bg-gray-50 p-4">
-              <p className="text-xs font-bold uppercase text-gray-500 mb-1">Giá trị tích điểm</p>
-              <p className="text-lg font-black text-gray-800">{formatCurrency(selectedCustomer.loyaltyEligibleAmount || 0)} VNĐ</p>
             </div>
             <div className="rounded-2xl border border-emerald-100 bg-emerald-50 p-4">
               <p className="text-xs font-bold uppercase text-emerald-700 mb-1">Có thể đổi</p>
               <p className="text-lg font-black text-emerald-700">{formatCurrency(selectedCustomer.loyaltyRedeemValue || 0)} VNĐ</p>
             </div>
           </div>
+          {financialWritesReady && onDeductCustomerPoints && (
+            <CustomerPointsDeduction key={selectedCustomer.id} customerId={selectedCustomer.id}
+              points={selectedCustomer.loyaltyPoints || 0} onDeduct={onDeductCustomerPoints}
+              formatNumber={formatNumber} />
+          )}
           </div>
           )}
         </div>
@@ -1590,23 +1626,26 @@ return (<div className="premium-data-module premium-customer-module premium-cust
 
         {canManageDriverDebtPermission && (
           <div className="bg-white rounded-2xl border border-gray-100 p-4 shadow-sm space-y-3">
-            <button type="button" onClick={() => toggleCustomerDetailSection('driverDebt')} className="flex w-full items-start justify-between gap-3 text-left">
-              <div className="min-w-0">
-                <h3 className="font-bold text-lg text-gray-800">Phân quyền tài xế</h3>
-              </div>
-              <span className="flex shrink-0 items-center gap-2">
-                <span className={`text-[10px] px-2 py-1 rounded-full font-bold ${driverDebtAccessEnabledDraft ? 'bg-blue-50 text-blue-700' : 'bg-gray-100 text-gray-500'}`}>
-                  {driverDebtAccessEnabledDraft ? 'Đang bật' : 'Đang tắt'}
+            <h2 className="hd-customer-section-heading">
+              <button type="button" aria-expanded={isCustomerDetailSectionOpen('driverDebt')} onClick={() => toggleCustomerDetailSection('driverDebt')} className="flex w-full items-start justify-between gap-3 text-left">
+                <span className="block min-w-0">
+                  <span className="hd-customer-section-title font-bold text-lg text-gray-800">Phân quyền tài xế</span>
                 </span>
-                {isCustomerDetailSectionOpen('driverDebt') ? <ChevronUp size={17} className="text-blue-600" /> : <ChevronDown size={17} className="text-blue-600" />}
-              </span>
-            </button>
+                <span className="flex shrink-0 items-center gap-2">
+                  <span className={`text-[10px] px-2 py-1 rounded-full font-bold ${driverDebtAccessEnabledDraft ? 'bg-blue-50 text-blue-700' : 'bg-gray-100 text-gray-500'}`}>
+                    {driverDebtAccessEnabledDraft ? 'Đang bật' : 'Đang tắt'}
+                  </span>
+                  {isCustomerDetailSectionOpen('driverDebt') ? <ChevronUp size={17} className="text-blue-600" /> : <ChevronDown size={17} className="text-blue-600" />}
+                </span>
+              </button>
+            </h2>
 
             {isCustomerDetailSectionOpen('driverDebt') && (
             <>
             <button
               type="button"
               onClick={toggleDriverDebtAccess}
+              disabled={isSavingDriverAccess}
               aria-pressed={driverDebtAccessEnabledDraft}
               className="w-full rounded-xl border border-gray-200 bg-gray-50 p-3 flex items-center justify-between gap-3 text-left transition-colors hover:bg-gray-100 active:scale-[0.99]"
             >
@@ -1635,7 +1674,7 @@ return (<div className="premium-data-module premium-customer-module premium-cust
                       <input
                         type="checkbox"
                         checked={isChecked}
-                        disabled={!driverDebtAccessEnabledDraft}
+                        disabled={!driverDebtAccessEnabledDraft || isSavingDriverAccess}
                         onChange={() => toggleAllowedDriver(driver.id)}
                         className="w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
                       />
@@ -1658,6 +1697,12 @@ return (<div className="premium-data-module premium-customer-module premium-cust
             >
               {isSavingDriverAccess ? 'Đang lưu phân quyền...' : 'Lưu quyền xem công nợ'}
             </button>
+            {driverAccessStatus?.customerId === selectedCustomer.id && (
+              <p role={driverAccessStatus.type === 'error' ? 'alert' : 'status'}
+                className={driverAccessStatus.type === 'error' ? 'text-sm text-rose-700' : 'text-sm text-emerald-700'}>
+                {driverAccessStatus.message}
+              </p>
+            )}
             </>
             )}
           </div>
@@ -1703,38 +1748,44 @@ return (<div className="premium-data-module premium-customer-module premium-cust
         />}
 
         {(canSeeCustomerOrderHistory || canSeeCustomerPaymentHistory) && (
-          <h3 className="hd-template-section-caption">Lịch sử</h3>
+          <p className="hd-template-section-caption">Lịch sử</p>
         )}
 
         {canSeeCustomerOrderHistory && (
         <div ref={customerOrderHistoryRef} className="scroll-mt-24 bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-          <button type="button" onClick={() => toggleCustomerDetailSection('orders')} className="w-full px-4 py-3 border-b border-gray-100 flex items-center justify-between text-left">
-            <h3 className="font-bold text-gray-800 flex items-center gap-2"><Receipt size={16}/> Lịch sử đơn hàng</h3>
-            <span className="flex items-center gap-2 text-xs text-gray-400">
-              {selectedCustomer.orderCount} đơn
-              {isCustomerDetailSectionOpen('orders') ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-            </span>
-          </button>
+          <h2 className="hd-customer-section-heading">
+            <button type="button" aria-expanded={isCustomerDetailSectionOpen('orders')} onClick={() => toggleCustomerDetailSection('orders')} className="w-full px-4 py-3 border-b border-gray-100 flex items-center justify-between text-left">
+              <span className="hd-customer-section-title font-bold text-gray-800 flex items-center gap-2"><Receipt size={16}/> Lịch sử đơn hàng</span>
+              <span className="flex items-center gap-2 text-xs text-gray-400">
+                {selectedCustomer.orderCount} đơn
+                {isCustomerDetailSectionOpen('orders') ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+              </span>
+            </button>
+          </h2>
           {isCustomerDetailSectionOpen('orders') && (
           <div className="divide-y divide-gray-50">
             {filteredOrders.length === 0 && <p className="p-4 text-center text-sm text-gray-400">Không có đơn hàng phù hợp với bộ lọc hiện tại.</p>}
             {filteredOrders.map(order => {
               const orderCode = formatOrderCode(order.id);
               const itemSummary = (order.items || []).map(item => customerHistoryItemLabel(item, activeProductsForPricing)).join(', ');
+              const OrderRow = canOpenOrderDetails ? 'button' : 'div';
               return (
-                <div key={order.id} className="p-4">
-                  <div className="flex justify-between items-start gap-3 mb-2">
-                    <div>
-                      <h4 className="font-bold text-gray-800">{orderCode}</h4>
-                      <p className="text-xs text-gray-500 flex items-center gap-1 mt-1"><CalendarDays size={12}/> {new Date(order.date).toLocaleDateString('vi-VN')}</p>
-                    </div>
-                    <div className="text-right">
-                      <p className="font-black text-gray-800">{formatCurrency(order.amount)} đ</p>
-                      <p className="text-[11px] text-gray-400">{(order.items || []).length} mặt hàng</p>
-                    </div>
-                  </div>
-                  <p className="text-sm text-gray-600 leading-relaxed">{itemSummary || 'Không có chi tiết sản phẩm.'}</p>
-                  <div className="flex flex-wrap gap-2 mt-2">
+                <OrderRow key={order.id} className="hd-customer-order-history-row"
+                  type={canOpenOrderDetails ? 'button' : undefined}
+                  aria-label={canOpenOrderDetails ? `Mở hóa đơn ${orderCode}` : undefined}
+                  onClick={canOpenOrderDetails ? () => onOpenOrder(order.id) : undefined}>
+                  <span className="flex justify-between items-start gap-3 mb-2">
+                    <span className="block">
+                      <span className="block font-bold text-gray-800">{orderCode}</span>
+                      <span className="text-xs text-gray-500 flex items-center gap-1 mt-1"><CalendarDays size={12}/> {new Date(order.date).toLocaleDateString('vi-VN')}</span>
+                    </span>
+                    <span className="text-right">
+                      <span className="block font-black text-gray-800">{formatCurrency(order.amount)} đ</span>
+                      <span className="block text-[11px] text-gray-400">{(order.items || []).length} mặt hàng</span>
+                    </span>
+                  </span>
+                  <span className="block text-sm text-gray-600 leading-relaxed">{itemSummary || 'Không có chi tiết sản phẩm.'}</span>
+                  <span className="flex flex-wrap gap-2 mt-2">
                     <span className={`inline-flex mt-2 px-2.5 py-1 rounded-full text-[11px] font-bold ${
                       order.outstandingAmount > 0
                         ? 'bg-rose-50 text-rose-700 border border-rose-100'
@@ -1743,11 +1794,11 @@ return (<div className="premium-data-module premium-customer-module premium-cust
                       {order.outstandingAmount > 0 ? `Còn nợ ${formatCurrency(order.outstandingAmount)} đ` : 'Đã thanh toán hết'}
                     </span>
                     {order.creditApplied > 0 && <span className="text-[11px] px-2 py-1 rounded-full font-bold bg-blue-50 text-blue-600">Đã trừ tiền dư {formatCurrency(order.creditApplied)} đ</span>}
-                  </div>
+                  </span>
                   {order.extraExpenseName && order.customerExtraExpense > 0 && (
-                    <p className="text-xs text-blue-600 font-medium mt-2">Phụ phí tính cho khách: {order.extraExpenseName} ({formatCurrency(order.customerExtraExpense)} đ)</p>
+                    <span className="block text-xs text-blue-600 font-medium mt-2">Phụ phí tính cho khách: {order.extraExpenseName} ({formatCurrency(order.customerExtraExpense)} đ)</span>
                   )}
-                </div>
+                </OrderRow>
               );
             })}
           </div>
@@ -1757,13 +1808,15 @@ return (<div className="premium-data-module premium-customer-module premium-cust
 
         {canSeeCustomerPaymentHistory && (
         <div ref={customerPaymentHistoryRef} className="scroll-mt-24 bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-          <button type="button" onClick={() => toggleCustomerDetailSection('payments')} className="w-full px-4 py-3 border-b border-gray-100 flex items-center justify-between text-left">
-            <h3 className="font-bold text-gray-800 flex items-center gap-2"><Wallet size={16}/> Lịch sử thanh toán</h3>
-            <span className="flex items-center gap-2 text-xs text-gray-400">
-              {selectedCustomer.payments.length} lần thu
-              {isCustomerDetailSectionOpen('payments') ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-            </span>
-          </button>
+          <h2 className="hd-customer-section-heading">
+            <button type="button" aria-expanded={isCustomerDetailSectionOpen('payments')} onClick={() => toggleCustomerDetailSection('payments')} className="w-full px-4 py-3 border-b border-gray-100 flex items-center justify-between text-left">
+              <span className="hd-customer-section-title font-bold text-gray-800 flex items-center gap-2"><Wallet size={16}/> Lịch sử thanh toán</span>
+              <span className="flex items-center gap-2 text-xs text-gray-400">
+                {selectedCustomer.payments.length} lần thu
+                {isCustomerDetailSectionOpen('payments') ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+              </span>
+            </button>
+          </h2>
           {isCustomerDetailSectionOpen('payments') && (
           <div className="divide-y divide-gray-50">
             {selectedCustomer.payments.length === 0 && <p className="p-4 text-center text-sm text-gray-400">Khách hàng này chưa có lịch sử thanh toán.</p>}
@@ -1859,5 +1912,6 @@ return (<div className="premium-data-module premium-customer-module premium-cust
             </div>
           </div>
         )}
+        </div>
       </div>);
 }

@@ -58,6 +58,19 @@ export async function deliverShareFiles(options, ports = {}) {
     const send = subset => native
       ? nativeFileShare(subset, options, ports)
       : Promise.resolve(webFileShare(subset, options, ports.navigator)).then(() => ({ status: 'shared', count: subset.length }));
+    if (options.direct && entries.length === 1) {
+      const navigator = ports.navigator ?? globalThis.navigator;
+      try {
+        const supported = native
+          ? (await ports.canShare()).value
+          : navigator?.share && navigator.userActivation?.isActive !== false;
+        if (supported) return await send(entries);
+      } catch (error) {
+        if (isShareDismissed(error)) return { status: 'cancelled' };
+      }
+      const [{ name, blob }] = entries;
+      return await ports.saveFile(name, blob);
+    }
     let initialError = '';
     if (native) {
       try {

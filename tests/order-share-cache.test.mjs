@@ -57,8 +57,8 @@ assert.match(
 );
 assert.match(
   appSource,
-  /preparedNativeFile:\s*asset\.nativeFile/,
-  'The share action must reuse the native file prepared in the background.'
+  /blob:\s*asset\.blob,\s*direct:\s*true/,
+  'The invoice share action must hand off the prepared PNG directly.'
 );
 assert.match(
   appSource,
@@ -67,13 +67,13 @@ assert.match(
 );
 assert.match(
   appSource,
-  /SALES_INVOICE_SHARE_LAYOUT_VERSION\s*=\s*'classic-v1'/,
-  'The restored classic invoice must use a distinct persistent-cache version.'
+  /SALES_INVOICE_SHARE_LAYOUT_VERSION\s*=\s*'green-receipt-v2'/,
+  'The green invoice design must use a distinct persistent-cache version.'
 );
 assert.match(
   appSource,
   /blob\s*=\s*await drawSalesInvoiceShareImage\(\{ order: orderForShare, company, customers, orders, payments \}\)/,
-  'The share asset must render the compact classic invoice rather than a selectable template.'
+  'The share asset must render the green invoice share design rather than a selectable template.'
 );
 assert.match(
   appSource,

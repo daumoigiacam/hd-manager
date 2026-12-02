@@ -1,4 +1,8 @@
+import CustomerDirectoryTabs from './features/customers/CustomerDirectoryTabs.jsx';
+import { SlidersHorizontal } from 'lucide-react';
 import {deliverShareFiles} from './utils/shareDelivery.js';
+import { drawRoundedRect, wrapCanvasText } from './utils/canvasDrawing.js';
+import { drawSalesInvoiceShareCanvas, loadSalesInvoiceShareFonts } from './features/invoice-templates/salesInvoiceShareCanvas.js';
 import {hasCompanySettingsReadAccess,getSettingsReadCollections} from './services/settingsReadAccess.js';
 import {commitMissingPayrollPolicy,assertPayrollCloseSnapshots,assertPayrollSnapshotPolicies} from './utils/payrollCloseTransaction.js';
 import {applyPayrollCustomerDebtReconciliation,payrollCustomerDebtBasis,getPayrollSequenceBlocker} from './utils/payrollCustomerDebt.js';
@@ -17,6 +21,8 @@ import RetainedFullWorkspace from './layout/RetainedFullWorkspace.jsx';
 import {getProductWorkspaceReadCollections} from './services/productWorkspaceReadPlan.js';
 import {getOrderRequestWorkspaceReadCollections} from './services/orderRequestWorkspaceReadPlan.js';
 import {getOrderWorkspaceReadCollections,runReadyOrderMutation,runReadyFinancialMutation} from './services/orderWorkspaceReadPlan.js';
+import DebtPaymentDialog from './features/debt/DebtPaymentDialog.jsx';
+import { buildDebtReceiptPayment, canViewCustomerDebtRecord } from './features/debt/debtReceipt.js';
 import {useOrderCreationAdmission} from './hooks/useOrderCreationAdmission.js';
 import {getBankWorkspaceReadCollections,BANK_PRIMARY_COLLECTIONS} from './services/bankWorkspaceReadPlan.js';
 import {getQuoteWorkspaceReadCollections,QUOTE_PRIMARY_COLLECTIONS,QUOTE_SHARE_COLLECTIONS,admitQuoteShare} from './services/quoteWorkspaceReadPlan.js';
@@ -4256,37 +4262,6 @@ const loadImageElement = (src = '', options = {}) => new Promise((resolve, rejec
   image.src = src;
 });
 
-const drawRoundedRect = (ctx, x, y, width, height, radius = 24) => {
-  const safeRadius = Math.min(radius, width / 2, height / 2);
-  ctx.beginPath();
-  ctx.moveTo(x + safeRadius, y);
-  ctx.arcTo(x + width, y, x + width, y + height, safeRadius);
-  ctx.arcTo(x + width, y + height, x, y + height, safeRadius);
-  ctx.arcTo(x, y + height, x, y, safeRadius);
-  ctx.arcTo(x, y, x + width, y, safeRadius);
-  ctx.closePath();
-};
-
-const wrapCanvasText = (ctx, text = '', maxWidth) => {
-  const words = `${text}`.split(/\s+/).filter(Boolean);
-  if (!words.length) return [''];
-  const lines = [];
-  let currentLine = words[0];
-
-  for (let index = 1; index < words.length; index += 1) {
-    const candidate = `${currentLine} ${words[index]}`;
-    if (ctx.measureText(candidate).width <= maxWidth) {
-      currentLine = candidate;
-    } else {
-      lines.push(currentLine);
-      currentLine = words[index];
-    }
-  }
-
-  lines.push(currentLine);
-  return lines;
-};
-
 const withTimeout = (promise, timeoutMs = 12000, errorMessage = 'timeout') => {
   let timer;
   const deadline = new Promise((_, reject) => {
@@ -4504,8 +4479,8 @@ const saveBlobFile = async (filename, blob) => {
   return { status: 'downloaded', path: filename };
 };
 
-const shareBlobFile = async ({ filename, blob, entries, title = '', text = '', dialogTitle = '' }) => {
-  return deliverShareFiles({entries: entries || [{name: filename, blob}], title, text, dialogTitle}, {
+const shareBlobFile = async ({ filename, blob, entries, title = '', text = '', dialogTitle = '', direct = false }) => {
+  return deliverShareFiles({entries: entries || [{name: filename, blob}], title, text, dialogTitle, direct}, {
     platform: Capacitor.getPlatform(),
     canShare: () => CapacitorShare.canShare(),
     share: options => CapacitorShare.share(options),
@@ -4878,9 +4853,11 @@ const drawSalesInvoiceShareImage = async ({
   const transferProfile = getInvoiceTransferProfile(company);
   const orderCode = formatOrderCode(order.id);
   const items = Array.isArray(order.items) ? order.items : [];
-  const itemSubtotal = items.reduce((sum, item) => (
-    sum + getTransactionBillingPresentation(item).amount
-  ), 0);
+  const billingRows = items.map(item => ({
+    name: item.description || item.productName || 'Sản phẩm',
+    ...getTransactionBillingPresentation(item),
+  }));
+  const itemSubtotal = billingRows.reduce((sum, item) => sum + item.amount, 0);
   const shareOrders = upsertOrderIntoShareCollection(orders, order);
   const ledger = customer?.id ? buildCustomerLedger(customer, shareOrders, payments) : null;
   const ledgerOrder = ledger?.orders?.find(item => item.id === order.id) || null;
@@ -4908,24 +4885,15 @@ const drawSalesInvoiceShareImage = async ({
   const currentDebt = ledger ? Math.max(0, parseLooseMoneyValue(ledger.currentDebt)) : outstandingAmount;
   const oldDebt = Math.max(0, currentDebt - outstandingAmount);
   const totalToCollect = Math.max(0, outstandingAmount + oldDebt);
-  const customerForDisplay = {
+  const customerName = getCustomerDisplayName({
     ...customer,
-    name: customer.name || order.customerNameSnapshot || order.customer?.name || '',
-    customerName: customer.customerName || order.customerNameSnapshot || order.customer?.name || '',
-    customerHonorific: customer.customerHonorific || order.customerHonorificSnapshot || order.customer?.customerHonorific || '',
-    honorific: customer.honorific || order.honorificSnapshot || order.customer?.honorific || ''
-  };
-  const plainCustomerName = getCustomerPlainName(customerForDisplay) || 'Khách lẻ';
-  const normalizedHonorific = getCustomerHonorific(customerForDisplay);
-  const customerHonorificLabel = normalizedHonorific === 'anh'
-    ? 'Anh'
-    : normalizedHonorific === 'chi'
-      ? 'Chị'
-      : 'Anh/chị';
-  const customerName = `${customerHonorificLabel} ${plainCustomerName}`.replace(/\s+/g, ' ').trim();
-  const customerTitleLine = `Khách hàng - ${customerHonorificLabel} - ${plainCustomerName}`.replace(/\s+/g, ' ').trim();
-  const customerPhone = customer.phone || customer.phoneNumber || order.customerPhoneSnapshot || order.customer?.phone || 'Chưa có số điện thoại';
-  const customerAddress = customer.address || customer.shippingAddress || order.customerAddressSnapshot || order.customer?.address || 'Chưa có địa chỉ';
+    name: customer.name || order.customerNameSnapshot || order.customerName,
+    customerHonorific: customer.customerHonorific || order.customerHonorificSnapshot,
+    honorific: customer.honorific || order.honorificSnapshot,
+  }) || 'Khách lẻ';
+  const customerPhone = customer.phone || customer.phoneNumber || order.customerPhoneSnapshot || '';
+  const customerAddress = order.customerBranchAddress || order.branchAddress || customer.address
+    || customer.shippingAddress || order.customerAddressSnapshot || '';
   const savedPaymentSourceForQr = getOrderPayosPaymentSource(order);
   const savedPaymentAmount = Math.max(0, Math.round(parseLooseMoneyValue(order.paymentAmount || 0)));
   const canUseSavedPaymentSourceForQr = Boolean(savedPaymentSourceForQr)
@@ -5015,59 +4983,6 @@ const drawSalesInvoiceShareImage = async ({
     throw new Error('Không tải được mã QR SePay để đưa vào ảnh hóa đơn. Vui lòng kiểm tra mạng rồi chia sẻ lại.');
   }
 
-  const width = 1080;
-  const margin = 34;
-  const contentX = 58;
-  const contentW = width - (contentX * 2);
-  const headerH = 220;
-  const customerH = 0;
-  const rowHeights = items.length
-    ? items.map(item => {
-        const name = `${item.description || item.productName || 'Sản phẩm'}`.trim();
-        return name.length > 34 ? 82 : 58;
-      })
-    : [58];
-  const tableH = 64 + rowHeights.reduce((sum, height) => sum + height, 0);
-  const summaryH = (4 + (customerFeeAmount > 0 ? 1 : 0)) * 38 + 6;
-  const qrBlockH = 300;
-  const footerH = 120;
-  const height = Math.max(980, margin * 2 + headerH + customerH + 34 + tableH + summaryH + qrBlockH + footerH);
-
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('Không thể tạo ảnh hóa đơn trên thiết bị này.');
-
-  const fontFamily = '"Segoe UI", Arial, sans-serif';
-  const setFont = (size, weight = 700) => {
-    ctx.font = `${weight} ${size}px ${fontFamily}`;
-  };
-  const drawText = (text, x, y, size = 24, weight = 700, color = '#111827') => {
-    setFont(size, weight);
-    ctx.fillStyle = color;
-    ctx.fillText(`${text || ''}`, x, y);
-  };
-  const drawCentered = (text, x, y, boxW, size = 24, weight = 700, color = '#111827') => {
-    setFont(size, weight);
-    ctx.fillStyle = color;
-    ctx.textAlign = 'center';
-    ctx.fillText(`${text || ''}`, x + boxW / 2, y);
-    ctx.textAlign = 'left';
-  };
-  const drawRight = (text, x, y, boxW, size = 24, weight = 700, color = '#111827') => {
-    setFont(size, weight);
-    ctx.fillStyle = color;
-    ctx.textAlign = 'right';
-    ctx.fillText(`${text || ''}`, x + boxW, y);
-    ctx.textAlign = 'left';
-  };
-  const drawWrapped = (text, x, y, maxW, size = 24, weight = 700, color = '#111827', maxLines = 2, lineHeight = 28) => {
-    setFont(size, weight);
-    ctx.fillStyle = color;
-    const lines = wrapCanvasText(ctx, text, maxW).slice(0, maxLines);
-    lines.forEach((line, index) => ctx.fillText(line, x, y + index * lineHeight));
-  };
   const getQrCodeCropBox = (image, isCleanQr = false) => {
     const sourceW = Math.max(1, image?.naturalWidth || image?.width || 1);
     const sourceH = Math.max(1, image?.naturalHeight || image?.height || 1);
@@ -5145,152 +5060,60 @@ const drawSalesInvoiceShareImage = async ({
       sh: square
     };
   };
-  const drawQrCodeOnly = (image, x, y, size, isCleanQr = false) => {
-    const { sx, sy, sw, sh } = getQrCodeCropBox(image, isCleanQr);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(x, y, size, size);
-    ctx.drawImage(image, sx, sy, sw, sh, x, y, size, size);
+  const getDisplayUnit = unit => {
+    const label = String(unit || '').trim();
+    return label.toLowerCase() === 'kg' ? 'kg' : label;
   };
-
-  ctx.fillStyle = '#f8fafc';
-  ctx.fillRect(0, 0, width, height);
-
-  ctx.fillStyle = '#ffffff';
-  ctx.strokeStyle = '#d1d5db';
-  ctx.lineWidth = 2;
-  drawRoundedRect(ctx, margin, margin, width - margin * 2, height - margin * 2, 28);
-  ctx.fill();
-  ctx.stroke();
-
-  const customerCardX = contentX;
-  const customerCardY = 72;
-  const customerCardW = 450;
-  const customerCardH = 128;
-  ctx.fillStyle = '#f8fafc';
-  ctx.strokeStyle = '#e5e7eb';
-  ctx.lineWidth = 2;
-  drawRoundedRect(ctx, customerCardX, customerCardY, customerCardW, customerCardH, 24);
-  ctx.fill();
-  ctx.stroke();
-  drawWrapped(customerTitleLine, customerCardX + 28, customerCardY + 38, customerCardW - 56, 21, 900, '#059669', 1, 26);
-  drawText(`ĐT: ${customerPhone}`, customerCardX + 28, customerCardY + 76, 19, 800, '#374151');
-  drawWrapped(`Địa chỉ: ${customerAddress}`, customerCardX + 28, customerCardY + 108, customerCardW - 56, 19, 800, '#374151', 1, 24);
-
-  drawCentered('HÓA ĐƠN BÁN HÀNG', 500, 125, 420, 34, 900, '#111827');
-  drawCentered(`${orderCode} - ${formatDateTimeLabel(order.date)}`, 500, 168, 420, 18, 800, '#4b5563');
-
-  let y = margin + headerH + 34;
-  const tableX = contentX;
-  const tableY = y;
-  const colProduct = 500;
-  const colPrice = 155;
-  const colQty = 130;
-  const colTotal = contentW - colProduct - colPrice - colQty;
-  const tableHeaderH = 64;
-  ctx.fillStyle = '#f8fafc';
-  ctx.strokeStyle = '#111827';
-  ctx.lineWidth = 2;
-  drawRoundedRect(ctx, tableX, tableY, contentW, tableH, 20);
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.moveTo(tableX, tableY + tableHeaderH);
-  ctx.lineTo(tableX + contentW, tableY + tableHeaderH);
-  ctx.stroke();
-
-  drawCentered('Sản phẩm', tableX, tableY + 42, colProduct, 22, 900);
-  drawCentered('Giá', tableX + colProduct, tableY + 42, colPrice, 22, 900);
-  drawCentered('SL', tableX + colProduct + colPrice, tableY + 42, colQty, 22, 900);
-  drawCentered('TT', tableX + colProduct + colPrice + colQty, tableY + 42, colTotal, 22, 900);
-
-  let rowY = tableY + tableHeaderH;
-  const tableRows = items.length ? items : [{ description: 'Chưa có sản phẩm', quantity: 0, unitPrice: 0 }];
-  tableRows.forEach((item, index) => {
-    const rowH = rowHeights[index] || 58;
-    if (index > 0) {
-      ctx.strokeStyle = '#d1d5db';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(tableX, rowY);
-      ctx.lineTo(tableX + contentW, rowY);
-      ctx.stroke();
-    }
-    const billing = getTransactionBillingPresentation(item);
-    const quantity = billing.billingQuantity;
-    const unitPrice = billing.unitPrice;
-    const lineTotal = billing.amount;
-    const rowTextY = rowY + Math.min(40, rowH - 18);
-    drawWrapped(item.description || item.productName || 'Sản phẩm', tableX + 24, rowTextY, colProduct - 48, 21, 800, '#111827', 2, 25);
-    drawCentered(formatCurrency(unitPrice), tableX + colProduct, rowTextY, colPrice, 21, 800);
-    drawCentered(formatNumber(quantity), tableX + colProduct + colPrice, rowTextY, colQty, 21, 800);
-    drawRight(formatCurrency(lineTotal), tableX + colProduct + colPrice + colQty, rowTextY, colTotal - 26, 21, 800);
-    rowY += rowH;
+  const displayUnits = [...new Set(billingRows.map(row => getDisplayUnit(row.billingUnit)))];
+  const commonUnit = displayUnits.length === 1 ? displayUnits[0] : '';
+  const rows = billingRows.map(row => {
+    const unit = getDisplayUnit(row.billingUnit);
+    return {
+      name: row.name,
+      quantity: [formatNumber(row.billingQuantity), commonUnit ? '' : unit].filter(Boolean).join(' '),
+      price: formatCurrency(row.unitPrice),
+      total: formatCurrency(row.amount),
+    };
   });
-
-  y += tableH + 28;
-  const summaryRows = [
-    ['Đã thu', `${formatCurrency(paidAmount)} đ`, 900],
-    ...(customerFeeAmount > 0
-      ? [[customerFeeName, `${formatCurrency(customerFeeAmount)} đ`, 800, '#2563eb']]
-      : []),
-    ['Còn nợ đơn này', `${formatCurrency(outstandingAmount)} đ`, 700],
-    ['Công nợ cũ', `${formatCurrency(oldDebt)} đ`, 700],
-    ['Còn phải thu', `${formatCurrency(totalToCollect)} đ`, 900]
-  ];
-  summaryRows.forEach(([label, value, weight, color = '#111827'], index) => {
-    const lineY = y + index * 38;
-    drawText(label, contentX, lineY, 24, weight, color);
-    drawRight(value, contentX, lineY, contentW, 25, weight, color);
-  });
-
-  y += summaryH;
-  ctx.strokeStyle = '#111827';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(contentX, y - 22);
-  ctx.lineTo(contentX + contentW, y - 22);
-  ctx.stroke();
-
-  const paymentY = y + 6;
-  const qrSize = 170;
-  const qrX = contentX + 42;
-  const qrY = paymentY;
-  drawQrCodeOnly(qrImage, qrX, qrY, qrSize, qrImageIsLocal);
-  const bankX = qrX + qrSize + 54;
-  const bankW = 315;
-  const transferX = bankX + bankW + 36;
-  const transferW = contentX + contentW - transferX - 18;
+  const money = amount => `${formatCurrency(amount)} đ`;
+  const companyName = getCompanyDisplayName(company);
+  const orderDate = formatDateTimeLabel(order.date || order.createdAt).replace(
+    /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?: (\d{2}:\d{2}))?$/,
+    (_, day, month, year, time) => `${day.padStart(2, '0')}/${month.padStart(2, '0')}/${year}${time ? ` · ${time}` : ''}`
+  );
   const transferMemo = order.sepayPaymentCode || order.paymentCode || buildOrderTransferMemo(order);
-  drawText(transferBankName, bankX, paymentY + 48, 30, 900);
-  drawWrapped(transferAccountName, bankX, paymentY + 100, bankW, 22, 900, '#111827', 2, 28);
-  drawText(transferAccountNumber || 'Chưa cài đặt số tài khoản', bankX, paymentY + 154, 22, 900);
-  drawText('Nội dung chuyển khoản', transferX, paymentY + 48, 18, 800, '#6b7280');
-  drawWrapped(transferMemo || orderCode, transferX, paymentY + 96, transferW, 28, 900, '#111827', 2, 34);
-
-  const paymentBottomY = Math.max(qrY + qrSize, paymentY + 170);
-  const footerY = paymentBottomY + 48;
-  ctx.strokeStyle = '#d1d5db';
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(contentX, footerY);
-  ctx.lineTo(contentX + contentW, footerY);
-  ctx.stroke();
-  const thanksY = footerY + 58;
-  const footerLogoSize = 48;
-  const footerCompanyName = (company?.name || 'HD Manager').toUpperCase();
-  setFont(25, 900);
-  const footerText = `${footerCompanyName} - Xin cảm ơn!`;
-  const footerTotalW = footerLogoSize + 16 + ctx.measureText(footerText).width;
-  const footerStartX = contentX + Math.max(0, (contentW - footerTotalW) / 2);
-  ctx.fillStyle = '#ecfdf5';
-  ctx.strokeStyle = '#d1fae5';
-  ctx.lineWidth = 2;
-  drawRoundedRect(ctx, footerStartX, thanksY - 34, footerLogoSize, footerLogoSize, footerLogoSize / 2);
-  ctx.fill();
-  ctx.stroke();
-  drawCentered(buildCompanyMonogram(company?.name || 'HD'), footerStartX, thanksY - 3, footerLogoSize, 18, 900, '#059669');
-  drawText(footerText, footerStartX + footerLogoSize + 16, thanksY, 25, 900, '#111827');
+  const accountNumber = /^\d{12}$/.test(transferAccountNumber)
+    ? transferAccountNumber.match(/.{4}/g).join(' ')
+    : transferAccountNumber;
+  await loadSalesInvoiceShareFonts();
+  const canvas = drawSalesInvoiceShareCanvas({
+    companyName,
+    monogram: buildCompanyMonogram(companyName),
+    orderCode,
+    orderDate,
+    customerName,
+    contact: [customerPhone, customerAddress].filter(Boolean).join(' · '),
+    quantityLabel: commonUnit ? `SL (${commonUnit})` : 'SL',
+    rows: rows.length ? rows : [{ name: 'Chưa có sản phẩm', quantity: '—', price: '—', total: '—' }],
+    summary: [
+      ...(customerFeeAmount > 0 ? [{ label: customerFeeName, value: money(customerFeeAmount) }] : []),
+      { label: 'Tổng đơn này', value: money(orderAmount) },
+      { label: 'Đã thu', value: money(paidAmount), collected: true },
+      { label: 'Còn nợ đơn này', value: money(outstandingAmount) },
+      { label: 'Công nợ cũ', value: money(oldDebt) },
+    ],
+    outstanding: outstandingAmount,
+    paid: paidAmount,
+    remaining: totalToCollect,
+    remainingValue: money(totalToCollect),
+    transfer: {
+      bankName: transferBankName,
+      accountName: transferAccountName,
+      accountNumber: accountNumber || 'Chưa cài đặt số tài khoản',
+      memo: transferMemo || orderCode,
+      qr: { image: qrImage, crop: getQrCodeCropBox(qrImage, qrImageIsLocal) },
+    },
+  });
 
   const renderSpan = createPerformanceSpan('share_invoice.render', { orderId: order.id });
   try {
@@ -5461,7 +5284,7 @@ const writePersistentShareImageAsset = async ({
   });
 };
 
-const SALES_INVOICE_SHARE_LAYOUT_VERSION = 'classic-v1';
+const SALES_INVOICE_SHARE_LAYOUT_VERSION = 'green-receipt-v2';
 const ORDER_SHARE_ASSET_CACHE_LIMIT = 32;
 const ORDER_SHARE_ASSET_CACHE_TTL_MS = SHARE_IMAGE_CACHE_TTL_MS;
 const orderShareAssetCache = new Map();
@@ -5600,7 +5423,16 @@ const buildOrderShareAssetCacheKey = (order = {}, company = {}, context = {}) =>
   return [
     order.id || '',
     SALES_INVOICE_SHARE_LAYOUT_VERSION,
-    company.name || '',
+    getCompanyDisplayName(company),
+    order.date || order.createdAt || '',
+    order.customerNameSnapshot || order.customerName || '',
+    order.customerHonorificSnapshot || order.honorificSnapshot || '',
+    order.customerPhoneSnapshot || '',
+    order.customerBranchAddress || order.branchAddress || order.customerAddressSnapshot || '',
+    order.amount ?? '',
+    order.extraExpensePayer || '',
+    order.extraExpenseAmount ?? '',
+    order.sepayPaymentCode || order.paymentCode || '',
     (order.items || []).map(item => [
       item.productId,
       item.description,
@@ -13673,7 +13505,8 @@ function ApplicationView({offlineWorkspace,initialWorkspaceTab,initialWorkspaceI
       :previous?.owner===readOwnerKey?null:previous);
   },[readOwnerKey]);
   const [customerSupplementDemand,setCustomerSupplementDemand]=useState(null);
-  const customerSupplementsRequested=customerSupplementDemand===readOwnerKey||(activeTab==='customers'&&!offlineWorkspace.enabled);
+  const customerSupplementsRequested=customerSupplementDemand===readOwnerKey
+    ||(activeTab==='customers'&&(!offlineWorkspace.enabled||(!localWorkspaceMode&&offlineWorkspace.online!==false)));
   const onCustomerSupplementsRequested=useCallback(()=>setCustomerSupplementDemand(readOwnerKey),[readOwnerKey]);
   const homeDemandScope=readOwnerKey;
   const [homeReportDemand,setHomeReportDemand]=useState(null);
@@ -13693,20 +13526,34 @@ function ApplicationView({offlineWorkspace,initialWorkspaceTab,initialWorkspaceI
     companyHome:usesCompanyHomeDashboard(homeSourceEmployee,currentUser),byTab:FOREGROUND_REALTIME_COLLECTIONS_BY_TAB,primaryHome:homePrimaryMode,
     workingHome:!isPreviewDataMode,reportRequested:homeReportRequested,detailsRequested:homeDetailsRequested,
   });
+  const canWarmCustomerDirectory = !localWorkspaceMode && offlineWorkspace.online !== false
+    && (isOwnerAccountUser(homeSourceEmployee,currentUser) || currentUser?.role === 'super_admin'
+      || homeSourceEmployee?.role === 'super_admin'
+      || hasCompanyRolePermission({company:currentCompany,employee:homeSourceEmployee,currentUser},'customers'));
   useModuleNavigationEffect(moduleNavigation, (activeTab) => {
     if (!firebaseUser || !isFirebaseConfigured || !currentUser?.companyId) return undefined;
     if (!canStartBusinessSubscriptions(currentUser?.accountType, isCoreDataLoaded || startupWorkspaceReady)) return undefined;
     const requestedCollectionNames = !isNativeRuntime()&&localWorkspaceMode&&offlineWorkspace.enabled?[]:activeTab==='home'?homeReadinessCollections:activeTab==='customers'&&!customerSupplementsRequested&&!isEmployeeDeliveryParticipant(homeSourceEmployee)?(offlineWorkspace.enabled?[]:CUSTOMER_DIRECTORY_COLLECTIONS):activeTab==='products'?getProductWorkspaceReadCollections(productInventoryRequested):activeTab==='order_requests'?getOrderRequestWorkspaceReadCollections(requestDispatchRequested):activeTab==='orders'?getOrderWorkspaceReadCollections(orderBackgroundRequested):activeTab==='bank_payments'?getBankWorkspaceReadCollections(bankBackgroundRequested):activeTab==='price_quotes'?getQuoteWorkspaceReadCollections(quoteHistoryRequested):activeTab==='messages'?getMessageWorkspaceReadCollections(messageAttachmentRequested,messageBackgroundRequested):(FOREGROUND_REALTIME_COLLECTIONS_BY_TAB[activeTab] || []);
     const collectionNames = activeTab === 'settings'
       ? getSettingsReadCollections(companySettingsReadAccess,requestedCollectionNames) : requestedCollectionNames;
-    return activateForegroundRealtimeRef.current(collectionNames);
+    const release = activateForegroundRealtimeRef.current(collectionNames);
+    if (activeTab !== 'home' || collectionNames.length || !canWarmCustomerDirectory) return release;
+    // Warm the same authenticated foreground read plan once the home screen is usable.
+    const owner = readOwnerKey;
+    const warmup = window.setTimeout(() => {
+      if (readOwnerRef.current === owner && activeTabForSyncRef.current === 'home' && navigator.onLine !== false) {
+        void deferredCustomerCRMViewModule.preload().catch(() => {});
+        activateForegroundRealtimeRef.current(FOREGROUND_REALTIME_COLLECTIONS_BY_TAB.customers);
+      }
+    }, 700);
+    return () => { window.clearTimeout(warmup); release?.(); };
   }, [
     firebaseUser?.uid,
     currentUser?.accountType,
     currentUser?.companyId,
     currentUser?.customerId,
     isCoreDataLoaded,startupWorkspaceReady,
-    homeReadinessCollections,customerSupplementsRequested,productInventoryRequested,requestDispatchRequested,orderBackgroundRequested,bankBackgroundRequested,quoteHistoryRequested,messageAttachmentRequested,messageBackgroundRequested,homeSourceEmployee,offlineWorkspace.enabled,localWorkspaceMode,companySettingsReadAccess,
+    homeReadinessCollections,customerSupplementsRequested,productInventoryRequested,requestDispatchRequested,orderBackgroundRequested,bankBackgroundRequested,quoteHistoryRequested,messageAttachmentRequested,messageBackgroundRequested,homeSourceEmployee,offlineWorkspace.enabled,localWorkspaceMode,companySettingsReadAccess,canWarmCustomerDirectory,readOwnerKey,
   ]);
 
   useEffect(() => {
@@ -14114,12 +13961,10 @@ function ApplicationView({offlineWorkspace,initialWorkspaceTab,initialWorkspaceI
     if (!customer) return Promise.resolve(false);
 
     const loyaltySettings = getEffectiveCustomerLoyaltySettings(customer, currentCompany);
-    const pointDocId = `customer_points_${customerId}`;
-    const existingPointDoc = customerPoints.find(item => (
-      item?.customerId === customerId ||
-      item?.customer_id === customerId ||
-      item?.id === pointDocId
-    )) || {};
+    const defaultPointDocId = `customer_points_${customerId}`;
+    const existingPointDoc = customerPoints.find(item => item.id === defaultPointDocId)
+      || customerPoints.find(item => (item.customerId || item.customer_id) === customerId) || {};
+    const pointDocId = existingPointDoc.id || defaultPointDocId;
 
     const orderMap = new Map();
     selectCustomerHistoryRows(orders || [], customerId).forEach(order => {
@@ -14257,115 +14102,163 @@ function ApplicationView({offlineWorkspace,initialWorkspaceTab,initialWorkspaceI
     const earnedPoints = loyaltySettings.enabled
       ? calculateLoyaltyPoints(eligibleAmount, loyaltySettings)
       : 0;
-    const bonusPoints = Math.max(0, Math.floor(parseLooseMoneyValue(
-      existingPointDoc.bonus_points
-      ?? existingPointDoc.bonusPoints
-      ?? customer.bonusLoyaltyPoints
-      ?? 0
-    )));
-    const usedPoints = Math.max(0, Math.floor(parseLooseMoneyValue(
-      existingPointDoc.used_points
-      ?? existingPointDoc.usedPoints
-      ?? customer.usedLoyaltyPoints
-      ?? 0
-    )));
-    const availablePoints = Math.max(0, earnedPoints + bonusPoints - usedPoints);
-    const previousAvailablePoints = Math.max(0, Math.floor(parseLooseMoneyValue(
-      existingPointDoc.available_points
-      ?? existingPointDoc.availablePoints
-      ?? existingPointDoc.available
-      ?? existingPointDoc.total_points
-      ?? existingPointDoc.totalPoints
-      ?? 0
-    )));
-    const now = new Date().toISOString();
-    const historySource = Array.isArray(existingPointDoc.history)
-      ? existingPointDoc.history
-      : (Array.isArray(existingPointDoc.pointHistory) ? existingPointDoc.pointHistory : []);
-    const historyEntry = availablePoints !== previousAvailablePoints ? [{
-      id: `sync_${Date.now()}`,
-      type: reason,
-      label: 'Đồng bộ tích điểm theo đơn hàng',
-      points: availablePoints - previousAvailablePoints,
-      amount: eligibleAmount,
-      date: getTodayString(),
-      createdAt: now
-    }] : [];
     const unmetEligibilityConditionCounts = eligibilityEvaluations.reduce((counts, { eligibility }) => {
       (eligibility.failedConditionIds || []).forEach(conditionId => {
         counts[conditionId] = (counts[conditionId] || 0) + 1;
       });
       return counts;
     }, {});
-    const payload = {
-      ...existingPointDoc,
-      id: pointDocId,
-      companyId: myCompanyId,
-      customerId,
-      customer_id: customerId,
-      customerName: customer.name || existingPointDoc.customerName || existingPointDoc.customer_name || '',
-      earnAmountPerPoint: loyaltySettings.earnAmountPerPoint,
-      pendingRewardDate: getTodayString(),
-      pendingRewardPoints,
-      pendingRewardMoney: pendingRewardPoints * loyaltySettings.redeemValuePerPoint,
-      pendingRewardCheckedAt: now,
-      pendingRewardSettings: JSON.stringify(loyaltySettings),
-      redeemValuePerPoint: loyaltySettings.redeemValuePerPoint,
-      loyaltyEligibilityConditions: loyaltySettings.eligibilityConditions,
-      eligible_amount: eligibleAmount,
-      eligibleAmount,
-      earned_points: earnedPoints,
-      earnedPoints,
-      bonus_points: bonusPoints,
-      bonusPoints,
-      used_points: usedPoints,
-      usedPoints,
-      available_points: availablePoints,
-      availablePoints,
-      total_points: availablePoints,
-      totalPoints: availablePoints,
-      redeem_value: roundMoneyValue(availablePoints * loyaltySettings.redeemValuePerPoint),
-      redeemValue: roundMoneyValue(availablePoints * loyaltySettings.redeemValuePerPoint),
-      source: 'orders',
-      sourceOrderCount: eligibleOrders.length,
-      candidateOrderCount: eligibilityEvaluations.length,
-      ineligibleOrderCount: Math.max(0, eligibilityEvaluations.length - eligibleOrders.length),
-      eligibleOrderIds: eligibleOrders.map(order => order.id).filter(Boolean).slice(-200),
-      unmetEligibilityConditionCounts,
-      lastSyncedAt: now,
-      updatedAt: now,
-      updatedBy: currentUser?.id || 'system',
-      history: [...historySource, ...historyEntry].slice(-120),
-      isArchived: false
+    const buildPayload = record => {
+      const bonusPoints = Math.max(0, Math.floor(parseLooseMoneyValue(
+        record.bonus_points
+        ?? record.bonusPoints
+        ?? customer.bonusLoyaltyPoints
+        ?? 0
+      )));
+      const usedPoints = Math.max(0, Math.floor(parseLooseMoneyValue(
+        record.used_points
+        ?? record.usedPoints
+        ?? customer.usedLoyaltyPoints
+        ?? 0
+      )));
+      const availablePoints = Math.max(0, earnedPoints + bonusPoints - usedPoints);
+      const previousAvailablePoints = Math.max(0, Math.floor(parseLooseMoneyValue(
+        record.available_points
+        ?? record.availablePoints
+        ?? record.available
+        ?? record.total_points
+        ?? record.totalPoints
+        ?? 0
+      )));
+      const now = new Date().toISOString();
+      const historySource = Array.isArray(record.history)
+        ? record.history
+        : (Array.isArray(record.pointHistory) ? record.pointHistory : []);
+      const historyEntry = availablePoints !== previousAvailablePoints ? [{
+        id: `sync_${Date.now()}`,
+        type: reason,
+        label: 'Đồng bộ tích điểm theo đơn hàng',
+        points: availablePoints - previousAvailablePoints,
+        amount: eligibleAmount,
+        date: getTodayString(),
+        createdAt: now
+      }] : [];
+      return {
+        ...record,
+        id: pointDocId,
+        companyId: myCompanyId,
+        customerId,
+        customer_id: customerId,
+        customerName: customer.name || record.customerName || record.customer_name || '',
+        earnAmountPerPoint: loyaltySettings.earnAmountPerPoint,
+        pendingRewardDate: getTodayString(),
+        pendingRewardPoints,
+        pendingRewardMoney: pendingRewardPoints * loyaltySettings.redeemValuePerPoint,
+        pendingRewardCheckedAt: now,
+        pendingRewardSettings: JSON.stringify(loyaltySettings),
+        redeemValuePerPoint: loyaltySettings.redeemValuePerPoint,
+        loyaltyEligibilityConditions: loyaltySettings.eligibilityConditions,
+        eligible_amount: eligibleAmount,
+        eligibleAmount,
+        earned_points: earnedPoints,
+        earnedPoints,
+        bonus_points: bonusPoints,
+        bonusPoints,
+        used_points: usedPoints,
+        usedPoints,
+        available_points: availablePoints,
+        availablePoints,
+        total_points: availablePoints,
+        totalPoints: availablePoints,
+        redeem_value: roundMoneyValue(availablePoints * loyaltySettings.redeemValuePerPoint),
+        redeemValue: roundMoneyValue(availablePoints * loyaltySettings.redeemValuePerPoint),
+        source: 'orders',
+        sourceOrderCount: eligibleOrders.length,
+        candidateOrderCount: eligibilityEvaluations.length,
+        ineligibleOrderCount: Math.max(0, eligibilityEvaluations.length - eligibleOrders.length),
+        eligibleOrderIds: eligibleOrders.map(order => order.id).filter(Boolean).slice(-200),
+        unmetEligibilityConditionCounts,
+        lastSyncedAt: now,
+        updatedAt: now,
+        updatedBy: currentUser?.id || 'system',
+        history: [...historySource, ...historyEntry].slice(-120),
+        isArchived: false
+      };
     };
 
-    if (!hasLoyaltySnapshotChanges(existingPointDoc, payload)) return Promise.resolve(true);
-    setRawCustomerPoints(prev => {
-      const list = Array.isArray(prev) ? prev : [];
-      const existingIndex = list.findIndex(item => (
-        item?.id === pointDocId ||
-        item?.customerId === customerId ||
-        item?.customer_id === customerId
-      ));
-      if (existingIndex >= 0) {
-        return list.map((item, index) => index === existingIndex ? { ...item, ...payload } : item);
+    if (!hasLoyaltySnapshotChanges(existingPointDoc, buildPayload(existingPointDoc))) return Promise.resolve(true);
+    const pointRef = doc(db, 'artifacts', appId, 'public', 'data', 'customer_points', pointDocId);
+    return runTransaction(db, async transaction => {
+      if (activeTenantScopeRef.current !== myCompanyId || auth?.currentUser?.uid !== firebaseUser.uid) return false;
+      const snapshot = await transaction.get(pointRef);
+      const record = snapshot.exists() ? snapshot.data() : {};
+      if (snapshot.exists() && (record.companyId !== myCompanyId || (record.customerId || record.customer_id) !== customerId)) {
+        throw new Error('Hồ sơ tích điểm không khớp với khách hàng.');
       }
-      return [payload, ...list];
-    });
-    rememberRecentLocalWrite('customer_points', pointDocId, payload);
-    return saveDataDocument(
-      'customer_points',
-      pointDocId,
-      payload,
-      { merge: true },
-      4500,
-      'Firebase SDK phản hồi chậm khi đồng bộ tích điểm khách hàng.'
-    ).catch(error => {
+      const next = buildPayload(record);
+      if (activeTenantScopeRef.current !== myCompanyId || auth?.currentUser?.uid !== firebaseUser.uid) return false;
+      if (hasLoyaltySnapshotChanges(record, next)) transaction.set(pointRef, next, { merge: true });
+      return true;
+    }).catch(error => {
       console.error('Không thể đồng bộ tích điểm khách hàng:', error);
       return false;
     });
   }, [firebaseUser, myCompanyId, customers, currentCompany, customerPoints, orders, payments, orderRequests, warehouseDispatches, currentUser?.id]);
   loyaltySyncCallbackRef.current = syncCustomerLoyaltyPoints;
+
+  const handleDeductCustomerPoints = async ({ customerId, id, amount, note }) => {
+    if (!firebaseUser || !myCompanyId || isCustomerSession
+      || !isOwnerAccountUser(appCurrentEmployee, currentUser)
+      || !customers.some(customer => customer.id === customerId && !customer.isArchived)) {
+      throw new Error('Bạn không có quyền trừ điểm của khách hàng này.');
+    }
+    if (!Number.isSafeInteger(amount) || amount < 1 || typeof note !== 'string'
+      || !note.trim() || note.length > 200 || typeof id !== 'string' || !/^[a-f0-9-]{36}$/i.test(id)) {
+      throw new Error('Số điểm hoặc lý do trừ điểm chưa hợp lệ.');
+    }
+    const defaultPointDocId = `customer_points_${customerId}`;
+    const existingPointDoc = customerPoints.find(item => item.id === defaultPointDocId)
+      || customerPoints.find(item => (item.customerId || item.customer_id) === customerId);
+    if (!existingPointDoc && !(await syncCustomerLoyaltyPoints(customerId))) {
+      throw new Error('Chưa đồng bộ được số dư tích điểm. Vui lòng thử lại.');
+    }
+    const pointRef = doc(db, 'artifacts', appId, 'public', 'data', 'customer_points', existingPointDoc?.id || defaultPointDocId);
+    const customerRef = doc(db, 'artifacts', appId, 'public', 'data', 'customers', customerId);
+    const now = new Date().toISOString();
+    const actorId = currentUser.id;
+    await runTransaction(db, async transaction => {
+      if (activeTenantScopeRef.current !== myCompanyId || auth?.currentUser?.uid !== firebaseUser.uid) throw new Error('Phiên đăng nhập đã thay đổi.');
+      const customerSnapshot = await transaction.get(customerRef);
+      const pointSnapshot = await transaction.get(pointRef);
+      const customer = customerSnapshot.data();
+      const record = pointSnapshot.data();
+      if (!customer || customer.companyId !== myCompanyId || customer.isArchived
+        || !record || record.companyId !== myCompanyId || (record.customerId || record.customer_id) !== customerId || record.isArchived) {
+        throw new Error('Chưa có số dư tích điểm đã đồng bộ cho khách hàng.');
+      }
+      const history = Array.isArray(record.history) ? record.history : (Array.isArray(record.pointHistory) ? record.pointHistory : []);
+      if (history.some(entry => entry.id === id && entry.type === 'manual_deduction')) return;
+      const available = Math.floor(parseLooseMoneyValue(record.available_points ?? record.availablePoints
+        ?? record.available ?? record.total_points ?? record.totalPoints ?? 0));
+      if (amount > available) throw new Error('Số điểm cần trừ vượt quá số điểm hiện có.');
+      const nextAvailable = available - amount;
+      const nextUsed = Math.max(0, Math.floor(parseLooseMoneyValue(record.used_points ?? record.usedPoints ?? customer.usedLoyaltyPoints ?? 0))) + amount;
+      const { redeemValuePerPoint } = getEffectiveCustomerLoyaltySettings(customer, currentCompany);
+      const redeemValue = roundMoneyValue(nextAvailable * redeemValuePerPoint);
+      if (activeTenantScopeRef.current !== myCompanyId || auth?.currentUser?.uid !== firebaseUser.uid) throw new Error('Phiên đăng nhập đã thay đổi.');
+      transaction.update(pointRef, {
+        available_points: nextAvailable, availablePoints: nextAvailable,
+        total_points: nextAvailable, totalPoints: nextAvailable,
+        used_points: nextUsed, usedPoints: nextUsed,
+        redeem_value: redeemValue, redeemValue,
+        updatedAt: now, updatedBy: actorId,
+        history: [...history, {
+          id, type: 'manual_deduction', label: 'Trừ tích điểm', reason: note.trim(),
+          points: -amount, balance: nextAvailable, actorId, date: getTodayString(), createdAt: now
+        }].slice(-120)
+      });
+    });
+  };
 
   loyaltyFingerprintCallbackRef.current = () => {
     const loyaltySettings = getCustomerLoyaltySettings(currentCompany);
@@ -18140,6 +18033,55 @@ function ApplicationView({offlineWorkspace,initialWorkspaceTab,initialWorkspaceI
   };
 
   const handleEditCustomer = async (customerId, updatedData) => {
+    // A permission change has its own fields and never rewrites the customer profile.
+    if (Object.hasOwn(updatedData || {}, 'driverDebtAccessEnabled')
+      && Object.hasOwn(updatedData, 'allowedDriverIds')
+      && Object.keys(updatedData).length === 2) {
+      if (!myCompanyId || !currentUser || isCustomerSession
+        || !hasCompanyRolePermissionAction({ company: currentCompany, employee: appCurrentEmployee, currentUser }, 'customers', 'driver_debt_permission')) {
+        throw new Error('Tài khoản này không có quyền phân quyền tài xế.');
+      }
+      const customer = rawCustomers.find(item => item.id === customerId && item.companyId === myCompanyId && !item.isArchived);
+      if (!customer) throw new Error('Không tìm thấy khách hàng trong công ty hiện tại.');
+      const { driverDebtAccessEnabled, allowedDriverIds } = updatedData;
+      if (typeof driverDebtAccessEnabled !== 'boolean' || !Array.isArray(allowedDriverIds)
+        || allowedDriverIds.some(id => typeof id !== 'string' || !id)
+        || (driverDebtAccessEnabled && !allowedDriverIds.length)) {
+        throw new Error('Chọn tài xế được phép xem công nợ.');
+      }
+      const patch = {
+        driverDebtAccessEnabled,
+        allowedDriverIds: driverDebtAccessEnabled ? [...new Set(allowedDriverIds)] : [],
+        updatedAt: new Date().toISOString()
+      };
+      if (patch.allowedDriverIds.some(id => !employees.some(item => item.id === id && isEmployeeDeliveryParticipant(item))
+        && !(customer.allowedDriverIds || []).includes(id))) {
+        throw new Error('Danh sách tài xế đã thay đổi. Vui lòng chọn lại người được phép xem.');
+      }
+      if (isVpsStagingMode) {
+        const saved = await getHdConnectStagingApi().updateCustomer(customerId, { ...customer, ...patch });
+        if (activeTenantScopeRef.current === myCompanyId) upsertLocalListRecord(setRawCustomers, saved);
+        return saved;
+      }
+      const isCurrent = () => Boolean(firebaseUser && auth?.currentUser?.uid === firebaseUser.uid
+        && activeTenantScopeRef.current === myCompanyId);
+      if (!isCurrent()) throw new Error('Phiên đăng nhập đã thay đổi.');
+      const customerRef = doc(db, 'artifacts', appId, 'public', 'data', 'customers', customerId);
+      const saved = await runTransaction(db, async tx => {
+        const snapshot = await tx.get(customerRef);
+        const live = snapshot.exists() ? snapshot.data() : null;
+        if (!isCurrent()) throw new Error('Phiên đăng nhập đã thay đổi.');
+        if (!live || live.companyId !== myCompanyId || live.isArchived) {
+          throw new Error('Hồ sơ khách hàng không còn khả dụng.');
+        }
+        tx.update(customerRef, patch);
+        return { ...live, ...patch, id: customerId };
+      });
+      if (!isCurrent()) throw new Error('Phiên đăng nhập đã thay đổi.');
+      rememberRecentLocalWrite('customers', customerId, patch);
+      applyLocalCollectionWrite('customers', customerId, patch, { merge: true });
+      return saved;
+    }
     if (isVpsStagingMode) {
       const currentCustomer = rawCustomers.find((customer) => customer.id === customerId);
       if (!currentCustomer) throw new Error('The customer was not found in the current tenant.');
@@ -22119,7 +22061,7 @@ function ApplicationView({offlineWorkspace,initialWorkspaceTab,initialWorkspaceI
           return { ...previous, [key]: { ...record, ...patch,
             ...(record.workRoles?.[workRole] ? { workRoles: { ...record.workRoles, [workRole]: { ...record.workRoles[workRole], ...patch } } } : {}) } };
         })}
-        onAddCustomer={handleAddCustomer} onEditCustomer={handleEditCustomer} onDeleteCustomer={handleDeleteCustomer} onAddOrder={handleAddOrder} onEditOrder={handleEditOrder} onUpdateOrderInvoiceTemplate={handleUpdateOrderInvoiceTemplate} onDeleteOrder={handleDeleteOrder} onApproveOrderZaloSend={handleApproveOrderZaloSend} onUpdateOrderZaloMessage={handleUpdateOrderZaloMessage} onSyncPayosPaymentStatus={handleSyncPayosPaymentStatus} onEnsureOrderPayosPayment={handleEnsureOrderPayosPayment}
+        onAddCustomer={handleAddCustomer} onEditCustomer={handleEditCustomer} onDeleteCustomer={handleDeleteCustomer} onDeductCustomerPoints={handleDeductCustomerPoints} onAddOrder={handleAddOrder} onEditOrder={handleEditOrder} onUpdateOrderInvoiceTemplate={handleUpdateOrderInvoiceTemplate} onDeleteOrder={handleDeleteOrder} onApproveOrderZaloSend={handleApproveOrderZaloSend} onUpdateOrderZaloMessage={handleUpdateOrderZaloMessage} onSyncPayosPaymentStatus={handleSyncPayosPaymentStatus} onEnsureOrderPayosPayment={handleEnsureOrderPayosPayment}
         onMarkVpsNotificationsRead={handleMarkVpsNotificationsRead}
         onAddCustomerLoan={handleAddCustomerLoan} onEditCustomerLoan={handleEditCustomerLoan} onDeleteCustomerLoan={handleDeleteCustomerLoan}
         onAddOrderRequest={handleAddOrderRequest} onEditOrderRequest={handleEditOrderRequest} onDeleteOrderRequest={handleDeleteOrderRequest}
@@ -22675,7 +22617,7 @@ function MainAppView({
   assetExpenses = [],
   onChangeDate,
   autoWifiCheckInStatus = '', onAutoWifiStatus, onAutoWifiAttendanceRecorded,
-  onCheckIn, onCheckOut, onLeave, onLogout, onGetIdentityToken, onResetEmployeePassword, onApproveOwnerResetRequest, onSwitchToCustomerLogin, onAddCustomer, onEditCustomer, onDeleteCustomer, onAddCustomerLoan, onEditCustomerLoan, onDeleteCustomerLoan, onAddOrder, onEditOrder, onUpdateOrderInvoiceTemplate, onDeleteOrder, onApproveOrderZaloSend, onUpdateOrderZaloMessage, onSyncPayosPaymentStatus, onEnsureOrderPayosPayment, onAddOrderRequest, onEditOrderRequest, onDeleteOrderRequest, onGetCustomerProductPreference, onSaveCustomerProductPreference, onSyncCustomerFixedProductDefaults, onAddWarehouseImport, onEditWarehouseImport, onDeleteWarehouseImport, onAddWarehouseStockCount, onPostInventoryOpeningBalance, onEditWarehouseStockCount, onDeleteWarehouseStockCount, onAddWarehouseDispatch, onEditWarehouseDispatch, onDeleteWarehouseDispatch, onAddAsset, onEditAsset, onDeleteAsset, onAddAssetCostLog, onEditAssetCostLog, onDeleteAssetCostLog, onAddDeliveryReport, onUpdateDeliveryReport, onSaveDeliveryCommand, onResolveDeliveryReportIssue, onAddPayment, onEditPayment, onDeletePayment, onAddExpense, onEditExpense, onDeleteExpense, onAddAdvanceRequest, onEditAttendance, onAddFinancial, onEditFinancial, onDeleteFinancial, onUpdatePerformance, onApproveAdvance, onRejectAdvance, onDeleteAdvance, onAddEmployee, onEditEmployee, onDeleteEmployee, onAddEmployeeReview, onOverrideCheckIn, onOverrideCheckOut, onAddProduct, onEditProduct, onDeleteProduct, onAddHoliday, onDeleteHoliday,
+  onCheckIn, onCheckOut, onLeave, onLogout, onGetIdentityToken, onResetEmployeePassword, onApproveOwnerResetRequest, onSwitchToCustomerLogin, onAddCustomer, onEditCustomer, onDeleteCustomer, onDeductCustomerPoints, onAddCustomerLoan, onEditCustomerLoan, onDeleteCustomerLoan, onAddOrder, onEditOrder, onUpdateOrderInvoiceTemplate, onDeleteOrder, onApproveOrderZaloSend, onUpdateOrderZaloMessage, onSyncPayosPaymentStatus, onEnsureOrderPayosPayment, onAddOrderRequest, onEditOrderRequest, onDeleteOrderRequest, onGetCustomerProductPreference, onSaveCustomerProductPreference, onSyncCustomerFixedProductDefaults, onAddWarehouseImport, onEditWarehouseImport, onDeleteWarehouseImport, onAddWarehouseStockCount, onPostInventoryOpeningBalance, onEditWarehouseStockCount, onDeleteWarehouseStockCount, onAddWarehouseDispatch, onEditWarehouseDispatch, onDeleteWarehouseDispatch, onAddAsset, onEditAsset, onDeleteAsset, onAddAssetCostLog, onEditAssetCostLog, onDeleteAssetCostLog, onAddDeliveryReport, onUpdateDeliveryReport, onSaveDeliveryCommand, onResolveDeliveryReportIssue, onAddPayment, onEditPayment, onDeletePayment, onAddExpense, onEditExpense, onDeleteExpense, onAddAdvanceRequest, onEditAttendance, onAddFinancial, onEditFinancial, onDeleteFinancial, onUpdatePerformance, onApproveAdvance, onRejectAdvance, onDeleteAdvance, onAddEmployee, onEditEmployee, onDeleteEmployee, onAddEmployeeReview, onOverrideCheckIn, onOverrideCheckOut, onAddProduct, onEditProduct, onDeleteProduct, onAddHoliday, onDeleteHoliday,
   onUpdateCompanySettings, onCompletePayrollPolicy, onLockPayrollPeriod, onAdjustLockedPayroll, onPreparePayrollAutoLockPlan, onLoadPayrollPeriodSnapshots, onResetCompanyDemoData, onCreateCompanyBackup, onRestoreCompanyBackup,
   onAddPricingInput, onEditPricingInput, onDeletePricingInput, onSavePricingRules, onSavePricingScenario,
   onAddMessage, onMarkVpsNotificationsRead, onCreateZaloCampaign, onCancelZaloCampaign, onRetryZaloCampaignQueueItem, onProcessZaloInboxMessage, onSendAiZaloReply, onIgnoreZaloInboxMessage, onMarkNeedHumanZaloInboxMessage, onToggleCustomerAiReply, onSaveAiReplyRule, onArchiveAiReplyRule,
@@ -22847,11 +22789,19 @@ function MainAppView({
   }, [orderSearchStore]);
   const [orderSearchOpen, setOrderSearchOpen] = useState(false);
   const [orderFilterOpen, setOrderFilterOpen] = useState(false);
+  const [orderDateSlot, setOrderDateSlot] = useState(null);
+  const [orderSummarySlot, setOrderSummarySlot] = useState(null);
   const [debtSearchOpen, setDebtSearchOpen] = useState(false);
   const [debtFilterOpen, setDebtFilterOpen] = useState(false);
   const [debtFocusCustomerId, setDebtFocusCustomerId] = useState('');
   const [customerSearchOpen, setCustomerSearchOpen] = useState(false);
   const [customerFilterOpen, setCustomerFilterOpen] = useState(false);
+  const [customerDirectoryMode, setCustomerDirectoryMode] = useState('customers');
+  const changeCustomerDirectoryMode = mode => {
+    setCustomerDirectoryMode(mode);
+    setCustomerFilterOpen(false);
+    if (mainContentRef.current) mainContentRef.current.scrollTop = 0;
+  };
   const [payrollScreen, setPayrollScreen] = useState('overview');
   const [payrollSearchKeyword, setPayrollSearchKeyword] = useState('');
   const [payrollSearchOpen, setPayrollSearchOpen] = useState(false);
@@ -22888,6 +22838,9 @@ function MainAppView({
   const [employeeFilterOpen, setEmployeeFilterOpen] = useState(false);
   const [bankHeaderMenuOpen, setBankHeaderMenuOpen] = useState(false);
   useEffect(() => { setBankHeaderMenuOpen(false); }, [activeTab]);
+  const [customerDetailTitle, setCustomerDetailTitle] = useState(null);
+  const [customerManagementSlot, setCustomerManagementSlot] = useState(null);
+  const [customerContactSlot, setCustomerContactSlot] = useState(null);
   const [settingsHeaderTitle, setSettingsHeaderTitle] = useState('Cài đặt');
   useEffect(() => {
     const updateTitle = event => setSettingsHeaderTitle(event.detail || 'Cài đặt');
@@ -23906,6 +23859,23 @@ function MainAppView({
     window.addEventListener('hd-open-employee-payroll', openPayroll);
     return () => window.removeEventListener('hd-open-employee-payroll', openPayroll);
   }, [tabPermissions.payroll, setActiveTab]);
+  const canRecordCustomerDebtPaymentFor = customer => canAccess('debt')
+    && canRoleAction('debt', 'record_payment')
+    && canViewCustomerDebtRecord(customer, {
+      canViewAll: canRoleAction('debt', 'view_all_debt'),
+      canViewAssigned: canRoleAction('debt', 'view_assigned_debt'),
+      isDriver, employeeId: employee?.id,
+    });
+  const recordCustomerDebtPayment = useCommittedCallback((customerId, draft) => {
+    const customer = customers.find(item => item.id === customerId);
+    if (!canRecordCustomerDebtPaymentFor(customer)) throw new Error('Tài khoản này không có quyền thu nợ của khách hàng.');
+    const ledger = reconciledLedgerMap[customerId];
+    if (!mainLedgerReady) throw new Error('Đang xác minh đối chiếu. Vui lòng xác nhận lại khi hoàn tất.');
+    if (!(ledger?.currentDebt > 0) || ledger.creditBalance > 0) throw new Error('Khách hàng không còn khoản nợ cần thu.');
+    const amount = parseLooseMoneyValue(draft.amount);
+    if (!Number.isFinite(amount) || amount <= 0) throw new Error('Vui lòng nhập số tiền lớn hơn 0.');
+    return runDebtMutation(onAddPayment, [buildDebtReceiptPayment({ customerId, amount, draft, employee, isDriver })]);
+  });
   const handleOpenCustomerDebtLedger = (customerId) => {
     if (!customerId || !canAccess('debt')) return false;
     setDebtFocusCustomerId(customerId);
@@ -24212,7 +24182,8 @@ function MainAppView({
       </HDHeader>;
     }
     const hideHeaderSearchFilter = activeTab === 'price_quotes' || activeTab === 'order_requests' || activeTab === 'warehouse_dispatch';
-    const showHeaderSearchFilterActions = ['finance', 'orders', 'debt', 'customers', 'products'].includes(activeTab);
+    const isCustomerDetail = activeTab === 'customers' && Boolean(customerDetailTitle);
+    const showHeaderSearchFilterActions = !isCustomerDetail && ['finance', 'orders', 'debt', 'customers', 'products'].includes(activeTab);
     const headerSearchKeyword = activeTab === 'finance'
       ? financeSearchKeyword
       : activeTab === 'orders'
@@ -24270,6 +24241,10 @@ function MainAppView({
     };
     const isCompactHeaderAction = showHeaderSearchFilterActions;
     const useFlatHeaderActions = activeTab === 'products' || activeTab === 'customers';
+    const preserveCustomerSearchFocus = (event) => {
+      if (activeTab === 'customers' && customerHeaderSearchInputRef.current === document.activeElement
+        && document.documentElement.classList.contains('hd-keyboard-open')) event.preventDefault();
+    };
     const inlineHeaderSearchInputRef = activeTab === 'finance'
       ? financeHeaderSearchInputRef
       : activeTab === 'orders'
@@ -24288,6 +24263,35 @@ function MainAppView({
           : activeTab === 'customers'
             ? 'Tìm khách hàng, nhà cung cấp...'
             : 'Tìm sản phẩm...';
+    if (activeTab === 'orders') {
+      return (
+        <HDHeader className="hd-app-header hd-safe-header-compact shrink-0 text-white">
+          <div className="hd-orders-header-line">
+            <button type="button" onClick={handleGoBack} aria-label="Quay lại"><ChevronLeft size={23} /></button>
+            <h1 className="sr-only">Đơn hàng</h1>
+            {headerSearchOpen ? (
+              <div data-search-zone="true" className="hd-header-search-field flex h-11 min-w-0 flex-1 items-center gap-1.5 overflow-hidden rounded-full bg-white px-2.5 text-emerald-700">
+                <Search size={16} className="shrink-0 text-emerald-500" />
+                <OrderSearchInput value={headerSearchKeyword} searchStore={orderSearchStore}
+                  commitDelayMs={250} onCommit={updateHeaderSearchKeyword} onClose={closeHeaderSearch}
+                  inputRef={orderHeaderSearchInputRef} placeholder={inlineHeaderSearchPlaceholder}
+                  className="hd-header-search-input h-full min-w-0 flex-1 bg-transparent p-0 text-sm font-semibold text-gray-800 placeholder:text-gray-400" />
+              </div>
+            ) : (
+              <>
+                <div className="hd-orders-header-date" ref={setOrderDateSlot} />
+                <button type="button" data-search-zone="true" aria-label="Tìm kiếm" onClick={toggleHeaderSearch}><Search size={19} /></button>
+              </>
+            )}
+            <button type="button" data-search-zone="true" aria-label="Bộ lọc" aria-expanded={headerFilterOpen} aria-controls="hd-order-filter-sheet"
+              onPointerDown={event => {
+                if (orderHeaderSearchInputRef.current === document.activeElement && document.documentElement.classList.contains('hd-keyboard-open')) event.preventDefault();
+              }} onClick={toggleHeaderFilter}><SlidersHorizontal size={19} /></button>
+          </div>
+          <div className="hd-orders-header-summary" ref={setOrderSummarySlot} />
+        </HDHeader>
+      );
+    }
     if (isCompactHeaderAction && headerSearchOpen) {
       return (
         <HDHeader className="hd-app-header hd-safe-header-compact bg-gradient-to-r from-emerald-500 to-emerald-600 text-white p-3 shadow-sm shrink-0">
@@ -24333,6 +24337,8 @@ function MainAppView({
             </div>
             <button
               type="button"
+              data-search-zone={activeTab === 'customers' || undefined}
+              onPointerDown={preserveCustomerSearchFocus}
               onClick={toggleHeaderFilter}
               aria-label="Bộ lọc"
               aria-expanded={headerFilterOpen}
@@ -24340,7 +24346,7 @@ function MainAppView({
               title="Bộ lọc"
               className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[11px] font-bold transition-colors ${useFlatHeaderActions ? (headerFilterOpen ? 'bg-white text-emerald-700' : 'bg-transparent text-white hover:bg-white/15') : (headerFilterOpen ? 'border border-white bg-white text-emerald-700' : 'border border-white/30 bg-white/10 text-white hover:bg-white/20')}`}
             >
-              <Filter size={17} />
+              {activeTab === 'customers' ? <SlidersHorizontal size={18} /> : <Filter size={17} />}
             </button>
           </div>
         </HDHeader>
@@ -24349,12 +24355,17 @@ function MainAppView({
     return (
       <HDHeader className={`hd-app-header hd-safe-header bg-gradient-to-r text-white p-4 shadow-sm shrink-0 ${activeTab === 'asset_management' || activeTab === 'payroll' ? 'from-blue-700 to-blue-600' : 'from-emerald-500 to-emerald-600'}`}>
         <div className="flex min-w-0 items-center justify-between gap-3">
-          <div className="hd-header-context hd-header-title-group flex items-center gap-3">
+          <div className={`hd-header-context hd-header-title-group flex items-center gap-3 ${isCustomerDetail ? 'hd-customer-header-grid' : ''}`}>
             <button type="button" onClick={handleGoBack} aria-label="Quay lại" className="hover:bg-emerald-700/50 p-1.5 rounded-full transition"><ChevronLeft size={24} /></button>
-            <h1 className={`hd-header-title font-bold ${activeTab === 'finance' ? 'whitespace-nowrap text-sm' : 'text-lg'} ${activeTab === 'products' ? 'text-white' : ''}`}>
+            {activeTab === 'customers' && !isCustomerDetail ? (
+              <>
+                <h1 className="sr-only">Danh bạ</h1>
+                <CustomerDirectoryTabs compact mode={customerDirectoryMode} onChange={changeCustomerDirectoryMode} />
+              </>
+            ) : <h1 className={`hd-header-title font-bold ${isCustomerDetail ? 'hd-customer-detail__title' : ''} ${activeTab === 'finance' ? 'whitespace-nowrap text-sm' : 'text-lg'} ${activeTab === 'products' ? 'text-white' : ''}`}>
               {activeTab === 'asset_management' ? 'Tài sản' :
                activeTab === 'profile' ? (isCompanyAccount ? 'Thông tin công ty' : 'Cá nhân') :
-               activeTab === 'customers' ? 'Khách hàng' :
+               activeTab === 'customers' ? customerDetailTitle?.name || 'Khách hàng' :
                activeTab === 'order_requests' ? 'Đơn đặt' :
                activeTab === 'warehouse_import' ? 'Nhập Xuất Tồn' :
                activeTab === 'warehouse_dispatch' ? 'Xuất kho' :
@@ -24373,9 +24384,16 @@ function MainAppView({
                activeTab === 'settings' ? settingsHeaderTitle :
                activeTab === 'role_permissions' ? 'Vai trò & phân quyền' : 
                activeTab === 'billing' ? 'Gói cước' : 'Quản lý'}
-            </h1>
+            </h1>}
+            {isCustomerDetail && (
+              <>
+                <div className="hd-customer-header__management" ref={setCustomerManagementSlot} />
+                <span className="hd-customer-detail__manager">NVKD: {customerDetailTitle.managerName}</span>
+                <div className="hd-customer-header__contact" ref={setCustomerContactSlot} />
+              </>
+            )}
           </div>
-          {showHeaderSearchFilterActions ? (
+          {isCustomerDetail ? null : showHeaderSearchFilterActions ? (
             <div className="hd-header-actions flex items-center gap-2">
               {activeTab !== 'orders' && activeTab !== 'products' && activeTab !== 'customers' && (
                 activeTab === 'employees' ? renderEmployeeSettingsButton() : renderNotificationBell()
@@ -24400,7 +24418,7 @@ function MainAppView({
                 title="Bộ lọc"
                 className={`inline-flex items-center justify-center rounded-full text-[11px] font-bold transition-colors ${isCompactHeaderAction ? 'h-10 w-10 p-0' : 'gap-1.5 px-2.5 py-1.5'} ${useFlatHeaderActions ? (headerFilterOpen ? 'bg-white text-emerald-700' : 'bg-transparent text-white hover:bg-white/15') : (headerFilterOpen ? 'border border-white bg-white text-emerald-700' : 'border border-white/30 bg-white/10 text-white hover:bg-white/20')}`}
               >
-                <Filter size={isCompactHeaderAction ? 17 : 14} />
+                {activeTab === 'customers' ? <SlidersHorizontal size={18} /> : <Filter size={isCompactHeaderAction ? 17 : 14} />}
                 {!isCompactHeaderAction && 'Bộ lọc'}
               </button>
               {renderHeaderIdentityActions()}
@@ -24663,7 +24681,7 @@ return <AttendanceView currentEmployee={employee} isCompanyAccount={isCompanyAcc
           onResetEmployeePassword={onResetEmployeePassword}
         />
       );
-      case 'customers': return <CustomerCRMView localRuntime={localCustomerRuntime} localFirstRequired={localCustomerRequired} localOnline={localCustomerOnline} localSetupError={localCustomerSetupError} localPrincipalId={localCustomerPrincipalId} key={dashboardPrivacyScope} onDirectoryReady={()=>onWorkingModuleReady?.('customers')} lookupDataReady={areHomeSourcesCommitted({tenantId:currentUser?.companyId,state:serverConfirmedCollectionState,collections:['products']})} directoryDataReady={serverConfirmedCollectionState?.tenantId===currentUser?.companyId&&serverConfirmedCollectionState?.collections?.customers===true} financialDataReady={mainLedgerReady&&areHomeSourcesCommitted({tenantId:currentUser?.companyId,state:serverConfirmedCollectionState,collections:FOREGROUND_REALTIME_COLLECTIONS_BY_TAB.customers})} financialReadCache={customerFinancialReadCache} financialReadError={mainLedgerProjection.error} financialReadAllowed={hasRetainedModuleSources({tenantId:currentUser?.companyId,ownerKey:currentReadOwnerKey,state:serverConfirmedCollectionState,collections:FOREGROUND_REALTIME_COLLECTIONS_BY_TAB.customers})} supplementsRequested={customerSupplementsRequested} onRequestSupplements={onCustomerSupplementsRequested} privacyScope={dashboardPrivacyScope} employee={employee} currentCompany={currentCompany} customers={customers} orders={orders} payments={payments} expenses={expenses} paymentReconciliations={paymentReconciliations} customerPoints={customerPoints} customerLoans={customerLoans} products={products} warehouseImports={warehouseImports} warehouseDispatches={warehouseDispatches} onAddCustomer={onAddCustomer} onEditCustomer={onEditCustomer} onDeleteCustomer={onDeleteCustomer} onAddCustomerLoan={onAddCustomerLoan} onEditCustomerLoan={onEditCustomerLoan} onDeleteCustomerLoan={onDeleteCustomerLoan} onOpenCustomerDebt={handleOpenCustomerDebtLedger} onOpenOrder={handleOpenCustomerOrderDetail} canOpenOrderDetails={canAccess('orders')} onCreateCustomerOrder={canAccess('orders') && canRoleAction('orders', 'create_manual_order') ? handleCreateCustomerOrder : undefined} employees={employees} isSuperAdmin={isSuperAdmin} canViewAllCustomers={isOwnerAccount || canRoleAction('customers', 'view_all_customers')} canViewSupplierImports={Boolean(tabPermissions.warehouse_import && (isOwnerAccount || isSuperAdmin || canRoleAction('warehouse_import', 'view_warehouse_import')))} canViewAssignedCustomers={canRoleAction('customers', 'view_customers') || canRoleAction('customers', 'view_assigned_customers')} canEditCustomer={canRoleAction('customers', 'add_edit_customer')} canDeleteCustomerPermission={canRoleAction('customers', 'delete_customer')} canAddCustomerPermission={canRoleAction('customers', 'add_edit_customer')} canBulkImportCustomersPermission={canRoleAction('customers', 'import_customer_data')} canReassignCustomerManagerPermission={canRoleAction('customers', 'add_edit_customer')} canManageFixedProducts={canRoleAction('customers', 'fixed_products')} canManageCustomerPrices={canRoleAction('customers', 'customer_price_overrides')} canManageDriverDebtPermission={canRoleAction('customers', 'driver_debt_permission')} canViewCustomerLoyalty={canRoleAction('customers', 'customer_loyalty_points')} canViewCustomerLoans={isOwnerAccount || canRoleAction('customers', 'view_customer_loans') || canRoleAction('customers', 'add_edit_customer')} canCreateCustomerLoan={isOwnerAccount || canRoleAction('customers', 'create_customer_loan') || canRoleAction('customers', 'add_edit_customer')} canReturnCustomerLoan={isOwnerAccount || canRoleAction('customers', 'return_customer_loan') || canRoleAction('customers', 'add_edit_customer')} canEditCustomerLoan={isOwnerAccount || canRoleAction('customers', 'edit_customer_loan') || canRoleAction('customers', 'add_edit_customer')} canDeleteCustomerLoan={isOwnerAccount || canRoleAction('customers', 'delete_customer_loan')} canManageCustomerDebtLimit={canRoleAction('customers', 'customer_debt_limit') || canRoleAction('debt', 'manage_debt_limit_followup')} canViewCustomerDebtLimitAlerts={canRoleAction('customers', 'view_customer_debt_limit_alerts') || canRoleAction('debt', 'view_debt_limit_alerts')} canViewCustomerPhone={isOwnerAccount || canRoleAction('customers', 'view_customer_phone')} canCopyCustomerPhone={isOwnerAccount || canRoleAction('customers', 'copy_customer_phone')} canCallCustomerPhone={isOwnerAccount || canRoleAction('customers', 'call_customer_phone')} canViewCustomerLocation={isOwnerAccount || canRoleAction('customers', 'view_customer_location')} canCopyCustomerLocation={isOwnerAccount || canRoleAction('customers', 'copy_customer_location')} canOpenCustomerMaps={isOwnerAccount || canRoleAction('customers', 'open_customer_maps')} canEditCustomerPhoneAddress={isOwnerAccount || canRoleAction('customers', 'edit_customer_phone_address')} canEditCustomerLocation={isOwnerAccount || canRoleAction('customers', 'edit_customer_location')} canViewCustomerDebt={isOwnerAccount || canRoleAction('customers', 'view_customer_debt') || canRoleAction('debt', 'view_debt') || canRoleAction('debt', 'view_all_debt') || canRoleAction('debt', 'view_assigned_debt')} canViewCustomerStats={isOwnerAccount || canRoleAction('customers', 'view_customer_stats')} canViewCustomerOrderHistory={isOwnerAccount || canRoleAction('customers', 'view_customer_order_history')} canViewCustomerPaymentHistory={isOwnerAccount || canRoleAction('customers', 'view_customer_payment_history')} searchStore={customerSearchStore} searchKeyword={customerSearchKeyword} setSearchKeyword={setCustomerSearchKeyword} showSearchBox={customerSearchOpen} setShowSearchBox={setCustomerSearchOpen} showFilterPanel={customerFilterOpen} setShowFilterPanel={setCustomerFilterOpen} quickActionIntent={activeTab === 'customers' ? quickActionIntent : null} onQuickActionHandled={handleQuickActionHandled} searchInHeader />;
+      case 'customers': return <CustomerCRMView localRuntime={localCustomerRuntime} localFirstRequired={localCustomerRequired} localOnline={localCustomerOnline} localSetupError={localCustomerSetupError} localPrincipalId={localCustomerPrincipalId} key={dashboardPrivacyScope} onDirectoryReady={()=>onWorkingModuleReady?.('customers')} lookupDataReady={areHomeSourcesCommitted({tenantId:currentUser?.companyId,state:serverConfirmedCollectionState,collections:['products']})} directoryDataReady={serverConfirmedCollectionState?.tenantId===currentUser?.companyId&&serverConfirmedCollectionState?.collections?.customers===true} financialDataReady={mainLedgerReady&&areHomeSourcesCommitted({tenantId:currentUser?.companyId,state:serverConfirmedCollectionState,collections:FOREGROUND_REALTIME_COLLECTIONS_BY_TAB.customers})} financialReadCache={customerFinancialReadCache} financialReadError={mainLedgerProjection.error} onRetryFinancialRead={retryMainCustomerLedgers} customerDirectoryMode={customerDirectoryMode} financialReadAllowed={hasRetainedModuleSources({tenantId:currentUser?.companyId,ownerKey:currentReadOwnerKey,state:serverConfirmedCollectionState,collections:FOREGROUND_REALTIME_COLLECTIONS_BY_TAB.customers})} supplementsRequested={customerSupplementsRequested} onRequestSupplements={onCustomerSupplementsRequested} privacyScope={dashboardPrivacyScope} employee={employee} currentCompany={currentCompany} customers={customers} orders={orders} payments={payments} expenses={expenses} paymentReconciliations={paymentReconciliations} customerPoints={customerPoints} customerLoans={customerLoans} products={products} warehouseImports={warehouseImports} warehouseDispatches={warehouseDispatches} onAddCustomer={onAddCustomer} onEditCustomer={onEditCustomer} onDeleteCustomer={onDeleteCustomer} onAddCustomerLoan={onAddCustomerLoan} onEditCustomerLoan={onEditCustomerLoan} onDeleteCustomerLoan={onDeleteCustomerLoan} onOpenCustomerDebt={handleOpenCustomerDebtLedger} onCustomerDetailTitleChange={setCustomerDetailTitle} customerManagementSlot={customerManagementSlot} customerContactSlot={customerContactSlot} canRecordCustomerDebtPaymentFor={canRecordCustomerDebtPaymentFor} onRecordCustomerDebtPayment={recordCustomerDebtPayment} onDeductCustomerPoints={isOwnerAccount ? onDeductCustomerPoints : undefined} onOpenOrder={handleOpenCustomerOrderDetail} canOpenOrderDetails={canAccess('orders')} onCreateCustomerOrder={canAccess('orders') && canRoleAction('orders', 'create_manual_order') ? handleCreateCustomerOrder : undefined} employees={employees} isSuperAdmin={isSuperAdmin} canViewAllCustomers={isOwnerAccount || canRoleAction('customers', 'view_all_customers')} canViewSupplierImports={Boolean(tabPermissions.warehouse_import && (isOwnerAccount || isSuperAdmin || canRoleAction('warehouse_import', 'view_warehouse_import')))} canViewAssignedCustomers={canRoleAction('customers', 'view_customers') || canRoleAction('customers', 'view_assigned_customers')} canEditCustomer={canRoleAction('customers', 'add_edit_customer')} canDeleteCustomerPermission={canRoleAction('customers', 'delete_customer')} canAddCustomerPermission={canRoleAction('customers', 'add_edit_customer')} canBulkImportCustomersPermission={canRoleAction('customers', 'import_customer_data')} canReassignCustomerManagerPermission={canRoleAction('customers', 'add_edit_customer')} canManageFixedProducts={canRoleAction('customers', 'fixed_products')} canManageCustomerPrices={canRoleAction('customers', 'customer_price_overrides')} canManageDriverDebtPermission={canRoleAction('customers', 'driver_debt_permission')} canViewCustomerLoyalty={canRoleAction('customers', 'customer_loyalty_points')} canViewCustomerLoans={isOwnerAccount || canRoleAction('customers', 'view_customer_loans') || canRoleAction('customers', 'add_edit_customer')} canCreateCustomerLoan={isOwnerAccount || canRoleAction('customers', 'create_customer_loan') || canRoleAction('customers', 'add_edit_customer')} canReturnCustomerLoan={isOwnerAccount || canRoleAction('customers', 'return_customer_loan') || canRoleAction('customers', 'add_edit_customer')} canEditCustomerLoan={isOwnerAccount || canRoleAction('customers', 'edit_customer_loan') || canRoleAction('customers', 'add_edit_customer')} canDeleteCustomerLoan={isOwnerAccount || canRoleAction('customers', 'delete_customer_loan')} canManageCustomerDebtLimit={canRoleAction('customers', 'customer_debt_limit') || canRoleAction('debt', 'manage_debt_limit_followup')} canViewCustomerDebtLimitAlerts={canRoleAction('customers', 'view_customer_debt_limit_alerts') || canRoleAction('debt', 'view_debt_limit_alerts')} canViewCustomerPhone={isOwnerAccount || canRoleAction('customers', 'view_customer_phone')} canCopyCustomerPhone={isOwnerAccount || canRoleAction('customers', 'copy_customer_phone')} canCallCustomerPhone={isOwnerAccount || canRoleAction('customers', 'call_customer_phone')} canViewCustomerLocation={isOwnerAccount || canRoleAction('customers', 'view_customer_location')} canCopyCustomerLocation={isOwnerAccount || canRoleAction('customers', 'copy_customer_location')} canOpenCustomerMaps={isOwnerAccount || canRoleAction('customers', 'open_customer_maps')} canEditCustomerPhoneAddress={isOwnerAccount || canRoleAction('customers', 'edit_customer_phone_address')} canEditCustomerLocation={isOwnerAccount || canRoleAction('customers', 'edit_customer_location')} canViewCustomerDebt={isOwnerAccount || canRoleAction('customers', 'view_customer_debt') || canRoleAction('debt', 'view_debt') || canRoleAction('debt', 'view_all_debt') || canRoleAction('debt', 'view_assigned_debt')} canViewCustomerStats={isOwnerAccount || canRoleAction('customers', 'view_customer_stats')} canViewCustomerOrderHistory={isOwnerAccount || canRoleAction('customers', 'view_customer_order_history')} canViewCustomerPaymentHistory={isOwnerAccount || canRoleAction('customers', 'view_customer_payment_history')} searchStore={customerSearchStore} searchKeyword={customerSearchKeyword} setSearchKeyword={setCustomerSearchKeyword} showSearchBox={customerSearchOpen} setShowSearchBox={setCustomerSearchOpen} showFilterPanel={customerFilterOpen} setShowFilterPanel={setCustomerFilterOpen} quickActionIntent={activeTab === 'customers' ? quickActionIntent : null} onQuickActionHandled={handleQuickActionHandled} searchInHeader />;
       case 'order_requests': return shouldShowOrderRequestSetup ? renderMissingSalesSetupGuide('order_requests', { type: 'create_order_request' }, 'Chuẩn bị dữ liệu để lên đơn đặt', 'Cần có khách hàng và sản phẩm trước khi lên đơn đặt hàng. App sẽ dẫn bạn tạo nhanh rồi quay lại đây.') : <OrderRequestView requestCacheReady={hasRetainedModuleSources({tenantId:currentUser?.companyId,ownerKey:currentReadOwnerKey,state:serverConfirmedCollectionState,collections:['customers','products','orderRequests','employees']})} dispatchCacheReady={hasRetainedModuleSources({tenantId:currentUser?.companyId,ownerKey:currentReadOwnerKey,state:serverConfirmedCollectionState,collections:['warehouseDispatches']})} onDispatchDemandChange={onRequestDispatchDemandChange} requestDataReady={areHomeSourcesCommitted({tenantId:currentUser?.companyId,state:serverConfirmedCollectionState,collections:['customers','products','orderRequests','employees']})} dispatchDataReady={areHomeSourcesCommitted({tenantId:currentUser?.companyId,state:serverConfirmedCollectionState,collections:['warehouseDispatches']})} employee={employee} employees={employees} customers={customers} products={products} orderRequests={orderRequests} warehouseDispatches={warehouseDispatches} onAddOrderRequest={onAddOrderRequest} onEditOrderRequest={onEditOrderRequest} onDeleteOrderRequest={onDeleteOrderRequest} onEditCustomer={onEditCustomer} onGetCustomerProductPreference={onGetCustomerProductPreference} onSaveCustomerProductPreference={onSaveCustomerProductPreference} onSyncCustomerFixedProductDefaults={onSyncCustomerFixedProductDefaults} headerPanel={orderRequestHeaderPanel} onCloseHeaderPanel={() => setOrderRequestHeaderPanel(null)} canViewAllOrderRequests={canRoleAction('order_requests', 'view_all_order_requests')} canCreateOrderRequest={canRoleAction('order_requests', 'create_order_request')} canEditOrderRequest={canRoleAction('order_requests', 'edit_order_request')} canEditOrderRequestQuantityUnit={canRoleAction('order_requests', 'edit_order_request_quantity_unit')} canEditOrderRequestSizePrice={canRoleAction('order_requests', 'edit_order_request_size_price')} canDeleteOrderRequest={canRoleAction('order_requests', 'delete_order_request')} canSetOrderRequestDeposit={canRoleAction('order_requests', 'set_order_request_deposit')} canEditOrderRequestDeposit={canRoleAction('order_requests', 'edit_order_request_deposit')} canShareOrderRequestSheet={canRoleAction('order_requests', 'share_order_request_sheet')} canFilterOrderRequests={canRoleAction('order_requests', 'filter_order_requests')} quickActionIntent={activeTab === 'order_requests' ? quickActionIntent : null} onQuickActionHandled={handleQuickActionHandled} />;
       case 'warehouse_import':
         if (shouldShowMissingWorkflowSetup({ canCreate: isOwnerAccount || hasCompanyRolePermissionAction({ company: currentCompany, employee, currentUser }, 'warehouse_import', 'create_warehouse_import'), dataReady: workflowDataReadiness.products, hasProducts: hasWorkflowProductData, requiresCustomers: false })) {
@@ -24690,7 +24708,7 @@ return <AttendanceView currentEmployee={employee} isCompanyAccount={isCompanyAcc
 case 'asset_management': return <AssetManagementView readIdentity={currentReadOwnerKey} employee={employee} employees={employees} assets={assets} assetCostLogs={assetCostLogs} assetExpenses={assetExpenses} onAddAsset={(data) => onAddAsset?.(employee?.id || 'asset', data)} onEditAsset={(id, data) => onEditAsset?.(id, data, employee?.id || 'asset')} onDeleteAsset={onDeleteAsset} onAddAssetCostLog={(data) => onAddAssetCostLog?.(employee?.id || 'asset', data)} onEditAssetCostLog={(id, data) => onEditAssetCostLog?.(id, data, employee?.id || 'asset')} onDeleteAssetCostLog={onDeleteAssetCostLog} canViewAssets={canRoleAction('asset_management', 'view_assets')} canCreateAsset={canRoleAction('asset_management', 'create_asset')} canEditAsset={canRoleAction('asset_management', 'edit_asset')} canDeleteAsset={canRoleAction('asset_management', 'delete_asset')} canManageAssetHandover={canRoleAction('asset_management', 'manage_asset_handover')} canViewAssetCostLogs={canRoleAction('asset_management', 'view_asset_cost_logs')} canCreateAssetCostLog={canRoleAction('asset_management', 'create_asset_cost_log')} canEditAssetCostLog={canRoleAction('asset_management', 'edit_asset_cost_log')} canDeleteAssetCostLog={canRoleAction('asset_management', 'delete_asset_cost_log')} canUploadAssetCostImages={canRoleAction('asset_management', 'upload_asset_cost_images')} canViewAssetDashboard={canRoleAction('asset_management', 'view_asset_dashboard')} canViewAssetWarnings={canRoleAction('asset_management', 'view_asset_warnings')} canViewDriverAssetScore={canRoleAction('asset_management', 'view_driver_asset_score')} />;
       case 'delivery_reports':
         return <DeliveryReportView employee={employee} customers={customers} products={products} orderRequests={orderRequests} orders={orders} payments={payments} warehouseImports={warehouseImports} warehouseDispatches={warehouseDispatches} deliveryReports={deliveryReports} expenses={expenses} assets={assets} assetCostLogs={assetCostLogs} onAddDeliveryReport={(data) => onAddDeliveryReport?.(employee?.id || 'driver', data)} onUpdateDeliveryReport={onUpdateDeliveryReport} onSaveDeliveryCommand={(command) => onSaveDeliveryCommand(employee?.id || 'driver', command)} onEditOrder={onEditOrder} onAddPayment={onAddPayment} onAddExpense={(data) => onAddExpense(employee?.id || 'driver', data)} onAddAssetCostLog={(data) => onAddAssetCostLog?.(employee?.id || 'driver', data)} onEditAssetCostLog={(id, data) => onEditAssetCostLog?.(id, data, employee?.id || 'driver')} canViewDeliveryReports={hasCompanyRolePermissionAction({ company: currentCompany, employee, currentUser }, 'delivery_reports', 'view_delivery_reports')} canCreateDeliveryReport={hasCompanyRolePermissionAction({ company: currentCompany, employee, currentUser }, 'delivery_reports', 'create_delivery_report')} canEditDeliveryReport={hasCompanyRolePermissionAction({ company: currentCompany, employee, currentUser }, 'delivery_reports', 'edit_delivery_report')} canDeleteDeliveryReport={hasCompanyRolePermissionAction({ company: currentCompany, employee, currentUser }, 'delivery_reports', 'delete_delivery_report')} canRecordDeliveryIncome={canRoleAction('delivery_reports', 'record_delivery_income') || canRoleAction('finance', 'create_income')} canRecordDeliveryExpense={canRoleAction('delivery_reports', 'record_delivery_expense') || canRoleAction('finance', 'create_expense')} canCreateAssetCostLog={canRoleAction('asset_management', 'create_asset_cost_log')} canEditAssetCostLog={canRoleAction('asset_management', 'edit_asset_cost_log')} />;
-      case 'orders': return shouldShowMissingWorkflowSetup({ canCreate: canQuickCreateOrder, dataReady: workflowDataReadiness.sales, hasCustomers: hasWorkflowCustomerData, hasProducts: hasWorkflowProductData }) ? renderMissingSalesSetupGuide('orders', { type: 'create_order' }, 'Chuẩn bị dữ liệu để tạo đơn hàng', 'Cần có khách hàng và sản phẩm trước khi tạo hóa đơn. App sẽ dẫn bạn tạo nhanh rồi quay lại đây.') : <OrderManagementView warehouseSourcesReady={areHomeSourcesCommitted({tenantId:currentUser?.companyId,state:serverConfirmedCollectionState,collections:['orderRequests','warehouseDispatches','deliveryReports']})} onPrimaryReady={onOrderPrimaryReady} isAccounting={isAccounting} employee={employee} currentCompany={currentCompany} employees={employees} customers={customers} orders={orders} allCompanyOrders={allCompanyOrders} orderRequests={orderRequests} warehouseDispatches={warehouseDispatches} deliveryReports={deliveryReports} payments={payments} customerLedgerMap={orderReadLedgerMap} readIdentity={orderReadIdentity} products={products} zaloSendQueue={zaloSendQueue} onAddOrder={(...args)=>runOrderCreation(args,orderReadIdentity)} onEditOrder={(...args)=>runOrderMutation(onEditOrder,args)} onUpdateOrderInvoiceTemplate={(...args)=>runOrderMutation(onUpdateOrderInvoiceTemplate,args)} onApproveOrderZaloSend={(...args)=>runOrderMutation(onApproveOrderZaloSend,args)} onUpdateOrderZaloMessage={(...args)=>runOrderMutation(onUpdateOrderZaloMessage,args)} onSyncPayosPaymentStatus={(...args)=>runOrderMutation(onSyncPayosPaymentStatus,args)} onEnsureOrderPayosPayment={(...args)=>runOrderMutation(onEnsureOrderPayosPayment,args)} onToggleArchiveOrder={(...args)=>runOrderMutation(onToggleArchiveOrder,args)} onDeleteOrder={(...args)=>runOrderMutation(onDeleteOrder,args)} onAddPayment={(...args)=>runOrderMutation(onAddPayment,args)} onAddCustomer={(...args)=>runOrderMutation(onAddCustomer,args)} onAddExpense={(data) => runOrderMutation(onAddExpense,[employee?.id || 'admin',data])} onResolveDeliveryReportIssue={(...args)=>runOrderMutation(onResolveDeliveryReportIssue,args)} onOpenCustomerZaloLink={handleOpenCustomerZaloLink} canCreateManualOrder={canRoleAction('orders', 'create_manual_order')} canCreateOrderFromImage={canRoleAction('orders', 'create_order_from_image')} canCreateOrderFromWarehouse={canRoleAction('orders', 'create_order_from_warehouse')} canEditOrder={canRoleAction('orders', 'edit_order_items') || canRoleAction('orders', 'edit_order_quantity_price') || canRoleAction('orders', 'edit_order_paid_amount') || canRoleAction('orders', 'edit_order_fees')} canEditOrderQuantityPrice={canRoleAction('orders', 'edit_order_items') || canRoleAction('orders', 'edit_order_quantity_price')} canManageInvoiceTemplate={canRoleAction('settings', 'edit_company_profile') || canRoleAction('orders', 'edit_order_items')} canDeleteOrder={canRoleAction('orders', 'delete_order')} canSharePaymentQr={canRoleAction('orders', 'share_payment_qr')} canRecordOrderPayment={canRoleAction('finance', 'create_income') || canRoleAction('debt', 'record_payment') || canRoleAction('orders', 'edit_order_paid_amount')} canResolveDeliveryIssues={canRoleAction('delivery_reports', 'resolve_delivery_discrepancies')} canChargeLostDeliveryGoods={canRoleAction('delivery_reports', 'charge_lost_goods_salary')} searchStore={orderSearchStore} searchKeyword={orderSearchKeyword} setSearchKeyword={setOrderSearchKeyword} showSearchBox={orderSearchOpen} setShowSearchBox={setOrderSearchOpen} showFilterPanel={orderFilterOpen} setShowFilterPanel={setOrderFilterOpen} quickActionIntent={activeTab === 'orders' ? quickActionIntent : null} onQuickActionHandled={handleQuickActionHandled} />;
+      case 'orders': return quickActionIntent?.type !== 'open_order_detail' && shouldShowMissingWorkflowSetup({ canCreate: canQuickCreateOrder, dataReady: workflowDataReadiness.sales, hasCustomers: hasWorkflowCustomerData, hasProducts: hasWorkflowProductData }) ? renderMissingSalesSetupGuide('orders', { type: 'create_order' }, 'Chuẩn bị dữ liệu để tạo đơn hàng', 'Cần có khách hàng và sản phẩm trước khi tạo hóa đơn. App sẽ dẫn bạn tạo nhanh rồi quay lại đây.') : <OrderManagementView workspaceHeader orderDateSlot={orderDateSlot} orderSummarySlot={orderSummarySlot} warehouseSourcesReady={areHomeSourcesCommitted({tenantId:currentUser?.companyId,state:serverConfirmedCollectionState,collections:['orderRequests','warehouseDispatches','deliveryReports']})} onPrimaryReady={onOrderPrimaryReady} isAccounting={isAccounting} employee={employee} currentCompany={currentCompany} employees={employees} customers={customers} orders={orders} allCompanyOrders={allCompanyOrders} orderRequests={orderRequests} warehouseDispatches={warehouseDispatches} deliveryReports={deliveryReports} payments={payments} customerLedgerMap={orderReadLedgerMap} readIdentity={orderReadIdentity} products={products} zaloSendQueue={zaloSendQueue} onAddOrder={(...args)=>runOrderCreation(args,orderReadIdentity)} onEditOrder={(...args)=>runOrderMutation(onEditOrder,args)} onUpdateOrderInvoiceTemplate={(...args)=>runOrderMutation(onUpdateOrderInvoiceTemplate,args)} onApproveOrderZaloSend={(...args)=>runOrderMutation(onApproveOrderZaloSend,args)} onUpdateOrderZaloMessage={(...args)=>runOrderMutation(onUpdateOrderZaloMessage,args)} onSyncPayosPaymentStatus={(...args)=>runOrderMutation(onSyncPayosPaymentStatus,args)} onEnsureOrderPayosPayment={(...args)=>runOrderMutation(onEnsureOrderPayosPayment,args)} onToggleArchiveOrder={(...args)=>runOrderMutation(onToggleArchiveOrder,args)} onDeleteOrder={(...args)=>runOrderMutation(onDeleteOrder,args)} onAddPayment={(...args)=>runOrderMutation(onAddPayment,args)} onAddCustomer={(...args)=>runOrderMutation(onAddCustomer,args)} onAddExpense={(data) => runOrderMutation(onAddExpense,[employee?.id || 'admin',data])} onResolveDeliveryReportIssue={(...args)=>runOrderMutation(onResolveDeliveryReportIssue,args)} onOpenCustomerZaloLink={handleOpenCustomerZaloLink} canCreateManualOrder={canRoleAction('orders', 'create_manual_order')} canCreateOrderFromImage={canRoleAction('orders', 'create_order_from_image')} canCreateOrderFromWarehouse={canRoleAction('orders', 'create_order_from_warehouse')} canEditOrder={canRoleAction('orders', 'edit_order_items') || canRoleAction('orders', 'edit_order_quantity_price') || canRoleAction('orders', 'edit_order_paid_amount') || canRoleAction('orders', 'edit_order_fees')} canEditOrderQuantityPrice={canRoleAction('orders', 'edit_order_items') || canRoleAction('orders', 'edit_order_quantity_price')} canManageInvoiceTemplate={canRoleAction('settings', 'edit_company_profile') || canRoleAction('orders', 'edit_order_items')} canDeleteOrder={canRoleAction('orders', 'delete_order')} canSharePaymentQr={canRoleAction('orders', 'share_payment_qr')} canRecordOrderPayment={canRoleAction('finance', 'create_income') || canRoleAction('debt', 'record_payment') || canRoleAction('orders', 'edit_order_paid_amount')} canResolveDeliveryIssues={canRoleAction('delivery_reports', 'resolve_delivery_discrepancies')} canChargeLostDeliveryGoods={canRoleAction('delivery_reports', 'charge_lost_goods_salary')} searchStore={orderSearchStore} searchKeyword={orderSearchKeyword} setSearchKeyword={setOrderSearchKeyword} showSearchBox={orderSearchOpen} setShowSearchBox={setOrderSearchOpen} showFilterPanel={orderFilterOpen} setShowFilterPanel={setOrderFilterOpen} quickActionIntent={activeTab === 'orders' ? quickActionIntent : null} onQuickActionHandled={handleQuickActionHandled} />;
       case 'debt': return <DebtManagementView sourceFresh={mainLedgerReady} searchStore={debtSearchStore} isAccounting={isAccounting} isDriver={isDriver} employee={employee} customers={customers} orders={orders} payments={payments} expenses={expenses} onAddRepayment={(data) => runDebtMutation(onAddExpense,[employee.id,data])} canRecordRepayment={isOwnerAccount || canRoleAction('finance', 'create_expense')} warehouseImports={warehouseImports} employees={employees} onAddPayment={(...args)=>runDebtMutation(onAddPayment,args)} onDeletePayment={(...args)=>runDebtMutation(onDeletePayment,args)} canViewAllDebt={canRoleAction('debt', 'view_all_debt')} canViewAssignedDebt={canRoleAction('debt', 'view_assigned_debt')} canRecordPayment={canRoleAction('debt', 'record_payment')} canEditDebt={canRoleAction('debt', 'edit_debt') || canRoleAction('debt', 'edit_order_payment_from_debt')} canDeleteDebt={canRoleAction('debt', 'delete_debt') || canRoleAction('debt', 'edit_payment_history')} focusCustomerId={debtFocusCustomerId} onFocusCustomerHandled={() => setDebtFocusCustomerId('')} searchKeyword={debtSearchKeyword} setSearchKeyword={setDebtSearchKeyword} showSearchBox={debtSearchOpen} setShowSearchBox={setDebtSearchOpen} showFilterPanel={debtFilterOpen} setShowFilterPanel={setDebtFilterOpen} />;
       case 'bank_payments':
         if (!hasWorkflowSepayConfig) {
@@ -25062,7 +25080,7 @@ case 'asset_management': return <AssetManagementView readIdentity={currentReadOw
   };
 
   return (
-  <AppShell ref={appShellRef} onPointerDownCapture={handleWorkspacePointerIntent} onKeyDownCapture={handleWorkspaceKeyboardIntent} data-hd-instant-shell="staff" data-active-tab={activeTab} data-mobile-template={MOBILE_TEMPLATE_TABS.has(activeTab) || undefined} className={`mobile-app-shell hd-app-shell hd-shell--staff flex h-screen w-full flex-col overflow-hidden ${isSidebarCollapsed ? 'hd-navigation-collapsed' : ''}`}>
+  <AppShell ref={appShellRef} onPointerDownCapture={handleWorkspacePointerIntent} onKeyDownCapture={handleWorkspaceKeyboardIntent} data-hd-instant-shell="staff" data-order-workspace={activeTab === 'orders' || undefined} data-customer-profile-view={activeTab === 'customers' && Boolean(customerDetailTitle) || undefined} data-customer-directory-view={activeTab === 'customers' && !customerDetailTitle || undefined} data-active-tab={activeTab} data-mobile-template={MOBILE_TEMPLATE_TABS.has(activeTab) || undefined} className={`mobile-app-shell hd-app-shell hd-shell--staff flex h-screen w-full flex-col overflow-hidden ${isSidebarCollapsed ? 'hd-navigation-collapsed' : ''}`}>
       <ZaloDispatcherRuntime
         currentCompany={currentCompany}
         customers={customers}
@@ -25319,7 +25337,9 @@ case 'asset_management': return <AssetManagementView readIdentity={currentReadOw
       )}
 
       <HDNavigation className="hd-app-navigation absolute bottom-0 left-0 right-0 bg-white border-t border-gray-100 z-40 pb-safe shadow-[0_-4px_10px_rgba(0,0,0,0.03)]">
-        <InstantHomeNavigation className="mobile-footer-nav" active={activeTab==='executive_dashboard'?'reports':activeTab} onNavigate={setActiveTab} onSettings={()=>setActiveTab('settings')} onReport={tabPermissions.executive_dashboard?()=>{onHomeReportRequested?.();setActiveTab('executive_dashboard');}:undefined} quickActions={showFloatingQuickActionButton?quickActionItems:mobileContextualQuickActionItems} onQuickAction={handleQuickActionSelect}/>
+        <InstantHomeNavigation className="mobile-footer-nav" active={activeTab==='executive_dashboard'?'reports':activeTab} onNavigate={setActiveTab} onSettings={()=>setActiveTab('settings')} onReport={tabPermissions.executive_dashboard?()=>{onHomeReportRequested?.();setActiveTab('executive_dashboard');}:undefined} createLabel={activeTab === 'orders' ? 'Tạo đơn' : undefined}
+          onQuickCreate={activeTab === 'orders' && canQuickCreateOrder ? () => handleQuickActionSelect(quickActionItems.find(item => item.id === 'quick_create_order')) : undefined}
+          quickActions={activeTab === 'orders' ? [] : showFloatingQuickActionButton ? quickActionItems : mobileContextualQuickActionItems} onQuickAction={handleQuickActionSelect}/>
         <DesktopSidebarGroups
           footerUsageKey={footerUsageKey} activeTab={activeTab} setActiveTab={setActiveTab}
           isAccounting={isAccounting} isDriver={isDriver} isOwnerAccount={isOwnerAccount}
@@ -48383,13 +48403,10 @@ function DebtManagementView({ sourceFresh=true, searchStore = null, isAccounting
     return value;
   }, [customers, debtLedgerIndex, employees, debtDirectoryScope]);
 
-  const accessibleCustomers = useMemo(() => customerLedgers.filter(customer => {
-    if (customer.isArchived) return false;
-    if (canViewAllDebtRecords) return true;
-    if (!canViewAssignedDebtRecords) return false;
-    if (isDriver) return (customer.allowedDriverIds || []).includes(employee?.id);
-    return customer.empId === employee?.id;
-  }), [customerLedgers, canViewAllDebtRecords, canViewAssignedDebtRecords, isDriver, employee?.id]);
+  const accessibleCustomers = useMemo(() => customerLedgers.filter(customer => canViewCustomerDebtRecord(customer, {
+    canViewAll: canViewAllDebtRecords, canViewAssigned: canViewAssignedDebtRecords,
+    isDriver, employeeId: employee?.id,
+  })), [customerLedgers, canViewAllDebtRecords, canViewAssignedDebtRecords, isDriver, employee?.id]);
 
   const selectedCustomerLive = useMemo(
     () => accessibleCustomers.find(customer => customer.id === selectedCustomerId) || null,
@@ -48631,11 +48648,6 @@ function DebtManagementView({ sourceFresh=true, searchStore = null, isAccounting
       return;
     }
 
-    const sourceType = newPayment.method === 'Tiền mặt'
-      ? (isDriver ? 'driver_cash' : 'accounting_cash')
-      : 'customer_transfer';
-    const collectorName = employee?.name || employee?.displayName || 'Người thu';
-    const sourceLabel = newPayment.method === 'Tiền mặt' ? 'Thu tiền mặt' : 'Khách chuyển khoản';
     const matchedOrder = paymentTargetOrderId
       ? (selectedCustomer.ledger?.orders || []).find(order => order.id === paymentTargetOrderId)
       : null;
@@ -48662,31 +48674,10 @@ function DebtManagementView({ sourceFresh=true, searchStore = null, isAccounting
         resetPaymentDraft();
         return;
       }
-      const result = await onAddPayment({
-        clientMutationId: newPayment.clientMutationId,
-        customerId: selectedCustomer.id,
-        amount: paymentAmount,
-        date: newPayment.date,
-        method: newPayment.method,
-        note: matchedOrderCode ? `Thu nợ ${matchedOrderCode}` : 'Thu công nợ',
-        bankContent: matchedOrderCode ? `TT ${matchedOrderCode}` : '',
-        referenceCode: matchedOrderCode,
-        matchedOrderId: matchedOrder?.id || '',
-        matchedOrderCode,
-        sourceOrderId: matchedOrder?.id || '',
-        allocateOldestFirst: !matchedOrder,
-        allocationMode: matchedOrder ? 'matched_order_first' : 'oldest_first',
-        sourceType: matchedOrder ? 'debt_order_payment' : sourceType,
-        sourceLabel: matchedOrder
-          ? (newPayment.method === 'Tiền mặt' ? 'Thu nợ tiền mặt tại sổ nợ' : 'Thu nợ chuyển khoản tại sổ nợ')
-          : sourceLabel,
-        empId: employee?.id || '',
-        createdByEmpId: employee?.id || '',
-        collectorEmpId: employee?.id || '',
-        collectedByEmpId: employee?.id || '',
-        collectorName,
-        collectedByName: collectorName
-      });
+      const result = await onAddPayment(buildDebtReceiptPayment({
+        customerId: selectedCustomer.id, amount: paymentAmount, draft: newPayment, employee, isDriver,
+        matchedOrderId: matchedOrder?.id || '', matchedOrderCode,
+      }));
 
       if (!result) throw new Error('Chưa nhận được xác nhận tiếp nhận khoản thu.');
       setDebtPaymentStatus(result.queued ? 'Đã lưu tạm khoản thu. Đang đồng bộ, chưa xác nhận từ máy chủ.' : 'Đã ghi nhận khoản thu.');
@@ -48856,6 +48847,7 @@ function DebtManagementView({ sourceFresh=true, searchStore = null, isAccounting
 
   if (selectedCustomer) {
     const { ledger } = selectedCustomer;
+    const canCollectTotalDebt = canRecordCustomerPayment && ledger.currentDebt > 0 && !(ledger.creditBalance > 0);
     const debtOrdersInRange = (ledger.orders || []).filter(order => {
       if (!debtDateRange) return true;
       const orderDateKey = getDateKeyFromAnyValue(order.date || order.createdAt || order.updatedAt || getEntityTimestamp(order));
@@ -48902,6 +48894,11 @@ function DebtManagementView({ sourceFresh=true, searchStore = null, isAccounting
         </div>
 
         <div className="hd-debt-detail-share" data-debt-actions="true">
+          {canCollectTotalDebt && (
+            <button type="button" onClick={() => openPaymentModal()} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-800">
+              <Wallet size={16} aria-hidden="true" /> Thu nợ tổng
+            </button>
+          )}
           <DebtBalanceShareButton key={selectedCustomer.id} customer={selectedCustomer} shareText={shareTextContent} />
         </div>
 
@@ -49088,7 +49085,8 @@ function DebtManagementView({ sourceFresh=true, searchStore = null, isAccounting
           </section>
         )}
 
-        <div className="hd-template-sticky-actions hd-debt-detail-footer">
+        {!canCollectTotalDebt && (
+          <div className="hd-template-sticky-actions hd-debt-detail-footer">
             {(ledger.creditBalance > 0 ? canRecordRepayment : canRecordCustomerPayment) ? (
               <button type="button" onClick={() => openPaymentModal()} className="min-h-12 min-w-0 px-3 py-2 rounded-lg text-sm font-bold text-white flex justify-center items-center gap-2 bg-blue-600 hover:bg-blue-700">
                 <Wallet size={18} className="shrink-0"/> <span>{ledger.creditBalance > 0 ? 'Ghi nhận khoản chi trả nợ' : 'Ghi nhận khoản thu'}</span>
@@ -49098,39 +49096,19 @@ function DebtManagementView({ sourceFresh=true, searchStore = null, isAccounting
                 {ledger.creditBalance > 0 ? 'Tài khoản này chưa được cấp quyền ghi nhận khoản chi. Hãy báo kế toán hoặc chủ doanh nghiệp xác nhận.' : 'Tài khoản này chưa được cấp quyền ghi nhận thu nợ. Nếu đã nhận tiền, hãy báo kế toán hoặc chủ doanh nghiệp xác nhận trên hệ thống.'}
               </div>
             )}
-        </div>
+          </div>
+        )}
 
         {showPaymentModal && (newPayment.kind === 'repayment' ? canRecordRepayment : canRecordCustomerPayment) && (
-          <div className="hd-modal-layer fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4" data-hd-modal-root="true">
-            <div className="hd-modal-surface bg-white rounded-2xl p-5 w-full max-w-sm" role="dialog" aria-modal="true" aria-label="Ghi nhận thanh toán">
-              <h3 className="font-bold text-lg mb-1">{newPayment.kind === 'repayment' ? 'Ghi nhận khoản chi trả nợ' : paymentTargetOrder ? 'Thu nợ đơn hàng' : 'Ghi nhận thanh toán'}</h3>
-              {paymentTargetOrder && (
-                <p className="mb-4 text-xs font-semibold text-blue-600">
-                  {getLedgerOrderDisplayCode(paymentTargetOrder)} • Còn nợ {formatCurrency(paymentTargetOrder.outstandingAmount || 0)} đ
-                </p>
-              )}
-              {!paymentTargetOrder && <div className="mb-4" />}
-              <form onSubmit={handlePaymentSubmit} className="min-h-0 flex flex-col">
-                <div className="hd-modal-body space-y-3">
-                <input required type="tel" value={formatInputCurrency(newPayment.amount)} onChange={e=>setNewPayment({...newPayment, amount: parseInputCurrency(e.target.value)})} className="w-full border p-3 rounded-xl text-lg font-bold text-emerald-600 outline-none" placeholder="Số tiền (VNĐ)" />
-                <select value={newPayment.method} onChange={e=>setNewPayment({...newPayment, method: e.target.value})} className="w-full border p-3 rounded-xl text-sm bg-white outline-none">
-                  <option value="Tiền mặt">Tiền mặt</option>
-                  <option value="Chuyển khoản">Chuyển khoản</option>
-                </select>
-                <input type="date" value={newPayment.date} onChange={e=>setNewPayment({...newPayment, date: e.target.value})} className="w-full border p-3 rounded-xl text-sm bg-white outline-none" />
-                <div className="rounded-xl border border-emerald-100 bg-emerald-50 px-3 py-3">
-                  <p className="text-[10px] font-black uppercase tracking-wide text-emerald-600">{newPayment.kind === 'repayment' ? 'Người chi' : 'Người thu'}</p>
-                  <p className="mt-1 text-sm font-black text-emerald-800">{employee?.name || employee?.displayName || 'Tài khoản đang đăng nhập'}</p>
-                </div>
-                {debtPaymentStatus && <p role="status" className="text-sm text-rose-700">{debtPaymentStatus}</p>}
-                </div>
-                <div className="hd-modal-actions flex gap-2 mt-4">
-                  <button type="button" disabled={isSavingDebtPayment} onClick={resetPaymentDraft} className="flex-1 bg-gray-100 py-3 rounded-xl text-gray-700 font-bold">Hủy</button>
-                  <button type="submit" disabled={isSavingDebtPayment||!sourceFresh} className="flex-1 bg-emerald-500 text-white py-3 rounded-xl font-bold">{!sourceFresh?'Đang xác minh đối chiếu…':isSavingDebtPayment ? 'Đang lưu...' : newPayment.kind === 'repayment' ? 'Xác nhận chi trả nợ' : 'Xác nhận thu'}</button>
-                </div>
-              </form>
-            </div>
-          </div>
+          <DebtPaymentDialog
+            heading={newPayment.kind === 'repayment' ? 'Ghi nhận khoản chi trả nợ' : paymentTargetOrder ? 'Thu nợ đơn hàng' : canCollectTotalDebt ? 'Thu nợ tổng' : 'Ghi nhận thanh toán'}
+            detail={paymentTargetOrder
+              ? `${getLedgerOrderDisplayCode(paymentTargetOrder)} • Còn nợ ${formatCurrency(paymentTargetOrder.outstandingAmount || 0)} đ`
+              : newPayment.kind === 'receipt' && canCollectTotalDebt ? `Còn phải thu ${formatCurrency(ledger.currentDebt)} đ` : ''}
+            payment={newPayment} onChange={setNewPayment} onSubmit={handlePaymentSubmit} onClose={resetPaymentDraft}
+            saving={isSavingDebtPayment} ready={sourceFresh} status={debtPaymentStatus}
+            collectorName={employee?.name || employee?.displayName} formatAmount={formatInputCurrency} parseAmount={parseInputCurrency}
+          />
         )}
       </div>
     );
