@@ -32,15 +32,20 @@ jobs:
             cUxQq2l77zUhDCQEreu9A96MBZJopYfg5WNWsrLBZArPjtYAspQ+4kkA/qmB0WyR
             wOCqgEh4n/8tZa/8zW9kAYQul9xVxWQaSsuZwxE8ioe9AgMBAAE=
             -----END PUBLIC KEY-----
-          REMOTE_PROBE: |
-            import os,json,pathlib
+          REMOTE_PROBE: |-
+            import os,json,pathlib,tarfile
             base=pathlib.Path('/var/www/hd-manager')
             current=(base/'current').resolve(strict=True)
             assert current.is_relative_to(base/'releases'), 'UNKNOWN_ACTIVE_RELEASE'
             active=json.loads((current/'version.json').read_text())['buildId']
-            measure=lambda p: {'ordinaryFreeBytes':os.statvfs(p).f_bavail*os.statvfs(p).f_frsize,'physicalFreeBytes':os.statvfs(p).f_bfree*os.statvfs(p).f_frsize,'filesystem':os.stat(p).st_dev}
-            active_size=sum(p.stat().st_size for p in current.rglob('*') if p.is_file() and not p.is_symlink())
-            print(json.dumps({'active':active,'activeSize':active_size,'release':measure(base),'backups':measure('/var/backups'),'staging':measure('/var/tmp')}))
+            assert active=='0dad4c7d9274fb67bdc0f9bcdd91627cc582c719', 'ACTIVE_CHANGED'
+            class CountBytes:
+                def __init__(self): self.size=0
+                def write(self,data): self.size+=len(data); return len(data)
+            sink=CountBytes()
+            with tarfile.open(name='frontend-original.tar.gz',fileobj=sink,mode='w:gz',dereference=False) as tar: tar.add(current,arcname='.')
+            stat=os.statvfs(base)
+            print(json.dumps({'active':active,'compressedBackupBytes':sink.size,'ordinaryFreeBytes':stat.f_bavail*stat.f_frsize,'physicalFreeBytes':stat.f_bfree*stat.f_frsize}))
         run: |-
           node --input-type=module <<'HD_CAPACITY_CHECK'
           import fs from 'node:fs';
