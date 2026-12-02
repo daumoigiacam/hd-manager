@@ -92,15 +92,13 @@ test('actual loyalty callback writes identical complete snapshots with indexed a
     approvalStatus: i % 7 === 0 ? 'pending_handover' : 'approved' }));
   const orderRequests = orders.map((r,i) => ({ id:`r${i}`,customerId:r.customerId,source:i%3?'customer_portal':'employee',isArchived:i%11===0 }));
   const warehouseDispatches = orders.map((r,i) => ({ id:`d${i}`,customerId:r.customerId,sourceOrderRequestIds:[`r${i}`],isArchived:i%23===0 }));
-  const customerPoints = [{ id:'customer_points_c0',companyId:'fixture-company',customer_id:'c0',bonus_points:7,used_points:3,available_points:2,pointHistory:[{id:'previous'}] }];
+  const customerPoints = [{ id:'customer_points_c0',customer_id:'c0',bonus_points:7,used_points:3,available_points:2,pointHistory:[{id:'previous'}] }];
   const fixedEpoch = Date.parse('2026-10-31T04:00:00Z');
   class FixtureDate extends Date { constructor(...args) { super(...(args.length ? args : [fixedEpoch])); } static now() { return fixedEpoch; } }
   const run = async (choose, conditions, options) => {
-    const records = new Map(customerPoints.map(record => [record.id, record]));
-    const writes = [], db = Symbol('fixture-firestore');
+    let state = customerPoints.slice(); const writes = [], remembered = [];
     const callback = appFunction('syncCustomerLoyaltyPoints', {
       firebaseUser:{uid:'fixture'},myCompanyId:'fixture-company',currentUser:{id:'fixture-user'},currentCompany:{},
-      auth:{currentUser:{uid:'fixture'}},activeTenantScopeRef:{current:'fixture-company'},db,appId:'test-app',
       customers,customerPoints,orders,payments,orderRequests,warehouseDispatches,
       selectCustomerHistoryRows:choose,buildCustomerLedger:ledger(choose),
       getEffectiveCustomerLoyaltySettings:()=>({enabled:true,earnAmountPerPoint:1000,redeemValuePerPoint:100,eligibilityConditions:conditions}),
@@ -108,26 +106,11 @@ test('actual loyalty callback writes identical complete snapshots with indexed a
       isActiveCustomerLoyaltyOrder,evaluateCustomerLoyaltyOrder,calculateLoyaltyPoints,hasLoyaltySnapshotChanges,
       getTodayString:()=>'2026-10-31',getDateKeyFromAnyValue:dateAdapters.getDateKeyFromAnyValue,
       parseLooseMoneyValue:value=>Number(value)||0,roundMoneyValue:Math.round,Date:FixtureDate,
-      doc(database, ...segments) {
-        assert.equal(database, db);
-        assert.deepEqual(segments.slice(0,-1), ['artifacts','test-app','public','data','customer_points']);
-        return segments.at(-1);
-      },
-      runTransaction(database, update) {
-        assert.equal(database, db);
-        return update({
-          get: async id => ({exists:()=>records.has(id),data:()=>records.get(id)}),
-          set(id, next, options) {
-            assert.deepEqual(options, {merge:true});
-            writes.push([id,next]);
-            records.set(id, {...records.get(id),...next});
-          },
-        });
-      },
+      setRawCustomerPoints:update=>{state=update(state);},rememberRecentLocalWrite:(...args)=>remembered.push(args),
+      saveDataDocument:async(...args)=>{writes.push(args);return true;},
     }, {memoCallback:true,scope:'App'});
     for(const customer of customers) assert.equal(await callback(customer.id,options),true);
-    assert.equal(writes.length, customers.length);
-    return {state:[...records.values()],writes};
+    return {state,writes,remembered};
   };
   for(const conditions of [{},{notOverdue:true,orderedViaHdManager:true,delivered:true},{withinCreditLimit:true,afterFifteenOrders:true}]) {
     const options={extraOrders:[{id:'extra',customerId:'c0',amount:8000,date:'2026-10-31',placedViaHdManager:true}],archivedOrderIds:['o0']};

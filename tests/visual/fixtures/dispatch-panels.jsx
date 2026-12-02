@@ -1,11 +1,11 @@
 import React, { useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import DispatchSearchPicker from '../../../src/features/warehouse/DispatchSearchPicker.jsx';
-import DispatchHistoryDialog from '../../../src/features/warehouse/DispatchHistoryDialog.jsx';
-import DispatchShortageDialog from '../../../src/features/warehouse/DispatchShortageDialog.jsx';
-import DispatchShortageList from '../../../src/features/warehouse/DispatchShortageList.jsx';
-import DispatchHistoryCalendar from '../../../src/features/warehouse/DispatchHistoryCalendar.jsx';
-import '../../../src/design-system/foundation.css';
+import DispatchSearchPicker from '../../../development/hd-manager/application/src/features/warehouse/DispatchSearchPicker.jsx';
+import DispatchHistoryDialog from '../../../development/hd-manager/application/src/features/warehouse/DispatchHistoryDialog.jsx';
+import DispatchShortageDialog from '../../../development/hd-manager/application/src/features/warehouse/DispatchShortageDialog.jsx';
+import DispatchShortageList from '../../../development/hd-manager/application/src/features/warehouse/DispatchShortageList.jsx';
+import DispatchHistoryCalendar from '../../../development/hd-manager/application/src/features/warehouse/DispatchHistoryCalendar.jsx';
+import '../../../development/hd-manager/application/src/design-system/foundation.css';
 
 function Fixture() {
   const inputRef = useRef(null);
@@ -30,7 +30,7 @@ function Fixture() {
       groups={Array.from({length: 5}, (_, i) => ({key: String(i), customerName: `Khách thiếu ${i}`, productLabels: ['VKM'], requestDateLabels: ['06/10/2026'], totalMissingLines: 1}))}
       onSelect={group => setAction(group.key)} requiredLines={5} dateLabel="06/10/2026" />
     <DispatchHistoryCalendar month={month.slice(5)} year={month.slice(0,4)} years={['2025','2026']}
-      summary={{totalDays: 1, totalLines: 2, totalWeight: 10}} onMonthChange={setMonth} onSelect={setAction} formatNumber={String}
+      onMonthChange={setMonth} onSelect={setAction}
       cells={Array.from({length: 35}, (_, i) => ({dateKey: `day-${i}`, dayNumber: i % 30 + 1, isCurrentMonth: i < 30, isWorkingDate: i === 5, group: i === 5 ? {totalLines: 2} : null}))} />
     {panel === 'history' && <DispatchHistoryDialog dateLabel="06/10/2026" customerCount={1} lineCount={1} weight={10}
       rows={historyRows} canShare canDelete exporting={busy} onClose={() => setPanel('')}

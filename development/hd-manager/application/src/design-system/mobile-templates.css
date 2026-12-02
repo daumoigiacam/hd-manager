@@ -397,13 +397,6 @@
   color: var(--hd-color-ink, #111827);
 }
 .hd-chat-create-actions .hd-chat-create-menu-item svg { flex-shrink: 0; color: #15803d; }
-@media (max-width: 767px) {
-  [data-mobile-template] .hd-dispatch-calendar { padding: 12px; border: 1px solid var(--template-line); border-radius: 18px; background: var(--template-paper); }
-  [data-mobile-template] .hd-dispatch-calendar-grid button { border: 0; border-radius: 11px; min-height: 48px; background: var(--template-soft); }
-  [data-mobile-template] .hd-dispatch-calendar-grid button[aria-current] { outline: 2px solid var(--template-green); outline-offset: -2px; }
-  [data-mobile-template] .hd-dispatch-form-save:not(:disabled) { background: var(--template-banner); }
-}
-
 .hd-request-calendar-controls {
   position: absolute;
   inset: 20px 70px auto auto;
@@ -418,7 +411,7 @@
   border-radius: 12px;
   background: var(--hd-color-surface-muted, #f3f4f6);
 }
-.hd-request-calendar-grid, .hd-request-steps {
+.hd-request-calendar-grid {
   display: grid;
   gap: 4px;
   text-align: center;
@@ -429,15 +422,6 @@
 .hd-request-calendar-grid > button[data-outside] { opacity: .6; }
 .hd-request-calendar-grid > button[aria-current] { color: #15803d; font-weight: 800; }
 .hd-request-calendar-grid > button[aria-pressed="true"] { color: white; background: #15803d; opacity: 1; }
-.hd-request-steps {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  padding: 8px 12px;
-  background: var(--hd-color-surface-muted, #f3f4f6);
-  font-size: 13px;
-  font-weight: 700;
-}
-.hd-request-steps li { padding: 6px; color: var(--hd-color-ink-soft, #475569); }
-.hd-request-steps [aria-current="step"] { color: #fff; background: #15803d; border-radius: 12px; }
 @media (max-width: 350px) {
   .hd-request-calendar-controls { position: static; justify-content: flex-end; }
 }
@@ -1485,14 +1469,6 @@
   }
   .hd-order-request-modal-panel > .hd-pdf-request-entry-title p + p { font-size: 13px; }
   .hd-order-request-modal-panel > .hd-pdf-request-entry-title button { color: white; background: #ffffff25; }
-  .hd-order-request-modal-panel > .hd-request-steps {
-    margin: 0;
-    padding: 0 12px 12px;
-    border-radius: 0 0 18px 18px;
-    background: var(--template-banner);
-  }
-  .hd-order-request-modal-panel > .hd-request-steps li { color: #fff; }
-  .hd-order-request-modal-panel > .hd-request-steps [aria-current="step"] { background: #ffffff30; font-weight: 750; }
   .hd-order-request-modal-panel :is(.hd-order-request-modal-actions > div, .hd-pdf-request-entry-actions) {
     display: grid;
     grid-template-columns: minmax(80px, 1fr) minmax(0, 2fr);
@@ -2092,4 +2068,3 @@
     background: #f5faf6;
   }
 }
-

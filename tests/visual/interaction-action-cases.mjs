@@ -754,7 +754,7 @@ export async function runInteractionActionCases({ page, navigate, measure, failu
     }
     await main.getByRole('heading', { name: 'Khách hàng 0', exact: true }).click();
     for (let i = 1; i <= 5; i++) {
-      await main.getByRole('button', { name: 'Ghi nhận khoản thu', exact: true }).click();
+      await main.getByRole('button', { name: 'Thu nợ tổng', exact: true }).click();
       const form = page.getByRole('dialog', { name: 'Ghi nhận thanh toán', exact: true });
       const amount = 1100 + i;
       await form.getByPlaceholder('Số tiền (VNĐ)', { exact: true }).fill(String(amount));

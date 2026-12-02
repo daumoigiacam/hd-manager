@@ -18,7 +18,7 @@ import './dispatch-table.css';
  * @property {boolean=} isMergedDispatchRow
  * @property {boolean=} __pendingFirebaseSync
  */
-/** @typedef {{ rows: DispatchTableRow[], rowSpan: number, driverName: string, customerName?: string, hasAssignedDriver: boolean, deliveryStatus: { label: string } }} DispatchTableGroup */
+/** @typedef {{ rows: DispatchTableRow[], rowSpan: number, driverName: string, customerName?: string, hasAssignedDriver: boolean, deliveryStatus: { key: string, label: string } }} DispatchTableGroup */
 /**
  * @typedef {Object} DispatchTableBodyProps
  * @property {DispatchTableGroup[]} visibleDispatchGroups
@@ -55,6 +55,7 @@ export default React.memo(/** @param {DispatchTableBodyProps} props */ function 
                   return (
                     <React.Fragment key={row.id}>
                     <tr
+                      data-continuation={shouldShowGroupCells ? undefined : true}
                       className={`hd-dispatch-table__row ${isPendingSync ? 'hd-dispatch-table__row--pending' : isSelectedEditorRow ? 'hd-dispatch-table__row--selected' : row.isMergedDispatchRow ? 'hd-dispatch-table__row--merged' : ''}`}
                     >
                       {shouldShowGroupCells && (
@@ -64,11 +65,13 @@ export default React.memo(/** @param {DispatchTableBodyProps} props */ function 
                           onClick={(event) => openDispatchCellEditor(row, 'assignedDriverId', event)}
                           disabled={isPendingSync || (!canEditDispatchCellField('assignedDriverId') && !canDelete)}
                           className="hd-dispatch-table__cell-button"
-                          title={canEditDispatchCellField('assignedDriverId') || canDelete ? 'Bấm để sửa người giao' : undefined}
+                          title={rowDriverName || undefined}
                           aria-label={`Sửa người giao phiếu xuất của ${group.customerName || row.customerName || 'khách hàng'}`}
                         >
                           {group.hasAssignedDriver && <span className="hd-dispatch-table__driver-name">{rowDriverName}</span>}
-                          {!group.hasAssignedDriver && <span className="hd-dispatch-table__delivery-status">Chưa giao</span>}
+                          <span className="hd-dispatch-table__delivery-status" data-status={group.deliveryStatus.key}>
+                            {group.deliveryStatus.label || 'Chưa giao'}
+                          </span>
                         </button>
                       </td>
                       )}
@@ -94,7 +97,7 @@ export default React.memo(/** @param {DispatchTableBodyProps} props */ function 
                           title={canEditDispatchCellField('productId') || canDelete ? 'Bấm để sửa loại hàng' : undefined}
                         >
                           <span className="block font-medium tracking-tight">{row.productShortName || getCompactProductName(null, row.productName || '')}</span>
-                          <span className="hd-dispatch-table__note" title={row.id}>Phiếu {row.id.slice(-8)}</span>
+                          <span className="hd-dispatch-table__note hd-dispatch-table__reference" title={row.id}>Phiếu {row.id.slice(-8)}</span>
                           {row.note && <span className="hd-dispatch-table__note">{row.note}</span>}
                           {isPendingSync && <span className="hd-dispatch-table__pending-label">Chờ máy chủ xác nhận</span>}
                         </button>
@@ -107,7 +110,7 @@ export default React.memo(/** @param {DispatchTableBodyProps} props */ function 
                           className="hd-dispatch-table__cell-button hd-dispatch-table__cell-button--quantity"
                           title={canEditDispatchCellField('pieceCount') || canDelete ? 'Bấm để sửa số lượng' : undefined}
                         >
-                          {getDispatchRowQuantity(row) > 0 ? `${formatNumber(getDispatchRowQuantity(row))} ${getDispatchRowQuantityUnit(row)}`.trim() : '-'}
+                          {getDispatchRowQuantity(row) > 0 ? `${formatNumber(getDispatchRowQuantity(row))} ${getDispatchRowQuantityUnit(row)}`.trim() : '–'}
                         </button>
                       </td>
                       <td className="hd-dispatch-table__cell hd-dispatch-table__cell--weight">
@@ -118,7 +121,7 @@ export default React.memo(/** @param {DispatchTableBodyProps} props */ function 
                           className="hd-dispatch-table__cell-button hd-dispatch-table__cell-button--weight"
                           title={canEditDispatchCellField('weightKg') ? 'Bấm để sửa từng lần cân' : undefined}
                         >
-                          {row.weightKg ? formatNumber(row.weightKg) : '--'}
+                          {row.weightKg ? `${formatNumber(row.weightKg)} kg` : '–'}
                         </button>
                       </td>
                     </tr>

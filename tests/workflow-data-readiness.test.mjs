@@ -127,6 +127,6 @@ test('App marks only server-backed reads as workflow-ready and gates all sales g
   assert.match(orderSetup[1], /dataReady: workflowDataReadiness\.sales,/);
   assert.match(orderSetup[1], /hasCustomers: hasWorkflowCustomerData,/);
   assert.match(orderSetup[1], /hasProducts: hasWorkflowProductData,/);
-  assert.match(appSource, /case 'orders': return quickActionIntent\?\.type !== 'open_order_detail' && shouldShowMissingWorkflowSetup\(/);
+  assert.match(appSource, /case 'orders': return shouldShowMissingWorkflowSetup\(/);
   assert.match(appSource, /dataReady: workflowDataReadiness\.sales/);
 });

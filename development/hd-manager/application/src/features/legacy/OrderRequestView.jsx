@@ -1042,6 +1042,7 @@ export function createOrderRequestView(runtime) {
   );
   const manualCustomerPickerKey = primaryDraft ? `customer:${primaryDraft.localId}` : '';
   const isManualCustomerPickerOpen = Boolean(manualCustomerPickerKey) && openDraftPicker === manualCustomerPickerKey;
+  const showManualOrderSteps = isManualSetupStage || isCompactManualDetailStage;
   const manualOrderStep = isCompactManualDetailStage ? 3 : primarySelectedCustomer && !isManualCustomerPickerOpen ? 2 : 1;
   const manualCustomerSearchKeyword = normalizeLookupText(manualCustomerQuery);
   const manualFilteredCustomers = useMemo(() => {
@@ -1887,17 +1888,21 @@ export function createOrderRequestView(runtime) {
   };
 
 
+  const buildCustomerDraftFields = (customerId, customer) => ({
+    customerId,
+    customerConfigBase: customer ? configScopeFingerprint(customer) : '',
+    customerSearch: customer ? getCustomerDisplayName(customer) : '',
+    ...getDefaultOrderRequestBranchRef(customer)
+  });
+
   const handleCustomerChange = (localId, customerId) => {
     const selectedCustomer = customerLookup.get(customerId);
     if (isEditingRequest && orderEditBaseRef.current) orderEditBaseRef.current.customerConfig = configScopeFingerprint(selectedCustomer || {});
-    const branchRef = getDefaultOrderRequestBranchRef(selectedCustomer);
+    const customerFields = buildCustomerDraftFields(customerId, selectedCustomer);
     const targetDraft = requestDrafts.find(draft => draft.localId === localId);
     if (!isEditingRequest && targetDraft?.customerId !== customerId) {
       updateDraft(localId, {
-        customerId,
-        customerConfigBase: selectedCustomer ? configScopeFingerprint(selectedCustomer) : '',
-        customerSearch: selectedCustomer ? getCustomerDisplayName(selectedCustomer) : '',
-        ...branchRef,
+        ...customerFields,
         items: [createDraftItem()],
       });
       setOpenDraftPicker(null);
@@ -1905,16 +1910,11 @@ export function createOrderRequestView(runtime) {
       return;
     }
     updateDraft(localId, (draft) => ({
-      customerId,
-      customerConfigBase: selectedCustomer ? configScopeFingerprint(selectedCustomer) : '',
-      customerSearch: selectedCustomer ? getCustomerDisplayName(selectedCustomer) : '',
-      branchId: branchRef.branchId,
-      branchName: branchRef.branchName,
-      branchAddress: branchRef.branchAddress,
+      ...customerFields,
       items: (draft.items || []).map((item) => {
         const product = productLookup.get(item.productId);
         if (!selectedCustomer || !product) return item;
-        const configSource = getCustomerBranchProductConfigSource(selectedCustomer, branchRef.branchId, activeProducts);
+        const configSource = getCustomerBranchProductConfigSource(selectedCustomer, customerFields.branchId, activeProducts);
         const customSize = getCustomerProductSize(configSource, product);
         const customAttribute = getCustomerProductAttribute(configSource, product);
         const attributeOptions = getProductAttributes(product);
@@ -2562,7 +2562,7 @@ export function createOrderRequestView(runtime) {
     });
   };
 
-  const openOrderRequestForm = () => {
+  const openOrderRequestForm = (customer = null) => {
     if (!canCreate) return;
     clearQuickProductSelectionLocks();
     stopOrderVoiceCapture();
@@ -2573,7 +2573,7 @@ export function createOrderRequestView(runtime) {
     setOrderFormStage('manual_setup');
     setEditingRequestId(null);
     resetInlineEditing();
-    setRequestDrafts([createDraft()]);
+    setRequestDrafts([createDraft(customer ? buildCustomerDraftFields(customer.id, customer) : {})]);
     setRequestError('');
     setRequestStatus('');
     setOpenDraftPicker(null);
@@ -2623,11 +2623,17 @@ export function createOrderRequestView(runtime) {
     setQuickProductSearch('');
   };
 
+  const requestedCustomerId = quickActionIntent?.customerId;
+  const requestedCustomer = requestedCustomerId ? customerLookup.get(requestedCustomerId) : null;
   useEffect(() => {
     if (quickActionIntent?.type !== 'create_order_request') return;
-    openOrderRequestForm();
+    if (requestedCustomerId && !requestedCustomer && !requestDataReady) return;
+    openOrderRequestForm(requestedCustomer);
+    if (requestedCustomerId && !requestedCustomer) {
+      setRequestError('Không tìm thấy khách hàng. Hãy chọn khách trước khi lên đơn.');
+    }
     onQuickActionHandled?.();
-  }, [quickActionIntent?.id, quickActionIntent?.requestedAt, quickActionIntent?.type]);
+  }, [quickActionIntent?.id, quickActionIntent?.requestedAt, quickActionIntent?.type, requestedCustomerId, requestedCustomer, requestDataReady]);
 
   const openManualOrderSetup = () => {
     stopOrderVoiceCapture();
@@ -3512,7 +3518,7 @@ export function createOrderRequestView(runtime) {
       <div className="hd-request-list bg-white">
         {canCreate && (
           <div className="hd-request-toolbar hd-request-creation">
-            <button type="button" onClick={openOrderRequestForm} className="hd-request-toolbar__create">Lên đơn</button>
+            <button type="button" onClick={() => openOrderRequestForm()} className="hd-request-toolbar__create">Lên đơn</button>
           </div>
         )}
         {!requestRowsReady ? (
@@ -3604,32 +3610,35 @@ export function createOrderRequestView(runtime) {
         <div className="hd-order-request-modal-layer hd-modal-layer fixed inset-0 z-[120] isolate bg-black/60 flex items-start justify-center px-2 pt-[calc(env(safe-area-inset-top)+0.25rem)] pb-[calc(env(safe-area-inset-bottom)+0.5rem)] sm:p-4" data-hd-modal-root="true" data-request-editing={isEditingRequest || undefined}>
           <div className="hd-order-request-modal-panel hd-modal-surface relative z-[121] flex min-h-0 w-full max-w-5xl flex-col bg-white rounded-[28px] shadow-2xl overflow-hidden" role="dialog" aria-modal="true" data-manual-order-step={isManualSetupStage ? 'products' : isCompactManualDetailStage ? 'review' : undefined} aria-label={isEditingRequest ? 'Chỉnh sửa đơn đặt hàng' : 'Lên đơn đặt hàng'}>
             {!isEditingRequest && (
-              <div className={`hd-pdf-request-entry-title shrink-0 border-b border-gray-100 flex items-start justify-between gap-4 ${(isCompactManualDetailStage || isManualSetupStage) ? 'px-4 py-2.5' : 'px-5 py-4'}`}>
-                <div className="min-w-0">
-                  <p className="text-[11px] uppercase tracking-[0.16em] font-bold text-emerald-600">Lên đơn đặt</p>
-                  {(isModeSelectionStage || orderEntryMode === 'voice') && (
-                    <p className="text-xs text-slate-500 mt-2">
-                      {isModeSelectionStage
-                        ? 'Chọn cách lên đơn để bắt đầu thao tác nhanh hơn.'
-                        : 'AI sẽ hỗ trợ nghe cả đơn và tự tách khách hàng, mặt hàng, size, số lượng và giá.'}
-                    </p>
-                  )}
-                </div>
-                <button type="button" onClick={closeOrderRequestForm} aria-label="Đóng biểu mẫu lên đơn" className={`${isCompactManualDetailStage ? 'h-8 w-8' : 'h-9 w-9'} rounded-full bg-slate-100 text-slate-500 flex items-center justify-center hover:bg-slate-200`}>
-                  <X size={16} />
+              <header className={showManualOrderSteps ? 'hd-request-step-header' : 'hd-pdf-request-entry-title shrink-0 border-b border-gray-100 flex items-start justify-between gap-4 px-5 py-4'}>
+                {showManualOrderSteps ? (
+                  <ol className="hd-request-steps" aria-label="Các bước lên đơn">
+                    {['Khách hàng', 'Chọn SP', 'Số lượng'].map((label, index) => (
+                      <li key={label} aria-current={manualOrderStep === index + 1 ? 'step' : undefined}>
+                        <span className="hd-request-step-number" aria-hidden="true">{index + 1}</span>
+                        <span>{label}</span>
+                      </li>
+                    ))}
+                  </ol>
+                ) : (
+                  <div className="min-w-0">
+                    <p className="text-[11px] uppercase tracking-[0.16em] font-bold text-emerald-600">Lên đơn đặt</p>
+                    {(isModeSelectionStage || orderEntryMode === 'voice') && (
+                      <p className="text-xs text-slate-500 mt-2">
+                        {isModeSelectionStage
+                          ? 'Chọn cách lên đơn để bắt đầu thao tác nhanh hơn.'
+                          : 'AI sẽ hỗ trợ nghe cả đơn và tự tách khách hàng, mặt hàng, size, số lượng và giá.'}
+                      </p>
+                    )}
+                  </div>
+                )}
+                <button type="button" onClick={closeOrderRequestForm} aria-label="Đóng biểu mẫu lên đơn"
+                  className={showManualOrderSteps ? 'hd-request-step-close' : 'h-9 w-9 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center hover:bg-slate-200'}>
+                  <X size={18} aria-hidden="true" />
                 </button>
-              </div>
+              </header>
             )}
 
-            {!isEditingRequest && (isManualSetupStage || isCompactManualDetailStage) && (
-              <ol className="hd-request-steps" aria-label="Các bước lên đơn">
-                {['Khách hàng', 'Chọn SP', 'Số lượng'].map((label, index) => (
-                  <li key={label} aria-current={manualOrderStep === index + 1 ? 'step' : undefined}>
-                    <span aria-hidden="true">{index + 1}</span>{label}
-                  </li>
-                ))}
-              </ol>
-            )}
             <form onSubmit={handleSubmitOrderRequests} className="flex min-h-0 flex-1 flex-col overflow-hidden">
               {isModeSelectionStage && (
                 <div className="hd-modal-body min-h-0 flex-1 overflow-y-auto p-5 bg-slate-50">

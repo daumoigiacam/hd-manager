@@ -1,5 +1,5 @@
 import CustomerDirectoryTabs from './features/customers/CustomerDirectoryTabs.jsx';
-import { SlidersHorizontal } from 'lucide-react';
+import { SlidersHorizontal, Upload } from 'lucide-react';
 import {deliverShareFiles} from './utils/shareDelivery.js';
 import { drawRoundedRect, wrapCanvasText } from './utils/canvasDrawing.js';
 import { drawSalesInvoiceShareCanvas, loadSalesInvoiceShareFonts } from './features/invoice-templates/salesInvoiceShareCanvas.js';
@@ -208,6 +208,7 @@ import DispatchQuantityFields from './features/warehouse/DispatchQuantityFields.
 import DispatchHistoryDialog from './features/warehouse/DispatchHistoryDialog.jsx';
 import DispatchHistoryCalendar from './features/warehouse/DispatchHistoryCalendar.jsx';
 import DispatchShortageList from './features/warehouse/DispatchShortageList.jsx';
+import './features/warehouse/dispatch-reference.css';
 import { matchDispatchOrder, selectPreferredDispatchOrderRow, resolveDispatchShortageOrderRow } from './features/warehouse/matchDispatchOrder.js';
 import { buildDispatchOrderDefaults } from './features/warehouse/buildDispatchOrderDefaults.js';
 import { coordinateDispatchBilling } from './features/warehouse/coordinateDispatchBilling.js';
@@ -1149,15 +1150,18 @@ const CORE_DATA_COLLECTION_NAMES = ['companies', 'employees'];
 // Business data subscribes when its workspace is open, preventing every client
 // from opening dozens of tenant-wide collection listeners at startup.
 const BASELINE_REALTIME_COLLECTION_NAMES = ['companies', 'employees', 'notifications'];
+const DISPATCH_PRIMARY_COLLECTIONS = ['customers', 'products', 'orderRequests', 'warehouseImports', 'warehouseDispatches', 'warehouseStockCounts', 'employees'];
+const CUSTOMER_LEDGER_COLLECTIONS = ['customers', 'orders', 'payments', 'expenses', 'warehouseImports'];
+const CUSTOMER_DIRECTORY_READ_COLLECTIONS = [...CUSTOMER_LEDGER_COLLECTIONS, 'products'];
 const FOREGROUND_REALTIME_COLLECTIONS_BY_TAB = Object.freeze({
   home: ['customers', 'payrollPeriods', 'employeeReviews', 'products', 'orders', 'payments', 'expenses', 'financials', 'attendance', 'performance', 'warehouseImports', 'warehouseDispatches', 'customerComplaints', 'holidays', 'deliveryReports'],
   executive_dashboard: ['customers', 'products', 'orders', 'orderRequests', 'payments', 'expenses', 'financials', 'warehouseImports', 'warehouseDispatches', 'warehouseStockCounts', 'assets', 'assetCostLogs', 'deliveryReports', 'attendance', 'performance', 'payrollPeriods', 'employeeReviews', 'customerComplaints', 'holidays'],
   order_requests: ['customers', 'products', 'orderRequests', 'warehouseDispatches', 'employees'],
   orders: ['customers', 'products', 'orders', 'orderRequests', 'warehouseDispatches', 'deliveryReports', 'payments', 'expenses', 'warehouseImports', 'zalo_send_queue'],
   warehouse_import: ['customers', 'products', 'orders', 'orderRequests', 'warehouseImports', 'warehouseDispatches', 'warehouseStockCounts'],
-  warehouse_dispatch: ['customers', 'products', 'orderRequests', 'warehouseImports', 'warehouseDispatches', 'warehouseStockCounts', 'employees'],
+  warehouse_dispatch: [...DISPATCH_PRIMARY_COLLECTIONS, 'deliveryReports'],
   delivery_reports: ['customers', 'products', 'orders', 'orderRequests', 'warehouseImports', 'warehouseDispatches', 'deliveryReports', 'payments', 'expenses', 'assets', 'assetCostLogs'],
-  customers: ['customers', 'orders', 'payments', 'expenses', 'payment_reconciliations', 'customer_points', 'customerLoans', 'products', 'warehouseImports', 'warehouseDispatches'],
+  customers: [...CUSTOMER_DIRECTORY_READ_COLLECTIONS, 'warehouseDispatches', 'customer_points', 'customerLoans', 'payment_reconciliations'],
   debt: ['customers', 'orders', 'payments', 'expenses', 'bankTransactions', 'warehouseImports', 'employees'],
   points: ['customer_points', 'reward_catalog'],
   finance: ['expenses', 'payments', 'orders', 'assets', 'deliveryReports', 'employees', 'customers'],
@@ -13542,12 +13546,14 @@ function ApplicationView({offlineWorkspace,initialWorkspaceTab,initialWorkspaceI
       ? getSettingsReadCollections(companySettingsReadAccess,requestedCollectionNames) : requestedCollectionNames;
     const release = activateForegroundRealtimeRef.current(collectionNames);
     if (activeTab !== 'home' || collectionNames.length || !canWarmCustomerDirectory) return release;
-    // Warm the same authenticated foreground read plan once the home screen is usable.
+    // Warm the directory and its reconciled balances after Home becomes usable.
     const owner = readOwnerKey;
     const warmup = window.setTimeout(() => {
       if (readOwnerRef.current === owner && activeTabForSyncRef.current === 'home' && navigator.onLine !== false) {
         void deferredCustomerCRMViewModule.preload().catch(() => {});
-        activateForegroundRealtimeRef.current(FOREGROUND_REALTIME_COLLECTIONS_BY_TAB.customers);
+        const directoryCollections = isEmployeeDeliveryParticipant(homeSourceEmployee)
+          ? [...CUSTOMER_DIRECTORY_READ_COLLECTIONS, 'warehouseDispatches'] : CUSTOMER_DIRECTORY_READ_COLLECTIONS;
+        activateForegroundRealtimeRef.current(directoryCollections);
       }
     }, 700);
     return () => { window.clearTimeout(warmup); release?.(); };
@@ -23094,11 +23100,18 @@ function MainAppView({
     return yield* buildCustomerReconciledLedgerMap(customers, orders, payments, warehouseImports, expenses, {cooperative: true});
   }, [customers, orders, payments, warehouseImports, expenses, ledgerProjectionScope, ledgerPreparationAttempt]);
   const mainLedgerSourcesReady = areHomeSourcesCommitted({tenantId:currentUser?.companyId,state:serverConfirmedCollectionState,
-    collections:['customers','orders','payments','warehouseImports','expenses']});
-  const retainedDebtLedgerSources=activeTab==='debt'&&hasRetainedModuleSources({tenantId:currentUser?.companyId,ownerKey:currentReadOwnerKey,state:serverConfirmedCollectionState,collections:['customers','orders','payments','warehouseImports','expenses']});
+    collections:CUSTOMER_LEDGER_COLLECTIONS});
+  const retainedDebtLedgerSources=activeTab==='debt'&&hasRetainedModuleSources({tenantId:currentUser?.companyId,ownerKey:currentReadOwnerKey,state:serverConfirmedCollectionState,collections:CUSTOMER_LEDGER_COLLECTIONS});
   const mainLedgerProjection = useCooperativeProjection(prepareMainCustomerLedgers, ledgerProjectionEntry,{enabled:isPreviewDataMode||mainLedgerSourcesReady||retainedDebtLedgerSources});
   const mainLedgerAvailability=reconciledProjectionAvailability({...mainLedgerProjection,fresh:mainLedgerSourcesReady,retained:retainedDebtLedgerSources,preview:isPreviewDataMode});
   const mainLedgerReady = mainLedgerAvailability.transactionsReady;
+  const customerDirectoryAccessReady = areHomeSourcesCommitted({
+    tenantId: currentUser?.companyId,
+    state: serverConfirmedCollectionState,
+    collections: isEmployeeDeliveryParticipant(employee) ? ['customers', 'warehouseDispatches'] : ['customers'],
+  });
+  const customerDirectoryFinancesReady = customerDirectoryAccessReady && mainLedgerReady && mainLedgerSourcesReady
+    && areHomeSourcesCommitted({tenantId:currentUser?.companyId,state:serverConfirmedCollectionState,collections:['products']});
   const debtReadLedgerMap=mainLedgerAvailability.readReady?mainLedgerProjection.value:EMPTY_MAIN_LEDGER;
   const runDebtMutation=useCommittedCallback((callback,args)=>runReadyFinancialMutation(mainLedgerReady,callback,args));
   const reconciledLedgerMap = mainLedgerReady ? mainLedgerProjection.value : EMPTY_MAIN_LEDGER;
@@ -23814,7 +23827,7 @@ function MainAppView({
   const moduleReadinessTrace=useMemo(()=>createModuleReadinessTrace(),[dashboardPrivacyScope]);
   const canOpenWorkspace=useCommittedCallback(tab=>Boolean(tab)&&canAccess(tab)===true);
   useEffect(()=>()=>moduleReadinessTrace.close(),[moduleReadinessTrace]);
-  const moduleReadinessCollections=activeTab==='settings'?getSettingsReadCollections(companySettingsReadAccess,FOREGROUND_REALTIME_COLLECTIONS_BY_TAB.settings):activeTab==='products'?getProductWorkspaceReadCollections(false):activeTab==='messages'?MESSAGE_PRIMARY_COLLECTIONS:(FOREGROUND_REALTIME_COLLECTIONS_BY_TAB[activeTab]||[]);
+  const moduleReadinessCollections=activeTab==='settings'?getSettingsReadCollections(companySettingsReadAccess,FOREGROUND_REALTIME_COLLECTIONS_BY_TAB.settings):activeTab==='products'?getProductWorkspaceReadCollections(false):activeTab==='messages'?MESSAGE_PRIMARY_COLLECTIONS:activeTab==='warehouse_dispatch'?DISPATCH_PRIMARY_COLLECTIONS:(FOREGROUND_REALTIME_COLLECTIONS_BY_TAB[activeTab]||[]);
   const moduleSourcesReady=areHomeSourcesCommitted({tenantId:currentUser?.companyId,state:serverConfirmedCollectionState,collections:moduleReadinessCollections});
   React.useLayoutEffect(()=>observeModuleReadiness({trace:moduleReadinessTrace,element:mainContentRef.current,tab:activeTab,scope:dashboardPrivacyScope,sourcesReady:moduleSourcesReady}),[moduleReadinessTrace,activeTab,dashboardPrivacyScope,moduleSourcesReady]);
   const prepareWorkspaceIntent = useCommittedCallback(tab => prepareNavigationModule(tab, {
@@ -24685,8 +24698,8 @@ return <AttendanceView currentEmployee={employee} isCompanyAccount={isCompanyAcc
           onResetEmployeePassword={onResetEmployeePassword}
         />
       );
-      case 'customers': return <CustomerCRMView localRuntime={localCustomerRuntime} localFirstRequired={localCustomerRequired} localOnline={localCustomerOnline} localSetupError={localCustomerSetupError} localPrincipalId={localCustomerPrincipalId} key={dashboardPrivacyScope} onDirectoryReady={()=>onWorkingModuleReady?.('customers')} lookupDataReady={areHomeSourcesCommitted({tenantId:currentUser?.companyId,state:serverConfirmedCollectionState,collections:['products']})} directoryDataReady={serverConfirmedCollectionState?.tenantId===currentUser?.companyId&&serverConfirmedCollectionState?.collections?.customers===true} financialDataReady={mainLedgerReady&&areHomeSourcesCommitted({tenantId:currentUser?.companyId,state:serverConfirmedCollectionState,collections:FOREGROUND_REALTIME_COLLECTIONS_BY_TAB.customers})} financialReadCache={customerFinancialReadCache} financialReadError={mainLedgerProjection.error} onRetryFinancialRead={retryMainCustomerLedgers} customerDirectoryMode={customerDirectoryMode} financialReadAllowed={hasRetainedModuleSources({tenantId:currentUser?.companyId,ownerKey:currentReadOwnerKey,state:serverConfirmedCollectionState,collections:FOREGROUND_REALTIME_COLLECTIONS_BY_TAB.customers})} supplementsRequested={customerSupplementsRequested} onRequestSupplements={onCustomerSupplementsRequested} privacyScope={dashboardPrivacyScope} employee={employee} currentCompany={currentCompany} customers={customers} orders={orders} payments={payments} expenses={expenses} paymentReconciliations={paymentReconciliations} customerPoints={customerPoints} customerLoans={customerLoans} products={products} warehouseImports={warehouseImports} warehouseDispatches={warehouseDispatches} onAddCustomer={onAddCustomer} onEditCustomer={onEditCustomer} onDeleteCustomer={onDeleteCustomer} onAddCustomerLoan={onAddCustomerLoan} onEditCustomerLoan={onEditCustomerLoan} onDeleteCustomerLoan={onDeleteCustomerLoan} onOpenCustomerDebt={handleOpenCustomerDebtLedger} onCustomerDetailTitleChange={setCustomerDetailTitle} customerManagementSlot={customerManagementSlot} customerContactSlot={customerContactSlot} canRecordCustomerDebtPaymentFor={canRecordCustomerDebtPaymentFor} onRecordCustomerDebtPayment={recordCustomerDebtPayment} onDeductCustomerPoints={isOwnerAccount ? onDeductCustomerPoints : undefined} onOpenOrder={handleOpenCustomerOrderDetail} canOpenOrderDetails={canAccess('orders')} onCreateCustomerOrder={canAccess('orders') && canRoleAction('orders', 'create_manual_order') ? handleCreateCustomerOrder : undefined} employees={employees} isSuperAdmin={isSuperAdmin} canViewAllCustomers={isOwnerAccount || canRoleAction('customers', 'view_all_customers')} canViewSupplierImports={Boolean(tabPermissions.warehouse_import && (isOwnerAccount || isSuperAdmin || canRoleAction('warehouse_import', 'view_warehouse_import')))} canViewAssignedCustomers={canRoleAction('customers', 'view_customers') || canRoleAction('customers', 'view_assigned_customers')} canEditCustomer={canRoleAction('customers', 'add_edit_customer')} canDeleteCustomerPermission={canRoleAction('customers', 'delete_customer')} canAddCustomerPermission={canRoleAction('customers', 'add_edit_customer')} canBulkImportCustomersPermission={canRoleAction('customers', 'import_customer_data')} canReassignCustomerManagerPermission={canRoleAction('customers', 'add_edit_customer')} canManageFixedProducts={canRoleAction('customers', 'fixed_products')} canManageCustomerPrices={canRoleAction('customers', 'customer_price_overrides')} canManageDriverDebtPermission={canRoleAction('customers', 'driver_debt_permission')} canViewCustomerLoyalty={canRoleAction('customers', 'customer_loyalty_points')} canViewCustomerLoans={isOwnerAccount || canRoleAction('customers', 'view_customer_loans') || canRoleAction('customers', 'add_edit_customer')} canCreateCustomerLoan={isOwnerAccount || canRoleAction('customers', 'create_customer_loan') || canRoleAction('customers', 'add_edit_customer')} canReturnCustomerLoan={isOwnerAccount || canRoleAction('customers', 'return_customer_loan') || canRoleAction('customers', 'add_edit_customer')} canEditCustomerLoan={isOwnerAccount || canRoleAction('customers', 'edit_customer_loan') || canRoleAction('customers', 'add_edit_customer')} canDeleteCustomerLoan={isOwnerAccount || canRoleAction('customers', 'delete_customer_loan')} canManageCustomerDebtLimit={canRoleAction('customers', 'customer_debt_limit') || canRoleAction('debt', 'manage_debt_limit_followup')} canViewCustomerDebtLimitAlerts={canRoleAction('customers', 'view_customer_debt_limit_alerts') || canRoleAction('debt', 'view_debt_limit_alerts')} canViewCustomerPhone={isOwnerAccount || canRoleAction('customers', 'view_customer_phone')} canCopyCustomerPhone={isOwnerAccount || canRoleAction('customers', 'copy_customer_phone')} canCallCustomerPhone={isOwnerAccount || canRoleAction('customers', 'call_customer_phone')} canViewCustomerLocation={isOwnerAccount || canRoleAction('customers', 'view_customer_location')} canCopyCustomerLocation={isOwnerAccount || canRoleAction('customers', 'copy_customer_location')} canOpenCustomerMaps={isOwnerAccount || canRoleAction('customers', 'open_customer_maps')} canEditCustomerPhoneAddress={isOwnerAccount || canRoleAction('customers', 'edit_customer_phone_address')} canEditCustomerLocation={isOwnerAccount || canRoleAction('customers', 'edit_customer_location')} canViewCustomerDebt={isOwnerAccount || canRoleAction('customers', 'view_customer_debt') || canRoleAction('debt', 'view_debt') || canRoleAction('debt', 'view_all_debt') || canRoleAction('debt', 'view_assigned_debt')} canViewCustomerStats={isOwnerAccount || canRoleAction('customers', 'view_customer_stats')} canViewCustomerOrderHistory={isOwnerAccount || canRoleAction('customers', 'view_customer_order_history')} canViewCustomerPaymentHistory={isOwnerAccount || canRoleAction('customers', 'view_customer_payment_history')} searchStore={customerSearchStore} searchKeyword={customerSearchKeyword} setSearchKeyword={setCustomerSearchKeyword} showSearchBox={customerSearchOpen} setShowSearchBox={setCustomerSearchOpen} showFilterPanel={customerFilterOpen} setShowFilterPanel={setCustomerFilterOpen} quickActionIntent={activeTab === 'customers' ? quickActionIntent : null} onQuickActionHandled={handleQuickActionHandled} searchInHeader />;
-      case 'order_requests': return shouldShowOrderRequestSetup ? renderMissingSalesSetupGuide('order_requests', { type: 'create_order_request' }, 'Chuẩn bị dữ liệu để lên đơn đặt', 'Cần có khách hàng và sản phẩm trước khi lên đơn đặt hàng. App sẽ dẫn bạn tạo nhanh rồi quay lại đây.') : <OrderRequestView requestCacheReady={hasRetainedModuleSources({tenantId:currentUser?.companyId,ownerKey:currentReadOwnerKey,state:serverConfirmedCollectionState,collections:['customers','products','orderRequests','employees']})} dispatchCacheReady={hasRetainedModuleSources({tenantId:currentUser?.companyId,ownerKey:currentReadOwnerKey,state:serverConfirmedCollectionState,collections:['warehouseDispatches']})} onDispatchDemandChange={onRequestDispatchDemandChange} requestDataReady={areHomeSourcesCommitted({tenantId:currentUser?.companyId,state:serverConfirmedCollectionState,collections:['customers','products','orderRequests','employees']})} dispatchDataReady={areHomeSourcesCommitted({tenantId:currentUser?.companyId,state:serverConfirmedCollectionState,collections:['warehouseDispatches']})} employee={employee} employees={employees} customers={customers} products={products} orderRequests={orderRequests} warehouseDispatches={warehouseDispatches} onAddOrderRequest={onAddOrderRequest} onEditOrderRequest={onEditOrderRequest} onDeleteOrderRequest={onDeleteOrderRequest} onEditCustomer={onEditCustomer} onGetCustomerProductPreference={onGetCustomerProductPreference} onSaveCustomerProductPreference={onSaveCustomerProductPreference} onSyncCustomerFixedProductDefaults={onSyncCustomerFixedProductDefaults} headerPanel={orderRequestHeaderPanel} onCloseHeaderPanel={() => setOrderRequestHeaderPanel(null)} canViewAllOrderRequests={canRoleAction('order_requests', 'view_all_order_requests')} canCreateOrderRequest={canRoleAction('order_requests', 'create_order_request')} canEditOrderRequest={canRoleAction('order_requests', 'edit_order_request')} canEditOrderRequestQuantityUnit={canRoleAction('order_requests', 'edit_order_request_quantity_unit')} canEditOrderRequestSizePrice={canRoleAction('order_requests', 'edit_order_request_size_price')} canDeleteOrderRequest={canRoleAction('order_requests', 'delete_order_request')} canSetOrderRequestDeposit={canRoleAction('order_requests', 'set_order_request_deposit')} canEditOrderRequestDeposit={canRoleAction('order_requests', 'edit_order_request_deposit')} canShareOrderRequestSheet={canRoleAction('order_requests', 'share_order_request_sheet')} canFilterOrderRequests={canRoleAction('order_requests', 'filter_order_requests')} quickActionIntent={activeTab === 'order_requests' ? quickActionIntent : null} onQuickActionHandled={handleQuickActionHandled} />;
+      case 'customers': return <CustomerCRMView localRuntime={localCustomerRuntime} localFirstRequired={localCustomerRequired} localOnline={localCustomerOnline} localSetupError={localCustomerSetupError} localPrincipalId={localCustomerPrincipalId} key={dashboardPrivacyScope} onDirectoryReady={()=>onWorkingModuleReady?.('customers')} lookupDataReady={areHomeSourcesCommitted({tenantId:currentUser?.companyId,state:serverConfirmedCollectionState,collections:['products']})} directoryDataReady={customerDirectoryAccessReady} directoryFinancesReady={customerDirectoryFinancesReady} financialDataReady={mainLedgerReady&&areHomeSourcesCommitted({tenantId:currentUser?.companyId,state:serverConfirmedCollectionState,collections:FOREGROUND_REALTIME_COLLECTIONS_BY_TAB.customers})} financialReadCache={customerFinancialReadCache} financialReadError={mainLedgerProjection.error} onRetryFinancialRead={retryMainCustomerLedgers} customerDirectoryMode={customerDirectoryMode} financialReadAllowed={hasRetainedModuleSources({tenantId:currentUser?.companyId,ownerKey:currentReadOwnerKey,state:serverConfirmedCollectionState,collections:FOREGROUND_REALTIME_COLLECTIONS_BY_TAB.customers})} supplementsRequested={customerSupplementsRequested} onRequestSupplements={onCustomerSupplementsRequested} privacyScope={dashboardPrivacyScope} employee={employee} currentCompany={currentCompany} customers={customers} orders={orders} payments={payments} expenses={expenses} paymentReconciliations={paymentReconciliations} customerPoints={customerPoints} customerLoans={customerLoans} products={products} warehouseImports={warehouseImports} warehouseDispatches={warehouseDispatches} onAddCustomer={onAddCustomer} onEditCustomer={onEditCustomer} onDeleteCustomer={onDeleteCustomer} onAddCustomerLoan={onAddCustomerLoan} onEditCustomerLoan={onEditCustomerLoan} onDeleteCustomerLoan={onDeleteCustomerLoan} onOpenCustomerDebt={handleOpenCustomerDebtLedger} onCustomerDetailTitleChange={setCustomerDetailTitle} customerManagementSlot={customerManagementSlot} customerContactSlot={customerContactSlot} canRecordCustomerDebtPaymentFor={canRecordCustomerDebtPaymentFor} onRecordCustomerDebtPayment={recordCustomerDebtPayment} onDeductCustomerPoints={isOwnerAccount ? onDeductCustomerPoints : undefined} onOpenOrder={handleOpenCustomerOrderDetail} canOpenOrderDetails={canAccess('orders')} onCreateCustomerOrderRequest={canAccess('order_requests') && canRoleAction('order_requests', 'create_order_request') ? handleCreateCustomerOrderRequest : undefined} employees={employees} isSuperAdmin={isSuperAdmin} canViewAllCustomers={isOwnerAccount || canRoleAction('customers', 'view_all_customers')} canViewSupplierImports={Boolean(tabPermissions.warehouse_import && (isOwnerAccount || isSuperAdmin || canRoleAction('warehouse_import', 'view_warehouse_import')))} canViewAssignedCustomers={canRoleAction('customers', 'view_customers') || canRoleAction('customers', 'view_assigned_customers')} canEditCustomer={canRoleAction('customers', 'add_edit_customer')} canDeleteCustomerPermission={canRoleAction('customers', 'delete_customer')} canAddCustomerPermission={canRoleAction('customers', 'add_edit_customer')} canBulkImportCustomersPermission={canRoleAction('customers', 'import_customer_data')} canReassignCustomerManagerPermission={canRoleAction('customers', 'add_edit_customer')} canManageFixedProducts={canRoleAction('customers', 'fixed_products')} canManageCustomerPrices={canRoleAction('customers', 'customer_price_overrides')} canManageDriverDebtPermission={canRoleAction('customers', 'driver_debt_permission')} canViewCustomerLoyalty={canRoleAction('customers', 'customer_loyalty_points')} canViewCustomerLoans={isOwnerAccount || canRoleAction('customers', 'view_customer_loans') || canRoleAction('customers', 'add_edit_customer')} canCreateCustomerLoan={isOwnerAccount || canRoleAction('customers', 'create_customer_loan') || canRoleAction('customers', 'add_edit_customer')} canReturnCustomerLoan={isOwnerAccount || canRoleAction('customers', 'return_customer_loan') || canRoleAction('customers', 'add_edit_customer')} canEditCustomerLoan={isOwnerAccount || canRoleAction('customers', 'edit_customer_loan') || canRoleAction('customers', 'add_edit_customer')} canDeleteCustomerLoan={isOwnerAccount || canRoleAction('customers', 'delete_customer_loan')} canManageCustomerDebtLimit={canRoleAction('customers', 'customer_debt_limit') || canRoleAction('debt', 'manage_debt_limit_followup')} canViewCustomerDebtLimitAlerts={canRoleAction('customers', 'view_customer_debt_limit_alerts') || canRoleAction('debt', 'view_debt_limit_alerts')} canViewCustomerPhone={isOwnerAccount || canRoleAction('customers', 'view_customer_phone')} canCopyCustomerPhone={isOwnerAccount || canRoleAction('customers', 'copy_customer_phone')} canCallCustomerPhone={isOwnerAccount || canRoleAction('customers', 'call_customer_phone')} canViewCustomerLocation={isOwnerAccount || canRoleAction('customers', 'view_customer_location')} canCopyCustomerLocation={isOwnerAccount || canRoleAction('customers', 'copy_customer_location')} canOpenCustomerMaps={isOwnerAccount || canRoleAction('customers', 'open_customer_maps')} canEditCustomerPhoneAddress={isOwnerAccount || canRoleAction('customers', 'edit_customer_phone_address')} canEditCustomerLocation={isOwnerAccount || canRoleAction('customers', 'edit_customer_location')} canViewCustomerDebt={isOwnerAccount || canRoleAction('customers', 'view_customer_debt') || canRoleAction('debt', 'view_debt') || canRoleAction('debt', 'view_all_debt') || canRoleAction('debt', 'view_assigned_debt')} canViewCustomerStats={isOwnerAccount || canRoleAction('customers', 'view_customer_stats')} canViewCustomerOrderHistory={isOwnerAccount || canRoleAction('customers', 'view_customer_order_history')} canViewCustomerPaymentHistory={isOwnerAccount || canRoleAction('customers', 'view_customer_payment_history')} searchStore={customerSearchStore} searchKeyword={customerSearchKeyword} setSearchKeyword={setCustomerSearchKeyword} showSearchBox={customerSearchOpen} setShowSearchBox={setCustomerSearchOpen} showFilterPanel={customerFilterOpen} setShowFilterPanel={setCustomerFilterOpen} quickActionIntent={activeTab === 'customers' ? quickActionIntent : null} onQuickActionHandled={handleQuickActionHandled} searchInHeader />;
+      case 'order_requests': return shouldShowOrderRequestSetup ? renderMissingSalesSetupGuide('order_requests', quickActionIntent?.type === 'create_order_request' ? quickActionIntent : { type: 'create_order_request' }, 'Chuẩn bị dữ liệu để lên đơn đặt', 'Cần có khách hàng và sản phẩm trước khi lên đơn đặt hàng. App sẽ dẫn bạn tạo nhanh rồi quay lại đây.') : <OrderRequestView requestCacheReady={hasRetainedModuleSources({tenantId:currentUser?.companyId,ownerKey:currentReadOwnerKey,state:serverConfirmedCollectionState,collections:['customers','products','orderRequests','employees']})} dispatchCacheReady={hasRetainedModuleSources({tenantId:currentUser?.companyId,ownerKey:currentReadOwnerKey,state:serverConfirmedCollectionState,collections:['warehouseDispatches']})} onDispatchDemandChange={onRequestDispatchDemandChange} requestDataReady={areHomeSourcesCommitted({tenantId:currentUser?.companyId,state:serverConfirmedCollectionState,collections:['customers','products','orderRequests','employees']})} dispatchDataReady={areHomeSourcesCommitted({tenantId:currentUser?.companyId,state:serverConfirmedCollectionState,collections:['warehouseDispatches']})} employee={employee} employees={employees} customers={customers} products={products} orderRequests={orderRequests} warehouseDispatches={warehouseDispatches} onAddOrderRequest={onAddOrderRequest} onEditOrderRequest={onEditOrderRequest} onDeleteOrderRequest={onDeleteOrderRequest} onEditCustomer={onEditCustomer} onGetCustomerProductPreference={onGetCustomerProductPreference} onSaveCustomerProductPreference={onSaveCustomerProductPreference} onSyncCustomerFixedProductDefaults={onSyncCustomerFixedProductDefaults} headerPanel={orderRequestHeaderPanel} onCloseHeaderPanel={() => setOrderRequestHeaderPanel(null)} canViewAllOrderRequests={canRoleAction('order_requests', 'view_all_order_requests')} canCreateOrderRequest={canRoleAction('order_requests', 'create_order_request')} canEditOrderRequest={canRoleAction('order_requests', 'edit_order_request')} canEditOrderRequestQuantityUnit={canRoleAction('order_requests', 'edit_order_request_quantity_unit')} canEditOrderRequestSizePrice={canRoleAction('order_requests', 'edit_order_request_size_price')} canDeleteOrderRequest={canRoleAction('order_requests', 'delete_order_request')} canSetOrderRequestDeposit={canRoleAction('order_requests', 'set_order_request_deposit')} canEditOrderRequestDeposit={canRoleAction('order_requests', 'edit_order_request_deposit')} canShareOrderRequestSheet={canRoleAction('order_requests', 'share_order_request_sheet')} canFilterOrderRequests={canRoleAction('order_requests', 'filter_order_requests')} quickActionIntent={activeTab === 'order_requests' ? quickActionIntent : null} onQuickActionHandled={handleQuickActionHandled} />;
       case 'warehouse_import':
         if (shouldShowMissingWorkflowSetup({ canCreate: isOwnerAccount || hasCompanyRolePermissionAction({ company: currentCompany, employee, currentUser }, 'warehouse_import', 'create_warehouse_import'), dataReady: workflowDataReadiness.products, hasProducts: hasWorkflowProductData, requiresCustomers: false })) {
           return renderWorkflowGuide({
@@ -24708,10 +24721,10 @@ return <AttendanceView currentEmployee={employee} isCompanyAccount={isCompanyAcc
           });
         }
         return <WarehouseImportView isVpsMode={isVpsMode} vpsWarehouses={vpsMasterData.warehouses} vpsUnits={vpsMasterData.units} employee={employee} currentCompany={currentCompany} customers={customers} products={products} orders={orders} orderRequests={orderRequests} warehouseImports={warehouseImports} warehouseDispatches={warehouseDispatches} warehouseStockCounts={warehouseStockCounts} onAddWarehouseImport={(data) => onAddWarehouseImport?.(employee?.id || 'warehouse', data)} onEditWarehouseImport={onEditWarehouseImport} onDeleteWarehouseImport={onDeleteWarehouseImport} onAddWarehouseStockCount={(data) => onAddWarehouseStockCount?.(employee?.id || 'warehouse', data)} onPostInventoryOpeningBalance={(data) => onPostInventoryOpeningBalance?.(employee?.id || 'warehouse', data)} onEditWarehouseStockCount={onEditWarehouseStockCount} onDeleteWarehouseStockCount={onDeleteWarehouseStockCount} onUpdateCompanySettings={onUpdateCompanySettings} canCreateWarehouseImport={isOwnerAccount || hasCompanyRolePermissionAction({ company: currentCompany, employee, currentUser }, 'warehouse_import', 'create_warehouse_import')} canPostVpsOpeningBalance={isOwnerAccount || hasCompanyRolePermissionAction({ company: currentCompany, employee, currentUser }, 'warehouse_import', 'edit_inventory_balance')} canEditWarehouseImport={isOwnerAccount || hasCompanyRolePermissionAction({ company: currentCompany, employee, currentUser }, 'warehouse_import', 'edit_warehouse_import')} canDeleteWarehouseImport={isOwnerAccount || hasCompanyRolePermissionAction({ company: currentCompany, employee, currentUser }, 'warehouse_import', 'delete_warehouse_import')} canViewActualStockCount={isOwnerAccount || hasCompanyRolePermissionAction({ company: currentCompany, employee, currentUser }, 'warehouse_import', 'view_actual_inventory_stock')} canCreateActualStockCount={isOwnerAccount || hasCompanyRolePermissionAction({ company: currentCompany, employee, currentUser }, 'warehouse_import', 'create_actual_inventory_stock')} canEditActualStockCount={isOwnerAccount || hasCompanyRolePermissionAction({ company: currentCompany, employee, currentUser }, 'warehouse_import', 'edit_actual_inventory_stock')} canDeleteActualStockCount={isOwnerAccount || hasCompanyRolePermissionAction({ company: currentCompany, employee, currentUser }, 'warehouse_import', 'delete_actual_inventory_stock')} canRecordActualStockReason={isOwnerAccount || hasCompanyRolePermissionAction({ company: currentCompany, employee, currentUser }, 'warehouse_import', 'record_actual_inventory_reason')} canCompareActualStockCount={isOwnerAccount || hasCompanyRolePermissionAction({ company: currentCompany, employee, currentUser }, 'warehouse_import', 'compare_actual_inventory_stock')} quickActionIntent={activeTab === 'warehouse_import' ? quickActionIntent : null} onQuickActionHandled={handleQuickActionHandled} />;
-      case 'warehouse_dispatch': return shouldShowMissingWorkflowSetup({ canCreate: canRoleAction('warehouse_dispatch', 'create_warehouse_dispatch') || canRoleAction('warehouse_dispatch', 'create_dispatch_without_order_request'), dataReady: workflowDataReadiness.sales, hasCustomers: hasWorkflowCustomerData, hasProducts: hasWorkflowProductData }) ? renderMissingSalesSetupGuide('warehouse_dispatch', null, 'Chuẩn bị dữ liệu để xuất kho', 'Cần có khách hàng và sản phẩm trước khi xuất kho. App sẽ dẫn bạn tạo nhanh rồi quay lại đây.') : <WarehouseDispatchView sourceReady={isVpsMode||isPreviewDataMode||moduleSourcesReady} isVpsMode={isVpsMode} vpsWarehouses={vpsMasterData.warehouses} vpsUnits={vpsMasterData.units} employee={employee} employees={employees} currentCompany={currentCompany} customers={customers} products={products} orderRequests={orderRequests} warehouseImports={warehouseImports} warehouseDispatches={warehouseDispatches} deliveryReports={deliveryReports} onAddWarehouseDispatch={onAddWarehouseDispatch} onEditWarehouseDispatch={onEditWarehouseDispatch} onDeleteWarehouseDispatch={onDeleteWarehouseDispatch} onEditOrderRequest={onEditOrderRequest} onDeleteOrderRequest={onDeleteOrderRequest} canViewWarehouseDispatch={canRoleAction('warehouse_dispatch', 'view_warehouse_dispatch')} canCreateWarehouseDispatch={canRoleAction('warehouse_dispatch', 'create_warehouse_dispatch') || canRoleAction('warehouse_dispatch', 'create_dispatch_without_order_request')} canCreateDispatchWithoutOrderRequest={canRoleAction('warehouse_dispatch', 'create_dispatch_without_order_request')} canManualSearchDispatchProduct={canRoleAction('warehouse_dispatch', 'manual_search_dispatch_product')} canEditWarehouseDispatch={canRoleAction('warehouse_dispatch', 'edit_warehouse_dispatch')} canDeleteWarehouseDispatch={canRoleAction('warehouse_dispatch', 'delete_warehouse_dispatch')} canDeleteDispatchHistory={canRoleAction('warehouse_dispatch', 'delete_dispatch_history_detail')} canViewDispatchShortage={canRoleAction('warehouse_dispatch', 'view_dispatch_shortage')} canShareWarehouseDispatch={canRoleAction('warehouse_dispatch', 'share_warehouse_dispatch')} canAssignDispatchDriver={canRoleAction('warehouse_dispatch', 'assign_dispatch_driver') || canRoleAction('warehouse_dispatch', 'create_warehouse_dispatch') || canRoleAction('warehouse_dispatch', 'edit_warehouse_dispatch')} canDeleteOrderRequest={isOwnerAccount || canRoleAction('order_requests', 'delete_order_request')} quickActionIntent={activeTab === 'warehouse_dispatch' ? quickActionIntent : null} onQuickActionHandled={handleQuickActionHandled} />;
+      case 'warehouse_dispatch': return shouldShowMissingWorkflowSetup({ canCreate: canRoleAction('warehouse_dispatch', 'create_warehouse_dispatch') || canRoleAction('warehouse_dispatch', 'create_dispatch_without_order_request'), dataReady: workflowDataReadiness.sales, hasCustomers: hasWorkflowCustomerData, hasProducts: hasWorkflowProductData }) ? renderMissingSalesSetupGuide('warehouse_dispatch', null, 'Chuẩn bị dữ liệu để xuất kho', 'Cần có khách hàng và sản phẩm trước khi xuất kho. App sẽ dẫn bạn tạo nhanh rồi quay lại đây.') : <WarehouseDispatchView onGoBack={handleGoBack} sourceReady={isVpsMode||isPreviewDataMode||moduleSourcesReady} isVpsMode={isVpsMode} vpsWarehouses={vpsMasterData.warehouses} vpsUnits={vpsMasterData.units} employee={employee} employees={employees} currentCompany={currentCompany} customers={customers} products={products} orderRequests={orderRequests} warehouseImports={warehouseImports} warehouseDispatches={warehouseDispatches} deliveryReports={deliveryReports} onAddWarehouseDispatch={onAddWarehouseDispatch} onEditWarehouseDispatch={onEditWarehouseDispatch} onDeleteWarehouseDispatch={onDeleteWarehouseDispatch} onEditOrderRequest={onEditOrderRequest} onDeleteOrderRequest={onDeleteOrderRequest} canViewWarehouseDispatch={canRoleAction('warehouse_dispatch', 'view_warehouse_dispatch')} canCreateWarehouseDispatch={canRoleAction('warehouse_dispatch', 'create_warehouse_dispatch') || canRoleAction('warehouse_dispatch', 'create_dispatch_without_order_request')} canCreateDispatchWithoutOrderRequest={canRoleAction('warehouse_dispatch', 'create_dispatch_without_order_request')} canManualSearchDispatchProduct={canRoleAction('warehouse_dispatch', 'manual_search_dispatch_product')} canEditWarehouseDispatch={canRoleAction('warehouse_dispatch', 'edit_warehouse_dispatch')} canDeleteWarehouseDispatch={canRoleAction('warehouse_dispatch', 'delete_warehouse_dispatch')} canDeleteDispatchHistory={canRoleAction('warehouse_dispatch', 'delete_dispatch_history_detail')} canViewDispatchShortage={canRoleAction('warehouse_dispatch', 'view_dispatch_shortage')} canShareWarehouseDispatch={canRoleAction('warehouse_dispatch', 'share_warehouse_dispatch')} canAssignDispatchDriver={canRoleAction('warehouse_dispatch', 'assign_dispatch_driver') || canRoleAction('warehouse_dispatch', 'create_warehouse_dispatch') || canRoleAction('warehouse_dispatch', 'edit_warehouse_dispatch')} canDeleteOrderRequest={isOwnerAccount || canRoleAction('order_requests', 'delete_order_request')} quickActionIntent={activeTab === 'warehouse_dispatch' ? quickActionIntent : null} onQuickActionHandled={handleQuickActionHandled} />;
 case 'asset_management': return <AssetManagementView readIdentity={currentReadOwnerKey} employee={employee} employees={employees} assets={assets} assetCostLogs={assetCostLogs} assetExpenses={assetExpenses} onAddAsset={(data) => onAddAsset?.(employee?.id || 'asset', data)} onEditAsset={(id, data) => onEditAsset?.(id, data, employee?.id || 'asset')} onDeleteAsset={onDeleteAsset} onAddAssetCostLog={(data) => onAddAssetCostLog?.(employee?.id || 'asset', data)} onEditAssetCostLog={(id, data) => onEditAssetCostLog?.(id, data, employee?.id || 'asset')} onDeleteAssetCostLog={onDeleteAssetCostLog} canViewAssets={canRoleAction('asset_management', 'view_assets')} canCreateAsset={canRoleAction('asset_management', 'create_asset')} canEditAsset={canRoleAction('asset_management', 'edit_asset')} canDeleteAsset={canRoleAction('asset_management', 'delete_asset')} canManageAssetHandover={canRoleAction('asset_management', 'manage_asset_handover')} canViewAssetCostLogs={canRoleAction('asset_management', 'view_asset_cost_logs')} canCreateAssetCostLog={canRoleAction('asset_management', 'create_asset_cost_log')} canEditAssetCostLog={canRoleAction('asset_management', 'edit_asset_cost_log')} canDeleteAssetCostLog={canRoleAction('asset_management', 'delete_asset_cost_log')} canUploadAssetCostImages={canRoleAction('asset_management', 'upload_asset_cost_images')} canViewAssetDashboard={canRoleAction('asset_management', 'view_asset_dashboard')} canViewAssetWarnings={canRoleAction('asset_management', 'view_asset_warnings')} canViewDriverAssetScore={canRoleAction('asset_management', 'view_driver_asset_score')} />;
       case 'delivery_reports':
-        return <DeliveryReportView employee={employee} customers={customers} products={products} orderRequests={orderRequests} orders={orders} payments={payments} warehouseImports={warehouseImports} warehouseDispatches={warehouseDispatches} deliveryReports={deliveryReports} expenses={expenses} assets={assets} assetCostLogs={assetCostLogs} onAddDeliveryReport={(data) => onAddDeliveryReport?.(employee?.id || 'driver', data)} onUpdateDeliveryReport={onUpdateDeliveryReport} onSaveDeliveryCommand={(command) => onSaveDeliveryCommand(employee?.id || 'driver', command)} onEditOrder={onEditOrder} onAddPayment={onAddPayment} onAddExpense={(data) => onAddExpense(employee?.id || 'driver', data)} onAddAssetCostLog={(data) => onAddAssetCostLog?.(employee?.id || 'driver', data)} onEditAssetCostLog={(id, data) => onEditAssetCostLog?.(id, data, employee?.id || 'driver')} canViewDeliveryReports={hasCompanyRolePermissionAction({ company: currentCompany, employee, currentUser }, 'delivery_reports', 'view_delivery_reports')} canCreateDeliveryReport={hasCompanyRolePermissionAction({ company: currentCompany, employee, currentUser }, 'delivery_reports', 'create_delivery_report')} canEditDeliveryReport={hasCompanyRolePermissionAction({ company: currentCompany, employee, currentUser }, 'delivery_reports', 'edit_delivery_report')} canDeleteDeliveryReport={hasCompanyRolePermissionAction({ company: currentCompany, employee, currentUser }, 'delivery_reports', 'delete_delivery_report')} canRecordDeliveryIncome={canRoleAction('delivery_reports', 'record_delivery_income') || canRoleAction('finance', 'create_income')} canRecordDeliveryExpense={canRoleAction('delivery_reports', 'record_delivery_expense') || canRoleAction('finance', 'create_expense')} canCreateAssetCostLog={canRoleAction('asset_management', 'create_asset_cost_log')} canEditAssetCostLog={canRoleAction('asset_management', 'edit_asset_cost_log')} />;
+        return <DeliveryReportView employee={employee} deliveryLedgerMap={mainLedgerReady && mainLedgerSourcesReady ? reconciledLedgerMap : null} customers={customers} products={products} orderRequests={orderRequests} orders={orders} payments={payments} warehouseImports={warehouseImports} warehouseDispatches={warehouseDispatches} deliveryReports={deliveryReports} expenses={expenses} assets={assets} assetCostLogs={assetCostLogs} onAddDeliveryReport={(data) => onAddDeliveryReport?.(employee?.id || 'driver', data)} onUpdateDeliveryReport={onUpdateDeliveryReport} onSaveDeliveryCommand={(command) => onSaveDeliveryCommand(employee?.id || 'driver', command)} onEditOrder={onEditOrder} onAddPayment={onAddPayment} onAddExpense={(data) => onAddExpense(employee?.id || 'driver', data)} onAddAssetCostLog={(data) => onAddAssetCostLog?.(employee?.id || 'driver', data)} onEditAssetCostLog={(id, data) => onEditAssetCostLog?.(id, data, employee?.id || 'driver')} canViewDeliveryReports={hasCompanyRolePermissionAction({ company: currentCompany, employee, currentUser }, 'delivery_reports', 'view_delivery_reports')} canCreateDeliveryReport={hasCompanyRolePermissionAction({ company: currentCompany, employee, currentUser }, 'delivery_reports', 'create_delivery_report')} canEditDeliveryReport={hasCompanyRolePermissionAction({ company: currentCompany, employee, currentUser }, 'delivery_reports', 'edit_delivery_report')} canDeleteDeliveryReport={hasCompanyRolePermissionAction({ company: currentCompany, employee, currentUser }, 'delivery_reports', 'delete_delivery_report')} canRecordDeliveryIncome={canRoleAction('delivery_reports', 'record_delivery_income') || canRoleAction('finance', 'create_income')} canRecordDeliveryExpense={canRoleAction('delivery_reports', 'record_delivery_expense') || canRoleAction('finance', 'create_expense')} canCreateAssetCostLog={canRoleAction('asset_management', 'create_asset_cost_log')} canEditAssetCostLog={canRoleAction('asset_management', 'edit_asset_cost_log')} />;
       case 'orders': return quickActionIntent?.type !== 'open_order_detail' && shouldShowMissingWorkflowSetup({ canCreate: canQuickCreateOrder, dataReady: workflowDataReadiness.sales, hasCustomers: hasWorkflowCustomerData, hasProducts: hasWorkflowProductData }) ? renderMissingSalesSetupGuide('orders', { type: 'create_order' }, 'Chuẩn bị dữ liệu để tạo đơn hàng', 'Cần có khách hàng và sản phẩm trước khi tạo hóa đơn. App sẽ dẫn bạn tạo nhanh rồi quay lại đây.') : <OrderManagementView workspaceHeader orderDateSlot={orderDateSlot} orderSummarySlot={orderSummarySlot} warehouseSourcesReady={areHomeSourcesCommitted({tenantId:currentUser?.companyId,state:serverConfirmedCollectionState,collections:['orderRequests','warehouseDispatches','deliveryReports']})} onPrimaryReady={onOrderPrimaryReady} isAccounting={isAccounting} employee={employee} currentCompany={currentCompany} employees={employees} customers={customers} orders={orders} allCompanyOrders={allCompanyOrders} orderRequests={orderRequests} warehouseDispatches={warehouseDispatches} deliveryReports={deliveryReports} payments={payments} customerLedgerMap={orderReadLedgerMap} readIdentity={orderReadIdentity} products={products} zaloSendQueue={zaloSendQueue} onAddOrder={(...args)=>runOrderCreation(args,orderReadIdentity)} onEditOrder={(...args)=>runOrderMutation(onEditOrder,args)} onUpdateOrderInvoiceTemplate={(...args)=>runOrderMutation(onUpdateOrderInvoiceTemplate,args)} onApproveOrderZaloSend={(...args)=>runOrderMutation(onApproveOrderZaloSend,args)} onUpdateOrderZaloMessage={(...args)=>runOrderMutation(onUpdateOrderZaloMessage,args)} onSyncPayosPaymentStatus={(...args)=>runOrderMutation(onSyncPayosPaymentStatus,args)} onEnsureOrderPayosPayment={(...args)=>runOrderMutation(onEnsureOrderPayosPayment,args)} onToggleArchiveOrder={(...args)=>runOrderMutation(onToggleArchiveOrder,args)} onDeleteOrder={(...args)=>runOrderMutation(onDeleteOrder,args)} onAddPayment={(...args)=>runOrderMutation(onAddPayment,args)} onAddCustomer={(...args)=>runOrderMutation(onAddCustomer,args)} onAddExpense={(data) => runOrderMutation(onAddExpense,[employee?.id || 'admin',data])} onResolveDeliveryReportIssue={(...args)=>runOrderMutation(onResolveDeliveryReportIssue,args)} onOpenCustomerZaloLink={handleOpenCustomerZaloLink} canCreateManualOrder={canRoleAction('orders', 'create_manual_order')} canCreateOrderFromImage={canRoleAction('orders', 'create_order_from_image')} canCreateOrderFromWarehouse={canRoleAction('orders', 'create_order_from_warehouse')} canEditOrder={canRoleAction('orders', 'edit_order_items') || canRoleAction('orders', 'edit_order_quantity_price') || canRoleAction('orders', 'edit_order_paid_amount') || canRoleAction('orders', 'edit_order_fees')} canEditOrderQuantityPrice={canRoleAction('orders', 'edit_order_items') || canRoleAction('orders', 'edit_order_quantity_price')} canManageInvoiceTemplate={canRoleAction('settings', 'edit_company_profile') || canRoleAction('orders', 'edit_order_items')} canDeleteOrder={canRoleAction('orders', 'delete_order')} canSharePaymentQr={canRoleAction('orders', 'share_payment_qr')} canRecordOrderPayment={canRoleAction('finance', 'create_income') || canRoleAction('debt', 'record_payment') || canRoleAction('orders', 'edit_order_paid_amount')} canResolveDeliveryIssues={canRoleAction('delivery_reports', 'resolve_delivery_discrepancies')} canChargeLostDeliveryGoods={canRoleAction('delivery_reports', 'charge_lost_goods_salary')} searchStore={orderSearchStore} searchKeyword={orderSearchKeyword} setSearchKeyword={setOrderSearchKeyword} showSearchBox={orderSearchOpen} setShowSearchBox={setOrderSearchOpen} showFilterPanel={orderFilterOpen} setShowFilterPanel={setOrderFilterOpen} quickActionIntent={activeTab === 'orders' ? quickActionIntent : null} onQuickActionHandled={handleQuickActionHandled} />;
       case 'debt': return <DebtManagementView sourceFresh={mainLedgerReady} searchStore={debtSearchStore} isAccounting={isAccounting} isDriver={isDriver} employee={employee} customers={customers} orders={orders} payments={payments} expenses={expenses} onAddRepayment={(data) => runDebtMutation(onAddExpense,[employee.id,data])} canRecordRepayment={isOwnerAccount || canRoleAction('finance', 'create_expense')} warehouseImports={warehouseImports} employees={employees} onAddPayment={(...args)=>runDebtMutation(onAddPayment,args)} onDeletePayment={(...args)=>runDebtMutation(onDeletePayment,args)} canViewAllDebt={canRoleAction('debt', 'view_all_debt')} canViewAssignedDebt={canRoleAction('debt', 'view_assigned_debt')} canRecordPayment={canRoleAction('debt', 'record_payment')} canEditDebt={canRoleAction('debt', 'edit_debt') || canRoleAction('debt', 'edit_order_payment_from_debt')} canDeleteDebt={canRoleAction('debt', 'delete_debt') || canRoleAction('debt', 'edit_payment_history')} focusCustomerId={debtFocusCustomerId} onFocusCustomerHandled={() => setDebtFocusCustomerId('')} searchKeyword={debtSearchKeyword} setSearchKeyword={setDebtSearchKeyword} showSearchBox={debtSearchOpen} setShowSearchBox={setDebtSearchOpen} showFilterPanel={debtFilterOpen} setShowFilterPanel={setDebtFilterOpen} />;
       case 'bank_payments':
@@ -24893,9 +24906,9 @@ case 'asset_management': return <AssetManagementView readIdentity={currentReadOw
     }
     setQuickActionIntent(null);
   }, [setActiveTab]);
-  const handleCreateCustomerOrder = useCommittedCallback((customerId) => {
-    if (!customerId || !canAccess('orders') || !canRoleAction('orders', 'create_manual_order')) return;
-    handleQuickActionHandled({ tab: 'orders', intent: { type: 'create_order', customerId } });
+  const handleCreateCustomerOrderRequest = useCommittedCallback((customerId) => {
+    if (!customerId || !canAccess('order_requests') || !canRoleAction('order_requests', 'create_order_request')) return;
+    handleQuickActionHandled({ tab: 'order_requests', intent: { type: 'create_order_request', customerId } });
   });
   const handleOpenCustomerOrderDetail = useCommittedCallback((orderId) => {
     const normalizedOrderId = `${orderId || ''}`.trim();
@@ -25051,6 +25064,8 @@ case 'asset_management': return <AssetManagementView readIdentity={currentReadOw
     hasCustomers: hasWorkflowCustomerData,
     hasProducts: hasWorkflowProductData
   });
+  const useDispatchReferenceHeader = activeTab === 'warehouse_dispatch' && !missingWarehouseDispatchSetup
+    && canRoleAction('warehouse_dispatch', 'view_warehouse_dispatch');
   const missingWarehouseImportSetup = activeTab === 'warehouse_import' && shouldShowMissingWorkflowSetup({
     canCreate: canQuickCreateWarehouseImport,
     dataReady: workflowDataReadiness.products,
@@ -25084,7 +25099,7 @@ case 'asset_management': return <AssetManagementView readIdentity={currentReadOw
   };
 
   return (
-  <AppShell ref={appShellRef} onPointerDownCapture={handleWorkspacePointerIntent} onKeyDownCapture={handleWorkspaceKeyboardIntent} data-hd-instant-shell="staff" data-order-workspace={activeTab === 'orders' || undefined} data-customer-profile-view={activeTab === 'customers' && Boolean(customerDetailTitle) || undefined} data-customer-directory-view={activeTab === 'customers' && !customerDetailTitle || undefined} data-active-tab={activeTab} data-mobile-template={MOBILE_TEMPLATE_TABS.has(activeTab) || undefined} className={`mobile-app-shell hd-app-shell hd-shell--staff flex h-screen w-full flex-col overflow-hidden ${isSidebarCollapsed ? 'hd-navigation-collapsed' : ''}`}>
+  <AppShell ref={appShellRef} onPointerDownCapture={handleWorkspacePointerIntent} onKeyDownCapture={handleWorkspaceKeyboardIntent} data-hd-instant-shell="staff" data-warehouse-dispatch={useDispatchReferenceHeader || undefined} data-order-workspace={activeTab === 'orders' || undefined} data-customer-profile-view={activeTab === 'customers' && Boolean(customerDetailTitle) || undefined} data-customer-directory-view={activeTab === 'customers' && !customerDetailTitle || undefined} data-active-tab={activeTab} data-mobile-template={MOBILE_TEMPLATE_TABS.has(activeTab) || undefined} className={`mobile-app-shell hd-app-shell hd-shell--staff flex h-screen w-full flex-col overflow-hidden ${isSidebarCollapsed ? 'hd-navigation-collapsed' : ''}`}>
       <ZaloDispatcherRuntime
         currentCompany={currentCompany}
         customers={customers}
@@ -25094,7 +25109,7 @@ case 'asset_management': return <AssetManagementView readIdentity={currentReadOw
         zaloCampaignQueue={zaloCampaignQueue}
         onUpdateCompanySettings={onUpdateCompanySettings}
       />
-      {renderHeader()}
+      {!useDispatchReferenceHeader && renderHeader()}
 
       <main ref={mainContentRef} data-hd-module={activeTab} className="hd-app-content hd-shell-content flex-1 overflow-y-auto pb-24 px-4 pt-4">
         <ReadWorkerActivityNotice store={readWorkerActivityStore} />
@@ -25343,7 +25358,7 @@ case 'asset_management': return <AssetManagementView readIdentity={currentReadOw
       <HDNavigation className="hd-app-navigation absolute bottom-0 left-0 right-0 bg-white border-t border-gray-100 z-40 pb-safe shadow-[0_-4px_10px_rgba(0,0,0,0.03)]">
         <InstantHomeNavigation className="mobile-footer-nav" active={activeTab==='executive_dashboard'?'reports':activeTab} onNavigate={setActiveTab} onSettings={()=>setActiveTab('settings')} onReport={tabPermissions.executive_dashboard?()=>{onHomeReportRequested?.();setActiveTab('executive_dashboard');}:undefined} createLabel={activeTab === 'orders' ? 'Tạo đơn' : undefined}
           onQuickCreate={activeTab === 'orders' && canQuickCreateOrder ? () => handleQuickActionSelect(quickActionItems.find(item => item.id === 'quick_create_order')) : undefined}
-          quickActions={activeTab === 'orders' ? [] : showFloatingQuickActionButton ? quickActionItems : mobileContextualQuickActionItems} onQuickAction={handleQuickActionSelect}/>
+          quickActions={activeTab === 'orders' || useDispatchReferenceHeader ? [] : showFloatingQuickActionButton ? quickActionItems : mobileContextualQuickActionItems} onQuickAction={handleQuickActionSelect}/>
         <DesktopSidebarGroups
           footerUsageKey={footerUsageKey} activeTab={activeTab} setActiveTab={setActiveTab}
           isAccounting={isAccounting} isDriver={isDriver} isOwnerAccount={isOwnerAccount}
@@ -43966,51 +43981,8 @@ function FinanceView({ isAccounting, isDriver = false, employee, expenses, payme
 
 
 
-const DeliveryReconciliationCard = React.memo(function DeliveryReconciliationCard({ group, isLeaving = false, onOpen }) {
-  const productSummary = group.productWeightLabels.join(' • ');
-  const handleOpen = useCallback(() => onOpen(group.key), [group.key, onOpen]);
-
-  return (
-    <div
-      className={`overflow-hidden transition-[max-height,opacity,transform,margin] duration-200 ease-out ${isLeaving ? 'my-0 max-h-0 -translate-y-1 opacity-0' : 'my-0 max-h-48 translate-y-0 opacity-100'}`}
-      aria-hidden={isLeaving}
-    >
-      <button
-        type="button"
-        onClick={handleOpen}
-        disabled={isLeaving}
-        aria-label={`Mở đối chiếu ${group.customerName}, ${group.pendingCount} phiếu chưa báo`}
-        className="min-h-[72px] w-full rounded-2xl border border-emerald-100 bg-white p-3 text-left shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-emerald-200 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 disabled:pointer-events-none"
-      >
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-extrabold text-slate-900">{group.customerName}</p>
-            <p className="mt-1 line-clamp-2 text-xs font-semibold leading-5 text-slate-500" title={productSummary}>
-              {productSummary || 'Chưa có sản phẩm đối chiếu'}
-            </p>
-          </div>
-          <div className="shrink-0 text-right">
-            <span className="inline-flex rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-black text-emerald-700">
-              {group.pendingCount} chưa báo
-            </span>
-            {parseLooseMoneyValue(group.paymentSummaryTotal) > 0 && (
-              <p className="mt-2 rounded-full bg-slate-50 px-2.5 py-1 text-[11px] font-black text-slate-700">
-                {formatCurrency(group.paymentSummaryTotal)} đ
-              </p>
-            )}
-          </div>
-        </div>
-      </button>
-    </div>
-  );
-}, (previous, next) => (
-  previous.group.renderSignature === next.group.renderSignature
-  && previous.isLeaving === next.isLeaving
-  && previous.onOpen === next.onOpen
-));
-
 const deferredDeliveryReportViewModule = createPreloadableModule(() => import('./features/legacy/DeliveryReportView.jsx')
-  .then(({createDeliveryReportView}) => ({default:createDeliveryReportView(Object.freeze({APP_SCREEN_BACK_EVENT,CASHFLOW_APPROVAL_STATUS,DeliveryReconciliationCard,RETURN_GOODS_STATUS_LABELS,areLooseQuantityValuesClose,buildCustomerReconciledLedger,canvasToBlob,capitalizeFirst,collapseLookupText,drawRoundedRect,formatCompactDateLabel,formatCurrency,formatInputCurrency,formatNumber,formatOrderCode,getCompactProductName,getCustomerBranchProductConfigSource,getCustomerLocationDisplayText,getCustomerProductPrice,getCustomerProductPricingUnit,getDeliveryAssignmentIds,getDeliveryProjectionEntry,getDeliveryReportWeightStatus,getEntityTimestamp,getFriendlyFirebaseErrorMessage,getOrderLineQuantityValue,getOrderLineSizeLabel,getOrderLineUnitPriceValue,getOrderLineWeightKgValue,getOrderReturnGoodsRecords,getOrderReturnProductSummary,getPrimaryDeliveryAssignmentId,getProductShortName,getTodayString,isEmployeeDeliveryParticipant,markAppBackHandled,normalizeExpenseCategoryLabel,normalizeLeadingLabel,normalizeLookupText,parseDateInputValue,parseInputCurrency,parseLooseMoneyValue,parseLooseQuantityValue,readImageFileAsDataUrl,resolveCustomerProductBillingConfiguration,resolveEntityDateKey,shareBlobFile,shareTextContent,summarizeOrderReturnGoods,useDismissSearchOnOutsideClick,wrapCanvasText}))})));
+  .then(({createDeliveryReportView}) => ({default:createDeliveryReportView(Object.freeze({APP_SCREEN_BACK_EVENT,CASHFLOW_APPROVAL_STATUS,RETURN_GOODS_STATUS_LABELS,areLooseQuantityValuesClose,canvasToBlob,capitalizeFirst,collapseLookupText,drawRoundedRect,formatCompactDateLabel,formatCurrency,formatInputCurrency,formatNumber,formatOrderCode,getCompactProductName,getCustomerBranchProductConfigSource,getCustomerLocationDisplayText,getCustomerProductPrice,getCustomerProductPricingUnit,getDeliveryAssignmentIds,getDeliveryProjectionEntry,getDeliveryReportWeightStatus,getEntityTimestamp,getFriendlyFirebaseErrorMessage,getOrderLineQuantityValue,getOrderLineSizeLabel,getOrderLineUnitPriceValue,getOrderLineWeightKgValue,getOrderReturnGoodsRecords,getOrderReturnProductSummary,getPrimaryDeliveryAssignmentId,getProductShortName,getTodayString,isEmployeeDeliveryParticipant,markAppBackHandled,normalizeExpenseCategoryLabel,normalizeLeadingLabel,normalizeLookupText,parseDateInputValue,parseInputCurrency,parseLooseMoneyValue,parseLooseQuantityValue,readImageFileAsDataUrl,resolveCustomerProductBillingConfiguration,resolveEntityDateKey,shareBlobFile,shareTextContent,summarizeOrderReturnGoods,useDismissSearchOnOutsideClick,wrapCanvasText}))})));
 function DeliveryReportView(props) {
   return <PreloadedWorkspace module={deferredDeliveryReportViewModule} viewProps={props} label={"Giao hàng"} />;
 }
@@ -44212,7 +44184,7 @@ const warehouseShortageProjectionCache=createProjectionCache();
 const warehouseOrderRowsCache=createProjectionCache({maxScopes:1});
 const warehouseHistoryProjectionCache=createProjectionCache();
 const EMPTY_DISPATCH_SHORTAGE=Object.freeze({issueLines:Object.freeze([]),totalRequiredLines:0});
-function WarehouseDispatchView({ sourceReady = true, isVpsMode = false, vpsWarehouses = [], vpsUnits = [], employee, employees = [], currentCompany, customers, products, orderRequests, warehouseImports = [], warehouseDispatches, deliveryReports = [], onAddWarehouseDispatch, onEditWarehouseDispatch, onDeleteWarehouseDispatch, onEditOrderRequest, onDeleteOrderRequest, canViewWarehouseDispatch = true, canCreateWarehouseDispatch = false, canCreateDispatchWithoutOrderRequest = false, canManualSearchDispatchProduct = false, canEditWarehouseDispatch = false, canDeleteWarehouseDispatch = false, canDeleteDispatchHistory = false, canViewDispatchShortage = false, canShareWarehouseDispatch = false, canAssignDispatchDriver = false, canDeleteOrderRequest = false, quickActionIntent = null, onQuickActionHandled = () => {} }) {
+function WarehouseDispatchView({ onGoBack, sourceReady = true, isVpsMode = false, vpsWarehouses = [], vpsUnits = [], employee, employees = [], currentCompany, customers, products, orderRequests, warehouseImports = [], warehouseDispatches, deliveryReports = [], onAddWarehouseDispatch, onEditWarehouseDispatch, onDeleteWarehouseDispatch, onEditOrderRequest, onDeleteOrderRequest, canViewWarehouseDispatch = true, canCreateWarehouseDispatch = false, canCreateDispatchWithoutOrderRequest = false, canManualSearchDispatchProduct = false, canEditWarehouseDispatch = false, canDeleteWarehouseDispatch = false, canDeleteDispatchHistory = false, canViewDispatchShortage = false, canShareWarehouseDispatch = false, canAssignDispatchDriver = false, canDeleteOrderRequest = false, quickActionIntent = null, onQuickActionHandled = () => {} }) {
   const isOwner = isOwnerPosition(employee?.position);
   const isOwnerAccount = isOwner || employee?.role === 'super_admin';
   const isAccounting = isAccountingPosition(employee?.position);
@@ -44231,9 +44203,9 @@ function WarehouseDispatchView({ sourceReady = true, isVpsMode = false, vpsWareh
   const canDeleteHistoryDispatch = Boolean(canDeleteDispatchHistory);
   const isViewingPastDispatchDate = workingDate !== getTodayString();
   const canDelete = isViewingPastDispatchDate ? canDeleteHistoryDispatch : canDeleteCurrentDispatch;
-  const canManageDispatchRows = canEdit || canDelete;
   const dispatchListRef = useRef(null);
   const [dispatchPanel, setDispatchPanel] = useState('entry');
+  const [historyPreviewDate, setHistoryPreviewDate] = useState('');
   const [dispatchDraft, setDispatchDraft] = useState(() => createEmptyDispatchDraft());
   const [dispatchDriverSelectionTouched, setDispatchDriverSelectionTouched] = useState(false);
   const [dispatchActionError, setDispatchActionError] = useState('');
@@ -44982,15 +44954,9 @@ function WarehouseDispatchView({ sourceReady = true, isVpsMode = false, vpsWareh
     });
   }, [customerLookup, productLookup, selectedHistoryDispatchGroup]);
 
-  useEffect(() => {
-    if (!historyDispatchGroups.length) return;
-    const availableMonthKeySet = new Set(historyDispatchGroups.map((group) => buildMonthKeyFromDate(group.dateKey)));
-    if (availableMonthKeySet.has(selectedHistoryMonthKey)) return;
-    setSelectedHistoryMonth(buildMonthKeyFromDate(historyDispatchGroups[0]?.dateKey || getTodayString()));
-  }, [historyDispatchGroups, selectedHistoryMonthKey]);
-
-
-
+  const historyPreviewGroup = selectedHistoryMonthGroups.find(group => group.dateKey === historyPreviewDate)
+    || selectedHistoryMonthGroups.find(group => group.dateKey === workingDate)
+    || selectedHistoryMonthGroups[0];
 
   const [dispatchDisplayPage, setDispatchDisplayPage] = useState({ scope: '', offset: 0 });
   const dispatchDisplayScope = `${workingDate}|${dispatchListSearch}`;
@@ -45447,24 +45413,32 @@ function WarehouseDispatchView({ sourceReady = true, isVpsMode = false, vpsWareh
   }
 
   return (
-    <div className="premium-data-module premium-inventory-module premium-dispatch-module animate-in fade-in pb-16" data-dispatch-panel={selectedDispatchPanel} aria-busy={!dispatchShortageReady || historyProjection.pending || Boolean(historyProjection.error)}>
+    <section className="hd-dispatch-reference" data-dispatch-panel={selectedDispatchPanel} aria-label="Xuất kho" aria-busy={selectedDispatchPanel === 'history' ? historyProjection.pending : !dispatchShortageReady}>
+      <header className="hd-dispatch-reference-header">
+        <button type="button" className="hd-dispatch-back" onClick={onGoBack} aria-label="Quay lại"><ChevronLeft size={24} /></button>
+        <div className="hd-dispatch-tabs" role="group" aria-label="Phiếu xuất kho">
+          {dispatchPanels.map(([panel, label]) => (
+            <button key={panel} type="button" aria-pressed={selectedDispatchPanel === panel}
+              onClick={() => setDispatchPanel(panel)}>{label}</button>
+          ))}
+        </div>
+      </header>
       {(dispatchShortageProjection.error || historyProjection.error) && <p role="alert" className="p-3 text-sm text-amber-800">Chưa tính xong đối chiếu hoặc lịch sử.
         <button type="button" onClick={()=>setDispatchProjectionAttempt(n=>n+1)} className="ml-3 font-bold underline">Thử lại</button>
       </p>}
       {(!sourceReady || dispatchShortageProjection.pending || historyProjection.pending) && <p role="status" className="p-3 text-sm text-slate-500">Đang đối chiếu đơn đặt và chuẩn bị lịch sử…</p>}
-      <div className="hd-dispatch-summary">
-        {selectedDispatchPanel === 'history' ? <>
-          <span>Tổng tháng {selectedHistoryMonthNumber}/{selectedHistoryYear}</span>
-          <div className="hd-dispatch-history-metrics">
-            <strong>{historyProjection.pending || historyProjection.error || !sourceReady ? '—' : formatNumber(selectedHistoryMonthSummary.totalWeight) + ' kg'}</strong>
-            <span>Tổng đơn <b>{historyProjection.pending || historyProjection.error || !sourceReady ? '—' : selectedHistoryMonthSummary.totalLines}</b></span>
-            <span>Ngày có phiếu <b>{historyProjection.pending || historyProjection.error || !sourceReady ? '—' : selectedHistoryMonthSummary.totalDays}</b></span>
-          </div>
-        </> : <>
-          <strong>{employee?.name}</strong>
-          <span>{formatCompactDateLabel(workingDate)}{sourceReady && ' · ' + todayDispatchRows.length + ' dòng xuất'}</span>
-        </>}
-      </div>
+      {selectedDispatchPanel === 'history' && (
+        <section className="hd-dispatch-history-summary" aria-label="Tổng xuất trong tháng">
+          <p>Tổng xuất tháng {selectedHistoryMonthNumber}/{selectedHistoryYear}</p>
+          <strong className="hd-dispatch-month-weight">
+            {historyProjection.pending || historyProjection.error || !sourceReady ? '—' : formatNumber(selectedHistoryMonthSummary.totalWeight)} <small>kg</small>
+          </strong>
+          <dl>
+            <div><dt>Tổng đơn</dt><dd>{historyProjection.pending || historyProjection.error || !sourceReady ? '—' : selectedHistoryMonthSummary.totalLines}</dd></div>
+            <div><dt>Ngày có phiếu</dt><dd>{historyProjection.pending || historyProjection.error || !sourceReady ? '—' : selectedHistoryMonthSummary.totalDays}</dd></div>
+          </dl>
+        </section>
+      )}
       {dispatchActionError && <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-600">{dispatchActionError}</div>}
       {dispatchListWeightEditor && (
         <WarehouseWeightEntriesModal
@@ -45484,11 +45458,11 @@ function WarehouseDispatchView({ sourceReady = true, isVpsMode = false, vpsWareh
         />
       )}
 
-      {shouldShowDispatchShortage && dispatchShortageReady && (
+      {selectedDispatchPanel === 'entry' && shouldShowDispatchShortage && dispatchShortageReady && (
         <DispatchShortageList groups={dispatchShortageCustomerGroups} expanded={showAllDispatchShortageCustomers}
           onToggle={() => setShowAllDispatchShortageCustomers(previous => !previous)}
           onSelect={setSelectedShortageLine} requiredLines={dispatchShortageSummary.totalRequiredLines}
-          dateLabel={formatCompactDateLabel(workingDate)} />
+          dateLabel={formatCompactDateLabel(workingDate).slice(0, 5)} employeeName={employee?.name || employee?.fullName} />
       )}
 
       {selectedShortageLine && (
@@ -45505,122 +45479,9 @@ function WarehouseDispatchView({ sourceReady = true, isVpsMode = false, vpsWareh
         />
       )}
 
-      <div className="order-2">
-        <SectionSelector label="Phiếu xuất kho" items={dispatchPanels} value={selectedDispatchPanel} onChange={setDispatchPanel} />
-      </div>
       {canCreate && (
-        <div hidden={selectedDispatchPanel !== 'entry'} className="order-2 bg-white rounded-2xl border border-gray-100 shadow-sm p-4">
-          <form onSubmit={handleSubmitDispatch} className="space-y-3">
-            {isVpsMode && (
-              <div className="grid grid-cols-1 gap-2 rounded-2xl border border-blue-100 bg-blue-50/60 p-3 sm:grid-cols-2">
-                <label className="min-w-0">
-                  <span className="mb-1 block text-[11px] font-black uppercase tracking-wide text-blue-700">Kho VPS</span>
-                  <select
-                    value={dispatchDraft.warehouseId || ''}
-                    onChange={event => setDispatchDraft(prev => ({ ...prev, warehouseId: event.target.value }))}
-                    className="w-full rounded-xl border border-blue-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-800 outline-none focus:border-blue-500"
-                    required
-                  >
-                    <option value="">Chọn kho đã xác định</option>
-                    {vpsWarehouses.filter(item => !item?.deletedAt).map(warehouse => (
-                      <option key={warehouse.id} value={warehouse.id}>{warehouse.code || warehouse.name} - {warehouse.name}</option>
-                    ))}
-                  </select>
-                </label>
-                <label className="min-w-0">
-                  <span className="mb-1 block text-[11px] font-black uppercase tracking-wide text-blue-700">Đơn vị tồn VPS</span>
-                  <select
-                    value={dispatchDraft.unitId || ''}
-                    onChange={event => {
-                      const selectedUnit = vpsUnits.find(unit => unit.id === event.target.value);
-                      setDispatchDraft(prev => ({
-                        ...prev,
-                        unitId: event.target.value,
-                        quantityUnit: normalizeWarehouseMeasureUnit(selectedUnit?.symbol || selectedUnit?.code || selectedUnit?.name || ''),
-                      }));
-                    }}
-                    className="w-full rounded-xl border border-blue-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-800 outline-none focus:border-blue-500"
-                    required
-                  >
-                    <option value="">Chọn UOM, không tự quy đổi</option>
-                    {vpsUnits.filter(item => !item?.deletedAt).map(unit => (
-                      <option key={unit.id} value={unit.id}>{unit.symbol || unit.code || unit.name} - {unit.name}</option>
-                    ))}
-                  </select>
-                </label>
-                {(vpsWarehouses.length === 0 || vpsUnits.length === 0) && (
-                  <p className="sm:col-span-2 text-xs font-semibold text-amber-700">Chưa có master kho/UOM VPS để chọn. Không thể ghi nhận xuất kho an toàn.</p>
-                )}
-              </div>
-            )}
-            <div className="hd-dispatch-picker-pair">
-              <div className="hd-dispatch-field">
-                <span className="hd-dispatch-field-caption">Tên khách hàng</span>
-              <DispatchSearchPicker
-                value={dispatchDraft.customerSearch || ''}
-                selectedId={dispatchDraft.customerId}
-                open={dispatchPickerOpen === 'customer'}
-                inputRef={dispatchCustomerSearchInputRef}
-                label="Tìm tên khách hàng" placeholder="Tên KH"
-                toggleLabel="Mở danh sách khách hàng"
-                emptyText="Không tìm thấy khách hàng phù hợp."
-                pending={dispatchCustomerSearchPending} error={Boolean(dispatchCustomerSearchError)}
-                showEmpty={Boolean(dispatchCustomerSearchKeyword && filteredDispatchCustomers.length === 0)}
-                groups={[{ options: filteredDispatchCustomers.map(customer => ({
-                  id: customer.id, label: getCustomerDisplayName(customer) || customer.name,
-                  detail: `${customer.phone || 'Chua co so dien thoai'}${customer.address ? ` • ${customer.address}` : ''}`
-                })) }]}
-                onOpenChange={open => setDispatchPickerOpen(open ? 'customer' : '')}
-                onChange={value => {
-                  setDispatchDriverSelectionTouched(false);
-                  setDispatchDraft(prev => ({ ...prev, customerId: '', assignedDriverId: '',
-                    customerSearch: capitalizeFirstPreservingSpacing(value) }));
-                }}
-                onSelect={handleDispatchCustomerChange}
-              />
-              </div>
-              <div className="hd-dispatch-field">
-                <span className="hd-dispatch-field-caption">Loại hàng</span>
-              <DispatchSearchPicker
-                value={dispatchDraft.productSearch || ''}
-                selectedId={dispatchDraft.productId}
-                open={dispatchPickerOpen === 'product'}
-                inputRef={dispatchProductSearchInputRef}
-                label="Tìm loại hàng" placeholder="Loại Hàng"
-                toggleLabel="Mở danh sách loại hàng"
-                emptyText="Không tìm thấy loại hàng phù hợp."
-                pending={dispatchProductSearchPending} error={Boolean(dispatchProductSearchError)}
-                showEmpty={Boolean(dispatchShortageReady && dispatchProductSearchKeyword && filteredDispatchProducts.length === 0)}
-                note={isDispatchCatalogFallbackActive ? 'Khách chưa có đơn đặt - chọn loại hàng trong danh mục sản phẩm.' : ''}
-                groups={[
-                  { title: 'Khách đã đặt', options: filteredOrderedDispatchProducts.map(product => ({
-                    id: product.id, label: product.name,
-                    detail: `${product.category || 'Chua co nhom'}${product.unit ? ` • ${product.unit}` : ''}`
-                  })) },
-                  { title: 'Tất cả loại hàng', options: filteredOtherDispatchProducts.map(product => ({
-                    id: product.id, label: product.name,
-                    detail: `${product.category || 'Chua co nhom'}${product.unit ? ` • ${product.unit}` : ''}`
-                  })) }
-                ]}
-                onOpenChange={open => setDispatchPickerOpen(open ? 'product' : '')}
-                onChange={value => {
-                  setDispatchProductSearchEdited(true);
-                  setDispatchDraft(prev => ({ ...prev, productId: '',
-                    productSearch: capitalizeFirstPreservingSpacing(value) }));
-                }}
-                onSelect={handleDispatchProductChange}
-              />
-              </div>
-            </div>
-
-            <DispatchQuantityFields
-              quantity={dispatchDraft.pieceCount}
-              unit={dispatchDraft.quantityUnit}
-              weightLabel={dispatchDraft.weightKg ? `${formatNumber(parseLooseQuantityValue(dispatchDraft.weightKg))} kg` : ''}
-              onQuantityChange={value => setDispatchDraft(prev => ({ ...prev, pieceCount: value }))}
-              onOpenWeight={openWeightEntriesEditor}
-            />
-
+        <div hidden={selectedDispatchPanel !== 'entry'} className="hd-dispatch-entry">
+          <form onSubmit={handleSubmitDispatch}>
             <DispatchFormActions
               canAssignDriver={canAssignDriver}
               driverId={effectiveDispatchDriverId}
@@ -45634,8 +45495,117 @@ function WarehouseDispatchView({ sourceReady = true, isVpsMode = false, vpsWareh
               preparing={!dispatchShortageReady}
               suggestion={canAssignDriver && suggestedDispatchDriver && !dispatchDriverSelectionTouched && !dispatchDraft.assignedDriverId
                 ? suggestedDispatchDriver.name : ''}
-              error={dispatchError}
-            />
+              error={dispatchError}>
+              {isVpsMode && (
+                <div className="grid grid-cols-1 gap-2 rounded-2xl border border-blue-100 bg-blue-50/60 p-3 sm:grid-cols-2">
+                  <label className="min-w-0">
+                    <span className="mb-1 block text-[11px] font-black uppercase tracking-wide text-blue-700">Kho VPS</span>
+                    <select
+                      value={dispatchDraft.warehouseId || ''}
+                      onChange={event => setDispatchDraft(prev => ({ ...prev, warehouseId: event.target.value }))}
+                      className="w-full rounded-xl border border-blue-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-800 outline-none focus:border-blue-500"
+                      required
+                    >
+                      <option value="">Chọn kho đã xác định</option>
+                      {vpsWarehouses.filter(item => !item?.deletedAt).map(warehouse => (
+                        <option key={warehouse.id} value={warehouse.id}>{warehouse.code || warehouse.name} - {warehouse.name}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="min-w-0">
+                    <span className="mb-1 block text-[11px] font-black uppercase tracking-wide text-blue-700">Đơn vị tồn VPS</span>
+                    <select
+                      value={dispatchDraft.unitId || ''}
+                      onChange={event => {
+                        const selectedUnit = vpsUnits.find(unit => unit.id === event.target.value);
+                        setDispatchDraft(prev => ({
+                          ...prev,
+                          unitId: event.target.value,
+                          quantityUnit: normalizeWarehouseMeasureUnit(selectedUnit?.symbol || selectedUnit?.code || selectedUnit?.name || ''),
+                        }));
+                      }}
+                      className="w-full rounded-xl border border-blue-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-800 outline-none focus:border-blue-500"
+                      required
+                    >
+                      <option value="">Chọn UOM, không tự quy đổi</option>
+                      {vpsUnits.filter(item => !item?.deletedAt).map(unit => (
+                        <option key={unit.id} value={unit.id}>{unit.symbol || unit.code || unit.name} - {unit.name}</option>
+                      ))}
+                    </select>
+                  </label>
+                  {(vpsWarehouses.length === 0 || vpsUnits.length === 0) && (
+                    <p className="sm:col-span-2 text-xs font-semibold text-amber-700">Chưa có master kho/UOM VPS để chọn. Không thể ghi nhận xuất kho an toàn.</p>
+                  )}
+                </div>
+              )}
+              <div className="hd-dispatch-picker-pair">
+                <div className="hd-dispatch-field">
+                  <span className="hd-dispatch-field-caption">Khách hàng</span>
+                <DispatchSearchPicker
+                  value={dispatchDraft.customerSearch || ''}
+                  selectedId={dispatchDraft.customerId}
+                  open={dispatchPickerOpen === 'customer'}
+                  inputRef={dispatchCustomerSearchInputRef}
+                  label="Tìm tên khách hàng" placeholder="Chọn khách..."
+                  toggleLabel="Mở danh sách khách hàng"
+                  emptyText="Không tìm thấy khách hàng phù hợp."
+                  pending={dispatchCustomerSearchPending} error={Boolean(dispatchCustomerSearchError)}
+                  showEmpty={Boolean(dispatchCustomerSearchKeyword && filteredDispatchCustomers.length === 0)}
+                  groups={[{ options: filteredDispatchCustomers.map(customer => ({
+                    id: customer.id, label: getCustomerDisplayName(customer) || customer.name,
+                    detail: `${customer.phone || 'Chua co so dien thoai'}${customer.address ? ` • ${customer.address}` : ''}`
+                  })) }]}
+                  onOpenChange={open => setDispatchPickerOpen(open ? 'customer' : '')}
+                  onChange={value => {
+                    setDispatchDriverSelectionTouched(false);
+                    setDispatchDraft(prev => ({ ...prev, customerId: '', assignedDriverId: '',
+                      customerSearch: capitalizeFirstPreservingSpacing(value) }));
+                  }}
+                  onSelect={handleDispatchCustomerChange}
+                />
+                </div>
+                <div className="hd-dispatch-field">
+                  <span className="hd-dispatch-field-caption">Loại hàng</span>
+                <DispatchSearchPicker
+                  value={dispatchDraft.productSearch || ''}
+                  selectedId={dispatchDraft.productId}
+                  open={dispatchPickerOpen === 'product'}
+                  inputRef={dispatchProductSearchInputRef}
+                  label="Tìm loại hàng" placeholder="Chọn..."
+                  toggleLabel="Mở danh sách loại hàng"
+                  emptyText="Không tìm thấy loại hàng phù hợp."
+                  pending={dispatchProductSearchPending} error={Boolean(dispatchProductSearchError)}
+                  showEmpty={Boolean(dispatchShortageReady && dispatchProductSearchKeyword && filteredDispatchProducts.length === 0)}
+                  note={isDispatchCatalogFallbackActive ? 'Khách chưa có đơn đặt - chọn loại hàng trong danh mục sản phẩm.' : ''}
+                  groups={[
+                    { title: 'Khách đã đặt', options: filteredOrderedDispatchProducts.map(product => ({
+                      id: product.id, label: product.name,
+                      detail: `${product.category || 'Chua co nhom'}${product.unit ? ` • ${product.unit}` : ''}`
+                    })) },
+                    { title: 'Tất cả loại hàng', options: filteredOtherDispatchProducts.map(product => ({
+                      id: product.id, label: product.name,
+                      detail: `${product.category || 'Chua co nhom'}${product.unit ? ` • ${product.unit}` : ''}`
+                    })) }
+                  ]}
+                  onOpenChange={open => setDispatchPickerOpen(open ? 'product' : '')}
+                  onChange={value => {
+                    setDispatchProductSearchEdited(true);
+                    setDispatchDraft(prev => ({ ...prev, productId: '',
+                      productSearch: capitalizeFirstPreservingSpacing(value) }));
+                  }}
+                  onSelect={handleDispatchProductChange}
+                />
+                </div>
+              </div>
+
+              <DispatchQuantityFields
+                quantity={dispatchDraft.pieceCount}
+                unit={dispatchDraft.quantityUnit}
+                weightLabel={dispatchDraft.weightKg ? `${formatNumber(parseLooseQuantityValue(dispatchDraft.weightKg))} kg` : ''}
+                onQuantityChange={value => setDispatchDraft(prev => ({ ...prev, pieceCount: value }))}
+                onOpenWeight={openWeightEntriesEditor}
+              />
+            </DispatchFormActions>
           </form>
         </div>
       )}
@@ -45653,12 +45623,10 @@ function WarehouseDispatchView({ sourceReady = true, isVpsMode = false, vpsWareh
       )}
 
       {todayDispatchRows.length > 0 ? (
-        <div hidden={selectedDispatchPanel !== 'list'} ref={dispatchListRef} className="order-3 bg-white rounded-2xl border border-gray-100 shadow-sm p-4">
-          <div className="space-y-2">
-            <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
-              <div className="flex w-full min-w-0 flex-wrap items-center justify-end gap-2 sm:w-auto sm:shrink-0">
-                <label className="hd-dispatch-search-field flex min-w-0 flex-1 items-center gap-2 rounded-full border border-emerald-100 bg-emerald-50 px-3 py-2">
-                  <Search size={15} className="shrink-0 text-emerald-600" />
+        <div hidden={selectedDispatchPanel !== 'list'} ref={dispatchListRef} className="hd-dispatch-list">
+          <div className="hd-dispatch-list-toolbar">
+                <label className="hd-dispatch-search-field">
+                  <Search size={18} aria-hidden="true" />
                   <input
                     data-hd-search-input="true"
                     type="search"
@@ -45667,8 +45635,8 @@ function WarehouseDispatchView({ sourceReady = true, isVpsMode = false, vpsWareh
                     spellCheck={false}
                     value={dispatchListSearch}
                     onChange={(event) => setDispatchListSearch(event.target.value)}
-                    className="min-w-0 flex-1 bg-transparent text-base text-slate-900 outline-none"
-                    placeholder="Tìm kiếm"
+                    className="hd-dispatch-list-input"
+                    placeholder="Tìm khách hàng..."
                     aria-label="Tìm kiếm phiếu xuất kho trong ngày"
                     aria-controls="warehouse-dispatch-results"
                   />
@@ -45684,17 +45652,15 @@ function WarehouseDispatchView({ sourceReady = true, isVpsMode = false, vpsWareh
                   </button>}
                 </label>
               {canShare && (
-                <button type="button" onClick={() => handleShareDispatchSheet()} disabled={isDispatchExporting} className="inline-flex items-center justify-center gap-2 rounded-full bg-emerald-500 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-emerald-600 disabled:opacity-60">
-                  <Send size={14} />
-                  {isDispatchExporting ? 'Dang chuan bi...' : 'Chia sẻ'}
+                <button type="button" onClick={() => handleShareDispatchSheet()} disabled={isDispatchExporting}
+                  className="hd-dispatch-share" aria-label="Chia sẻ phiếu xuất kho" aria-busy={isDispatchExporting}>
+                  {isDispatchExporting ? <Loader2 size={22} className="animate-spin" /> : <Upload size={22} />}
                 </button>
               )}
-              </div>
-            </div>
           </div>
 
-          <div className="hd-dispatch-card-list mt-4 overflow-hidden rounded-2xl border-2 border-slate-800">
-            <table id="warehouse-dispatch-results" role="table" aria-busy={preparedDispatchSearch.pending} className="w-full table-fixed border-collapse text-center text-[12px] text-slate-900">
+          <div className="hd-dispatch-card-list">
+            <table id="warehouse-dispatch-results" role="table" aria-label="Danh sách phiếu xuất kho" aria-busy={preparedDispatchSearch.pending}>
               <colgroup>
                 <col className="w-[18%]" />
                 <col className="w-[26%]" />
@@ -45721,12 +45687,9 @@ function WarehouseDispatchView({ sourceReady = true, isVpsMode = false, vpsWareh
             </table>
           </div>
           <CoreRowPager page={dispatchRowPage} onChange={offset => setDispatchDisplayPage({ scope: dispatchDisplayScope, offset })} />
-          {canManageDispatchRows && (
-            <p className="mt-3 text-[11px] text-slate-400">Bấm đúng ô cần sửa. Nút xóa nằm trong bảng sửa của ô đã chọn.</p>
-          )}
         </div>
       ) : (
-        <div hidden={selectedDispatchPanel !== 'list'} className="order-3 bg-white rounded-2xl border border-dashed border-slate-200 shadow-sm p-6 text-center text-sm font-medium text-slate-500">
+        <div hidden={selectedDispatchPanel !== 'list'} className="hd-dispatch-list hd-dispatch-empty">
           {sourceReady ? 'Chưa có dòng xuất kho nào trong ngày.' : 'Đang mở phiếu xuất kho…'}
         </div>
       )}
@@ -45758,8 +45721,18 @@ function WarehouseDispatchView({ sourceReady = true, isVpsMode = false, vpsWareh
       )}
       {selectedDispatchPanel === 'history' && sourceReady && !historyProjection.pending && !historyProjection.error && (
         <DispatchHistoryCalendar month={selectedHistoryMonthNumber} year={selectedHistoryYear}
-          years={historyYearOptions} cells={historyCalendarCells}
-          onMonthChange={setSelectedHistoryMonth} onSelect={setSelectedHistoryDate} />
+          years={historyYearOptions} cells={historyCalendarCells} selectedDate={historyPreviewGroup?.dateKey}
+          onMonthChange={setSelectedHistoryMonth} onSelect={setHistoryPreviewDate} />
+      )}
+
+      {selectedDispatchPanel === 'history' && sourceReady && !historyProjection.pending && !historyProjection.error && historyPreviewGroup && (
+        <section className="hd-dispatch-history-day" aria-label="Ngày xuất kho đã chọn">
+          <div>
+            <strong>Ngày {formatDateLabel(historyPreviewGroup.dateKey)}</strong>
+            <p>{historyPreviewGroup.totalLines} phiếu xuất</p>
+          </div>
+          <button type="button" onClick={() => setSelectedHistoryDate(historyPreviewGroup.dateKey)}>Xem phiếu</button>
+        </section>
       )}
 
       {selectedHistoryDispatchGroup && (
@@ -45781,7 +45754,7 @@ function WarehouseDispatchView({ sourceReady = true, isVpsMode = false, vpsWareh
           compactProductName={name => getCompactProductName(null, name)}
         />
       )}
-    </div>
+    </section>
   );
 }
 

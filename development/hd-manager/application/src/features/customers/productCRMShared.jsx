@@ -2575,7 +2575,8 @@ function CustomerCRMView(props) {
   }
   const viewProps={...props,...(financialRead.available?financialRead.value.sources:{}),
     directoryDataReady:props.directoryDataReady || financialRead.available,
-    financialDataReady:financialRead.available,financialWritesReady:financialFresh,
+    financialDataReady:financialRead.available || props.directoryFinancesReady === true,
+    financialDetailsReady:financialRead.available,financialWritesReady:financialFresh,
     onDirectoryReady:directoryReady,searchKeyword:keyword};
   for(const name of ['onDeleteCustomer','onAddCustomerLoan','onEditCustomerLoan','onDeleteCustomerLoan']) {
     if(props[name])viewProps[name]=(...args)=>runReadyFinancialMutation(financialFresh,props[name],args);

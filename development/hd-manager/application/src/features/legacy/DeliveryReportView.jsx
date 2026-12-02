@@ -7,19 +7,26 @@ import { buildCustomerProductBillingSnapshot, calculateBillableAmount, isCustome
 import { normalizeProductPricingUnit } from "../../services/productPricingUnits.js";
 import { sortProjection } from "../../services/cooperativeProjection.js";
 import { useCooperativeProjection } from "../../hooks/useCooperativeProjection.js";
-import { DELIVERY_RECONCILIATION_INITIAL_CUSTOMER_LIMIT, buildPendingDeliveryReconciliationGroups, calculateDeliveryActualCollectionTotal, countPendingDeliveryReconciliationDispatches, getVisibleDeliveryReconciliationGroups, resolveDeliveryCollectionDraftAmount } from "../../utils/deliveryReconciliationUx.js";
+import { DELIVERY_RECONCILIATION_INITIAL_CUSTOMER_LIMIT, buildPendingDeliveryReconciliationGroups, calculateDeliveryActualCollectionTotal, getVisibleDeliveryReconciliationGroups, resolveDeliveryCollectionDraftAmount } from "../../utils/deliveryReconciliationUx.js";
 import { createDeliverySavePlan } from "../../utils/deliverySavePlan.js";
 import { planDeliveryCashflowChange } from "../../utils/deliveryCashflow.js";
-import { takeDeliveryCashflow } from "../../utils/deliveryCashflowTotals.js";
-import { X, CheckCircle, Phone, ChevronDown, ChevronUp, Lock, MapPin, Search, ClipboardList, Send } from "lucide-react";
+import { deliveryCashflowKey, takeDeliveryCashflow } from "../../utils/deliveryCashflowTotals.js";
+import { Check, Lock, MapPin, Phone, Send, Truck, Undo2, Wallet, X } from "lucide-react";
+import { DeliveryExpenseScreen, DeliveryIncomeScreen, DeliveryOption, DeliveryOverview, DeliveryReportScreen, DeliveryScreenHeader } from "../delivery/DeliveryReferenceScreens.jsx";
 // Transitional bundle boundary. Only stable local module bindings are injected;
 // all actor/company/business data continues to arrive through current props.
 // Generated binding contract is checked against the real source AST.
 export function createDeliveryReportView(runtime) {
-  const {APP_SCREEN_BACK_EVENT,CASHFLOW_APPROVAL_STATUS,DeliveryReconciliationCard,RETURN_GOODS_STATUS_LABELS,areLooseQuantityValuesClose,buildCustomerReconciledLedger,canvasToBlob,capitalizeFirst,collapseLookupText,drawRoundedRect,formatCompactDateLabel,formatCurrency,formatInputCurrency,formatNumber,formatOrderCode,getCompactProductName,getCustomerBranchProductConfigSource,getCustomerLocationDisplayText,getCustomerProductPrice,getCustomerProductPricingUnit,getDeliveryAssignmentIds,getDeliveryProjectionEntry,getDeliveryReportWeightStatus,getEntityTimestamp,getFriendlyFirebaseErrorMessage,getOrderLineQuantityValue,getOrderLineSizeLabel,getOrderLineUnitPriceValue,getOrderLineWeightKgValue,getOrderReturnGoodsRecords,getOrderReturnProductSummary,getPrimaryDeliveryAssignmentId,getProductShortName,getTodayString,isEmployeeDeliveryParticipant,markAppBackHandled,normalizeExpenseCategoryLabel,normalizeLeadingLabel,normalizeLookupText,parseDateInputValue,parseInputCurrency,parseLooseMoneyValue,parseLooseQuantityValue,readImageFileAsDataUrl,resolveCustomerProductBillingConfiguration,resolveEntityDateKey,shareBlobFile,shareTextContent,summarizeOrderReturnGoods,useDismissSearchOnOutsideClick,wrapCanvasText} = runtime;
-  function DeliveryReportView({ employee, customers = [], products = [], orderRequests = [], orders = [], payments = [], warehouseImports = [], warehouseDispatches = [], deliveryReports = [], expenses = [], assets = [], assetCostLogs = [], onAddDeliveryReport, onUpdateDeliveryReport, onSaveDeliveryCommand, onEditOrder, onAddPayment, onAddExpense, onAddAssetCostLog, onEditAssetCostLog, canViewDeliveryReports = true, canCreateDeliveryReport = true, canEditDeliveryReport = false, canDeleteDeliveryReport = false, canUploadDeliveryPhoto = true, canDeleteOldDeliveryPhotos = false, canRecordDeliveryIncome = false, canRecordDeliveryExpense = false, canCreateAssetCostLog = false, canEditAssetCostLog = false }) {
+  const {APP_SCREEN_BACK_EVENT,CASHFLOW_APPROVAL_STATUS,RETURN_GOODS_STATUS_LABELS,areLooseQuantityValuesClose,canvasToBlob,capitalizeFirst,collapseLookupText,drawRoundedRect,formatCompactDateLabel,formatCurrency,formatInputCurrency,formatNumber,formatOrderCode,getCompactProductName,getCustomerBranchProductConfigSource,getCustomerLocationDisplayText,getCustomerProductPrice,getCustomerProductPricingUnit,getDeliveryAssignmentIds,getDeliveryProjectionEntry,getDeliveryReportWeightStatus,getEntityTimestamp,getFriendlyFirebaseErrorMessage,getOrderLineQuantityValue,getOrderLineSizeLabel,getOrderLineUnitPriceValue,getOrderLineWeightKgValue,getOrderReturnGoodsRecords,getOrderReturnProductSummary,getPrimaryDeliveryAssignmentId,getProductShortName,getTodayString,isEmployeeDeliveryParticipant,markAppBackHandled,normalizeExpenseCategoryLabel,normalizeLeadingLabel,normalizeLookupText,parseDateInputValue,parseInputCurrency,parseLooseMoneyValue,parseLooseQuantityValue,readImageFileAsDataUrl,resolveCustomerProductBillingConfiguration,resolveEntityDateKey,shareBlobFile,shareTextContent,summarizeOrderReturnGoods,useDismissSearchOnOutsideClick,wrapCanvasText} = runtime;
+  function DeliveryReportView({ employee, customers = [], products = [], orderRequests = [], orders = [], payments = [], warehouseImports = [], warehouseDispatches = [], deliveryReports = [], expenses = [], assets = [], assetCostLogs = [], deliveryLedgerMap = null, onAddDeliveryReport, onUpdateDeliveryReport, onSaveDeliveryCommand, onEditOrder, onAddPayment, onAddExpense, onAddAssetCostLog, onEditAssetCostLog, canViewDeliveryReports = true, canCreateDeliveryReport = true, canEditDeliveryReport = false, canDeleteDeliveryReport = false, canUploadDeliveryPhoto = true, canDeleteOldDeliveryPhotos = false, canRecordDeliveryIncome = false, canRecordDeliveryExpense = false, canCreateAssetCostLog = false, canEditAssetCostLog = false }) {
   const [workingDate, setWorkingDate] = useState(getTodayString());
   const [deliveryComposerOpen, setDeliveryComposerOpen] = useState(false);
+  const [reportScreen, setReportScreen] = useState('overview');
+  const [cashflowReturnScreen, setCashflowReturnScreen] = useState('overview');
+  const [standaloneExpenseOpen, setStandaloneExpenseOpen] = useState(false);
+  const [chargeFeesToCustomer, setChargeFeesToCustomer] = useState(false);
+  const [shippingFee, setShippingFee] = useState('');
+  const [returnNote, setReturnNote] = useState('');
   const deliveryOverviewRef = useRef(null);
   const closeDeliveryComposer = useCallback(() => {
     setDeliveryComposerOpen(false);
@@ -57,7 +64,6 @@ export function createDeliveryReportView(runtime) {
       return [];
     }
   });
-  const [showIncomeReportSection, setShowIncomeReportSection] = useState(false);
   const [showExpenseReportSection, setShowExpenseReportSection] = useState(false);
   const [showReturnReportSection, setShowReturnReportSection] = useState(false);
   const [showShippingReportSection, setShowShippingReportSection] = useState(false);
@@ -139,7 +145,7 @@ export function createDeliveryReportView(runtime) {
       deliveryFormScrollTimerRef.current = null;
       const scrollTarget = window.matchMedia('(max-width: 767px)').matches ? deliveryOverviewRef : deliveryReportFormRef;
       scrollTarget.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }, 80);
+    }, 0);
   };
   const deliveryQuantityUnitOptions = ['Con', 'Cái', 'Bộ', 'Bọc', 'Bao', 'Thùng', 'Rổ', 'Can', 'Túi', 'Kg'];
 
@@ -261,14 +267,6 @@ export function createDeliveryReportView(runtime) {
     if (/^https?:\/\//i.test(rawText || '')) return selectedCustomer.address || 'Mở vị trí';
     return rawText || selectedCustomer.address || '';
   })();
-  const selectedCustomerDebtInfo = useMemo(() => {
-    if (!selectedCustomer) return { debt: 0, credit: 0 };
-    const ledger = buildCustomerReconciledLedger(selectedCustomer, orders, payments, warehouseImports, expenses);
-    return {
-      debt: Math.max(0, parseLooseMoneyValue(ledger.currentDebt)),
-      credit: Math.max(0, parseLooseMoneyValue(ledger.creditBalance))
-    };
-  }, [orders, payments, selectedCustomer, warehouseImports, expenses]);
   const selectedProduct = selectedDispatch?.productId ? productLookup.get(selectedDispatch.productId) : null;
   const selectedProductShortLabel = getProductShortName(selectedProduct) || `${selectedDispatch?.productShortName || selectedDispatch?.productShortNameSnapshot || selectedDispatch?.shortName || ''}`.trim().toUpperCase();
   const selectedProductDisplayName = selectedProductShortLabel || selectedProduct?.name || selectedDispatch?.productNameSnapshot || 'Hàng hóa';
@@ -276,10 +274,6 @@ export function createDeliveryReportView(runtime) {
   const expectedQuantity = parseLooseQuantityValue(selectedDispatch?.quantity ?? selectedDispatch?.pieceCount ?? selectedDispatch?.quantityCount);
   const expectedQuantityUnit = normalizeLeadingLabel(selectedDispatch?.quantityUnit || selectedDispatch?.unit || selectedProduct?.unit || (expectedQuantity > 0 ? 'Con' : ''));
   const previewStatus = getDeliveryReportWeightStatus({ expectedWeightKg, actualWeightKg: actualWeight });
-  const mismatchCount = useMemo(() => dayReports
-    .filter(report => getDeliveryReportWeightStatus(report).isMismatch)
-    .length, [dayReports]);
-  const reportedDispatchCount = latestReportByDispatch.size;
   const findDeliveryRequests = useMemo(() => buildDeliveryRequestIndex(orderRequests || [], customerLookup, normalizeLookupText), [orderRequests, customerLookup]);
   const getDeliveryRequestMetadata = useMemo(() => createRecordCalculationCache((request, fallbackDate, requestCustomer) => {
     const requestDate = resolveEntityDateKey(request, fallbackDate);
@@ -572,6 +566,8 @@ export function createDeliveryReportView(runtime) {
           productLabels: new Set(),
           productRows: new Map(),
           collectedAmounts: [],
+          cash: 0,
+          transfer: 0,
           expenseAmounts: []
         });
       }
@@ -614,7 +610,11 @@ export function createDeliveryReportView(runtime) {
       }
       const uniqueCollectedAmount = takeUniqueCustomerCashflow(seenCollectedByCustomer, report, 'income', report.collectedAmount);
       const uniqueExpenseAmount = takeUniqueCustomerCashflow(seenExpenseByCustomer, report, 'expense', report.deliveryExpenseAmount);
-      if (uniqueCollectedAmount > 0) group.collectedAmounts.push(uniqueCollectedAmount);
+      if (uniqueCollectedAmount > 0) {
+        group.collectedAmounts.push(uniqueCollectedAmount);
+        if (report.collectedMethod === 'Chuyển khoản') group.transfer += uniqueCollectedAmount;
+        else group.cash += uniqueCollectedAmount;
+      }
       if (uniqueExpenseAmount > 0) group.expenseAmounts.push(uniqueExpenseAmount);
       if (status.isMismatch) group.mismatchCount += 1;
       if (productLabel) group.productLabels.add(productLabel);
@@ -816,20 +816,7 @@ export function createDeliveryReportView(runtime) {
   const deliveryProjection = useCooperativeProjection(prepareDispatchReconciliationGroups, deliveryProjectionEntry);
   const dispatchReconciliationGroups = deliveryProjection.value;
   const basePendingReconciliationGroups = useMemo(() => (
-    buildPendingDeliveryReconciliationGroups(
-      dispatchReconciliationGroups,
-      optimisticallyReportedDispatchIds,
-    ).map((group) => {
-      const productWeightLabels = group.productWeightLines.map((line) => (
-        line.unitPrice > 0 && line.pricingQuantity > 0
-          ? `${line.productLabel} - ${formatNumber(line.pricingQuantity)} ${line.pricingUnit} x ${formatCurrency(line.unitPrice)} = ${formatCurrency(line.totalAmount)}`
-          : `${line.productLabel} - ${formatNumber(line.pricingQuantity)} ${line.pricingUnit}`
-      ));
-      if (group.paymentSummaryTotal > 0 && productWeightLabels.length > 1) {
-        productWeightLabels.push(`Tổng ${formatCurrency(group.paymentSummaryTotal)} đ`);
-      }
-      return { ...group, productWeightLabels };
-    })
+    buildPendingDeliveryReconciliationGroups(dispatchReconciliationGroups, optimisticallyReportedDispatchIds)
   ), [dispatchReconciliationGroups, optimisticallyReportedDispatchIds]);
   const pendingReconciliationGroups = useMemo(() => {
     const mergedGroups = new Map(basePendingReconciliationGroups.map(group => [group.key, group]));
@@ -839,9 +826,6 @@ export function createDeliveryReportView(runtime) {
     return Array.from(mergedGroups.values())
       .sort((a, b) => (a.reconciliationOrder || 0) - (b.reconciliationOrder || 0));
   }, [basePendingReconciliationGroups, leavingReconciliationGroups]);
-  const pendingReconciliationDispatchCount = useMemo(() => (
-    countPendingDeliveryReconciliationDispatches(basePendingReconciliationGroups)
-  ), [basePendingReconciliationGroups]);
   const visiblePendingReconciliationGroups = useMemo(() => (
     getVisibleDeliveryReconciliationGroups(
       pendingReconciliationGroups,
@@ -849,8 +833,6 @@ export function createDeliveryReportView(runtime) {
       DELIVERY_RECONCILIATION_INITIAL_CUSTOMER_LIMIT,
     )
   ), [isReconciliationExpanded, pendingReconciliationGroups]);
-  const hasMorePendingReconciliationCustomers = basePendingReconciliationGroups.length
-    > DELIVERY_RECONCILIATION_INITIAL_CUSTOMER_LIMIT;
   const stageReportedReconciliationRows = useCallback((dispatchIds = []) => {
     const completedDispatchIds = new Set(dispatchIds.map(value => `${value || ''}`.trim()).filter(Boolean));
     if (completedDispatchIds.size === 0) return;
@@ -914,18 +896,90 @@ export function createDeliveryReportView(runtime) {
     + dayStandaloneDeliveryExpenses.reduce((sum, expense) => sum + parseInputCurrency(expense.amount), 0)
   ), [dayStandaloneDeliveryExpenses, reportCustomerGroups]);
 
-  const formatDeliveryReportPlainNumber = (value) => {
-    const parsed = parseLooseQuantityValue(value);
-    return parsed > 0 ? formatNumber(parsed) : '-';
+  const getPriorDebt = (customerId, dispatchIds) => {
+    const ledger = deliveryLedgerMap?.[customerId];
+    if (!ledger) return 0;
+    const ids = new Set(dispatchIds.filter(Boolean));
+    const currentDeliveryDebt = (ledger.orders || []).reduce((total, order) => {
+      const orderDispatchIds = [...(Array.isArray(order.sourceDispatchIds) ? order.sourceDispatchIds : []), order.sourceDispatchId || order.dispatchId];
+      return orderDispatchIds.some(id => id && ids.has(id))
+        ? total + parseLooseMoneyValue(order.outstandingAmount) : total;
+    }, 0);
+    return Math.max(0, parseLooseMoneyValue(ledger.currentDebt) - currentDeliveryDebt);
   };
 
-  const formatDeliveryReportCompactMoney = (value) => {
-    const amount = parseLooseMoneyValue(value);
-    if (amount <= 0) return '-';
-    return Math.round(amount / 1000).toLocaleString('vi-VN', {
-      maximumFractionDigits: 0
-    });
-  };
+  const overviewRows = reportScreen === 'overview' && !deliveryComposerOpen
+    ? visiblePendingReconciliationGroups.map(group => {
+      const names = [...new Set(group.productWeightLines.map(line => line.productLabel))].join(', ');
+      const weight = group.rows.reduce((total, row) => total + (row.dispatchWeight || 0), 0);
+      return {
+        ...group,
+        description: weight > 0 ? names + ' · ' + formatNumber(weight) + ' kg' : names,
+        priorDebt: getPriorDebt(group.customerId, group.rows.map(row => row.dispatch?.id)),
+        leaving: leavingReconciliationGroups.has(group.key),
+      };
+    }) : [];
+
+  const incomeScreenRows = useMemo(() => reportCustomerGroups.map(group => {
+    const charges = group.reports.reduce((totals, report) => ({
+      current: totals.current + parseLooseMoneyValue(report.amount ?? report.pricingAmount)
+        + (report.deliveryChargeCustomer ? parseLooseMoneyValue(report.deliveryExpenseAmount) : 0),
+      old: Math.max(totals.old, parseLooseMoneyValue(report.deliveryPriorDebtAmount)),
+    }), { current: 0, old: 0 });
+    const balance = Math.max(0, charges.current + charges.old - group.totalCollectedAmount);
+    return { ...group, balance, newDebt: Math.min(charges.current, balance) };
+  }), [reportCustomerGroups]);
+
+  const reportScreenData = useMemo(() => {
+    const expenseRows = [];
+    const seenExpenses = new Set();
+    const seenReturns = new Set();
+    let returnWeight = 0;
+    for (const group of incomeScreenRows) {
+      for (const report of group.reports) {
+        const returnKey = deliveryCashflowKey(report, 'income');
+        const weight = parseLooseQuantityValue(report.returnWeightKg);
+        if (weight > 0 && !seenReturns.has(returnKey)) {
+          seenReturns.add(returnKey);
+          returnWeight += weight;
+        }
+        const amount = takeDeliveryCashflow(seenExpenses, report, 'expense', parseInputCurrency(report.deliveryExpenseAmount));
+        if (amount <= 0) continue;
+        const key = group.key + ':' + deliveryCashflowKey(report, 'expense');
+        const shipping = Math.min(amount, parseInputCurrency(report.deliveryShippingExpenseAmount));
+        const detail = group.customerName + (report.deliveryChargeCustomer ? ' · khách chịu' : '');
+        if (amount > shipping) expenseRows.push({
+          key, amount: amount - shipping, detail, customerKey: group.key,
+          label: report.deliveryExpenseCategory || 'Chi phí giao hàng',
+          type: report.deliveryExpenseCategory === 'Phí vào bãi' ? 'parking' : '',
+        });
+        if (shipping > 0) expenseRows.push({
+          key: key + ':shipping', amount: shipping, detail, customerKey: group.key,
+          label: 'Phí gửi xe khách', type: 'shipping',
+        });
+      }
+    }
+    for (const expense of dayStandaloneDeliveryExpenses) {
+      expenseRows.push({
+        key: expense.id, amount: parseInputCurrency(expense.amount), label: expense.category || 'Chi phí giao hàng',
+        detail: expense.note && expense.note !== expense.category ? expense.note : [expense.assetName, expense.assetPlate].filter(Boolean).join(' · '),
+      });
+    }
+    const pendingKeys = new Set(basePendingReconciliationGroups.map(group => group.key));
+    const completed = incomeScreenRows.filter(group => !pendingKeys.has(group.key)).length;
+    return {
+      expenses: expenseRows,
+      completed,
+      total: pendingKeys.size + completed,
+      cash: incomeScreenRows.reduce((total, group) => total + group.cash, 0),
+      transfer: incomeScreenRows.reduce((total, group) => total + group.transfer, 0),
+      cashCustomers: incomeScreenRows.filter(group => group.cash > 0).length,
+      newDebt: incomeScreenRows.reduce((total, group) => total + group.newDebt, 0),
+      expense: groupedDeliveryExpenseTotal,
+      expenseCount: expenseRows.length,
+      returnWeightLabel: formatNumber(returnWeight) + ' kg',
+    };
+  }, [basePendingReconciliationGroups, dayStandaloneDeliveryExpenses, groupedDeliveryExpenseTotal, incomeScreenRows]);
 
   const toDeliveryInputValue = (value) => {
     const parsed = parseLooseQuantityValue(value);
@@ -1008,7 +1062,7 @@ export function createDeliveryReportView(runtime) {
 
   const buildActualRowsForCustomer = (customerId) => {
     const rows = dayDispatches
-      .filter(dispatch => dispatch.customerId === customerId)
+      .filter(dispatch => dispatch.customerId === customerId && !latestReportByDispatch.has(dispatch.id) && !optimisticallyReportedDispatchIds.has(dispatch.id))
       .map(dispatch => buildActualRowFromDispatch(dispatch));
     return rows.length > 0 ? rows : [createManualActualRow()];
   };
@@ -1115,14 +1169,21 @@ export function createDeliveryReportView(runtime) {
     selectedCustomerId,
   ]);
 
+  const priorDebtAmount = editingReportId
+    ? parseLooseMoneyValue(dayReports.find(report => report.id === editingReportId)?.deliveryPriorDebtAmount)
+    : getPriorDebt(selectedCustomerId, actualRows.map(row => row.dispatchId));
+  const deliveryFeeTotal = showExpenseReportSection && canRecordDeliveryExpense
+    ? parseInputCurrency(deliveryExpenseAmount) + parseInputCurrency(shippingFee) : 0;
+  const amountToCollect = selectedCustomerCollectionHint + priorDebtAmount + (chargeFeesToCustomer ? deliveryFeeTotal : 0);
+  const collectAsDebt = collectedMethod === 'Ghi nợ';
+  const outstandingDeliveryAmount = Math.max(0, amountToCollect - parseInputCurrency(collectedAmount));
+
   useEffect(() => {
-    setCollectedAmount((currentAmount) => resolveDeliveryCollectionDraftAmount({
-      suggestedAmount: selectedCustomerCollectionHint,
-      currentAmount,
-      incomePanelOpen: showIncomeReportSection,
-      manuallyEdited: collectedAmountManuallyEdited,
+    if (!canRecordDeliveryIncome || collectAsDebt || !deliveryComposerOpen) return;
+    setCollectedAmount(currentAmount => resolveDeliveryCollectionDraftAmount({
+      suggestedAmount: amountToCollect, currentAmount, incomePanelOpen: true, manuallyEdited: collectedAmountManuallyEdited,
     }));
-  }, [collectedAmountManuallyEdited, selectedCustomerCollectionHint, showIncomeReportSection]);
+  }, [amountToCollect, canRecordDeliveryIncome, collectAsDebt, collectedAmountManuallyEdited, deliveryComposerOpen]);
 
   const normalizeActualRowsForSave = () => actualRows
     .map((row) => {
@@ -1197,7 +1258,7 @@ export function createDeliveryReportView(runtime) {
   useEffect(() => {
     if (!expectedQuantityUnit) return;
     if (!actualQuantity) setActualQuantityUnit(expectedQuantityUnit);
-    if (!returnQuantity) setReturnQuantityUnit(expectedQuantityUnit);
+    if (!returnQuantity && normalizeProductPricingUnit(expectedQuantityUnit).toLowerCase() !== 'kg') setReturnQuantityUnit(expectedQuantityUnit);
   }, [actualQuantity, expectedQuantityUnit, returnQuantity, selectedDispatchId]);
 
   useEffect(() => {
@@ -1213,14 +1274,24 @@ export function createDeliveryReportView(runtime) {
         markAppBackHandled(event);
         return;
       }
-      if (deliveryComposerOpen && window.matchMedia('(max-width: 767px)').matches) {
-        closeDeliveryComposer();
+      if (standaloneExpenseOpen) {
+        if (!deliverySaveInFlightRef.current) setStandaloneExpenseOpen(false);
+        markAppBackHandled(event);
+        return;
+      }
+      if (deliveryComposerOpen) {
+        if (!deliverySaveInFlightRef.current) closeDeliveryComposer();
+        markAppBackHandled(event);
+        return;
+      }
+      if (reportScreen !== 'overview') {
+        setReportScreen(reportScreen === 'report' ? 'overview' : cashflowReturnScreen);
         markAppBackHandled(event);
       }
     };
     window.addEventListener(APP_SCREEN_BACK_EVENT, handleScreenBack);
     return () => window.removeEventListener(APP_SCREEN_BACK_EVENT, handleScreenBack);
-  }, [closeDeliveryComposer, deliveryComposerOpen, selectedReportCustomerKey, showCustomerList]);
+  }, [cashflowReturnScreen, closeDeliveryComposer, deliveryComposerOpen, reportScreen, selectedReportCustomerKey, showCustomerList, standaloneExpenseOpen]);
 
   const handleSelectCustomer = (customer) => {
     setSelectedCustomerId(customer.id);
@@ -1236,7 +1307,10 @@ export function createDeliveryReportView(runtime) {
     const group = basePendingReconciliationGroups.find(item => item.key === groupKey);
     const primaryRow = group?.rows?.[0];
     if (!primaryRow) return;
-    if (primaryRow.customer) handleSelectCustomer(primaryRow.customer);
+    const customer = primaryRow.customer || customerLookup.get(group.customerId);
+    if (!customer) return;
+    resetReportForm();
+    handleSelectCustomer(customer);
     if (primaryRow.dispatch?.id) setSelectedDispatchId(primaryRow.dispatch.id);
     scrollToDeliveryReportForm();
   };
@@ -1346,7 +1420,10 @@ export function createDeliveryReportView(runtime) {
     setDeliveryExpenseUnitPrice('');
     setStandaloneExpenseNote('');
     setStandaloneExpensePhotoUrl('');
-    setShowIncomeReportSection(false);
+    setCollectedMethod('Tiền mặt');
+    setChargeFeesToCustomer(false);
+    setShippingFee('');
+    setReturnNote('');
     setShowExpenseReportSection(false);
     setShowReturnReportSection(false);
     setReturnWeight('');
@@ -1373,27 +1450,25 @@ export function createDeliveryReportView(runtime) {
     setNote(report.note || '');
     setPhotoUrl(report.photoUrl || '');
     setCollectedAmount(report.collectedAmount || '');
-    setCollectedAmountManuallyEdited(Boolean(parseLooseMoneyValue(report.collectedAmount)));
+    setCollectedAmountManuallyEdited(true);
     setCollectedMethod(report.collectedMethod || 'Tiền mặt');
     const linkedAssetCostLog = assetCostLogs.find(log => log.id === report.assetCostLogId || log.relatedDeliveryReportId === report.id);
     const linkedExpense = expenses.find(expense => expense.id === report.expenseId || expense.relatedDeliveryReportId === report.id);
     setStandaloneExpenseNote(report.deliveryExpenseNote ?? linkedExpense?.note ?? '');
     const existingExpenseAssetId = report.deliveryExpenseAssetId || linkedAssetCostLog?.assetId || '';
-    setDeliveryExpenseAmount(report.deliveryExpenseAmount || '');
+    setShippingFee(report.deliveryShippingExpenseAmount || '');
+    setDeliveryExpenseAmount(Math.max(0, parseInputCurrency(report.deliveryExpenseAmount) - parseInputCurrency(report.deliveryShippingExpenseAmount)) || '');
+    setChargeFeesToCustomer(Boolean(report.deliveryChargeCustomer));
+    setReturnNote(report.returnNote || '');
     setDeliveryExpenseCategory(report.deliveryExpenseCategory || '');
     setDeliveryExpenseAssetTouched(Boolean(existingExpenseAssetId));
     setDeliveryExpenseAssetId(existingExpenseAssetId || defaultDeliveryAssetId || '');
     setDeliveryExpenseKmAt(report.deliveryExpenseKmAt ?? linkedAssetCostLog?.kmAt ?? '');
     setDeliveryExpenseLiters(report.deliveryExpenseLiters ?? linkedAssetCostLog?.liters ?? '');
     setDeliveryExpenseUnitPrice(report.deliveryExpenseUnitPrice ?? linkedAssetCostLog?.unitPrice ?? '');
-    const shouldShowIncomePanel = Boolean(report.collectedAmount);
-    const shouldShowExpensePanel = Boolean(report.deliveryExpenseAmount || report.deliveryExpenseCategory);
-    const shouldShowReturnPanel = Boolean(report.returnWeightKg || report.returnQuantity || report.returnPhotoUrl);
-    const shouldShowShippingPanel = Boolean(report.shippingAmount || report.shippingNote);
-    setShowIncomeReportSection(shouldShowIncomePanel);
-    setShowExpenseReportSection(!shouldShowIncomePanel && shouldShowExpensePanel);
-    setShowReturnReportSection(!shouldShowIncomePanel && !shouldShowExpensePanel && shouldShowReturnPanel);
-    setShowShippingReportSection(!shouldShowIncomePanel && !shouldShowExpensePanel && !shouldShowReturnPanel && shouldShowShippingPanel);
+    setShowExpenseReportSection(Boolean(report.deliveryExpenseAmount || report.deliveryExpenseCategory));
+    setShowReturnReportSection(Boolean(report.returnWeightKg || report.returnQuantity || report.returnPhotoUrl || report.returnNote));
+    setShowShippingReportSection(Boolean(report.shippingAmount || report.shippingNote));
     setReturnWeight(report.returnWeightKg ? String(report.returnWeightKg).replace('.', ',') : '');
     setReturnQuantity(report.returnQuantity ? String(report.returnQuantity).replace('.', ',') : '');
     setReturnQuantityUnit(report.returnQuantityUnit || 'Con');
@@ -1722,8 +1797,10 @@ export function createDeliveryReportView(runtime) {
         blob,
         title: 'Bảng báo cáo giao hàng',
         text: '',
-        dialogTitle: 'Chia sẻ bảng báo cáo giao hàng'
+        dialogTitle: 'Chia sẻ bảng báo cáo giao hàng',
+        direct: true
       });
+      if (result.status === 'cancelled' || result.status === 'busy') return;
       setStatusTone('emerald');
       if (result.status === 'shared') {
         setStatusMessage('Đã mở chia sẻ ảnh bảng báo cáo giao hàng.');
@@ -1829,6 +1906,7 @@ export function createDeliveryReportView(runtime) {
       setStatusMessage(result.queued
         ? 'Đã lưu tạm chi phí chuyến giao, đang đồng bộ.'
         : 'Đã lưu chi phí chuyến giao, chờ kế toán/chủ doanh nghiệp xác nhận.');
+      return true;
     } catch (error) {
       setStatusTone('red');
       setStatusMessage(getFriendlyFirebaseErrorMessage(error, 'Không lưu được chi phí phát sinh.'));
@@ -1883,10 +1961,12 @@ export function createDeliveryReportView(runtime) {
         expectedWeightKg: row.expectedWeightKg,
         actualWeightKg: row.actualWeightKg
       }).isMismatch);
-      const collectedAmountValue = parseInputCurrency(collectedAmount);
-      const deliveryExpenseAmountValue = parseInputCurrency(deliveryExpenseAmount);
-      const shippingAmountValue = parseInputCurrency(shippingAmount);
-      const shippingNoteValue = capitalizeFirst(shippingNote || '');
+      const collectedAmountValue = canRecordDeliveryIncome && !collectAsDebt ? parseInputCurrency(collectedAmount) : 0;
+      const deliveryExpenseAmountValue = deliveryFeeTotal;
+      const shippingAmountValue = showShippingReportSection ? parseInputCurrency(shippingAmount) : 0;
+      const shippingNoteValue = showShippingReportSection ? capitalizeFirst(shippingNote || '') : '';
+      const deliveryExpenseCategoryValue = normalizeExpenseCategoryLabel(deliveryExpenseCategory
+        || (parseInputCurrency(deliveryExpenseAmount) > 0 ? 'Phí vào bãi' : parseInputCurrency(shippingFee) > 0 ? 'Phí gửi xe khách' : 'Chi phí giao hàng'));
       const deliveryExpenseKmAtValue = parseLooseQuantityValue(deliveryExpenseKmAt);
       const deliveryExpenseLitersValue = parseLooseQuantityValue(deliveryExpenseLiters);
       const deliveryExpenseUnitPriceValue = parseInputCurrency(deliveryExpenseUnitPrice);
@@ -1902,7 +1982,7 @@ export function createDeliveryReportView(runtime) {
         records: expenses, reportId: editingReportId, recordId: currentEditingReport?.expenseId,
         amount: deliveryExpenseAmountValue, customerId: undefined, date: workingDate,
         details: {
-          category: normalizeExpenseCategoryLabel(deliveryExpenseCategory || 'Chi phí giao hàng'),
+          category: deliveryExpenseCategoryValue,
           note: standaloneExpenseNote || deliveryExpenseCategory || 'Chi phí giao hàng',
           assetId: effectiveDeliveryExpenseAssetId || ''
         },
@@ -1918,8 +1998,9 @@ export function createDeliveryReportView(runtime) {
         : null;
       let reportExpenseId = linkedExpense?.id || '';
       const shouldSyncAssetCostLog = deliveryExpenseAmountValue > 0 && effectiveDeliveryExpenseAssetId && (canCreateAssetCostLog || canEditAssetCostLog);
-      const returnWeightKgValue = returnWeight ? parseLooseQuantityValue(returnWeight) : 0;
-      const returnQuantityValue = returnQuantity ? parseLooseQuantityValue(returnQuantity) : 0;
+      const returnWeightKgValue = showReturnReportSection ? parseLooseQuantityValue(returnWeight) : 0;
+      const returnQuantityValue = showReturnReportSection ? parseLooseQuantityValue(returnQuantity) : 0;
+      const returnPhoto = showReturnReportSection ? returnPhotoUrl : '';
       const wasEditing = Boolean(editingReportId);
       const buildReportPayload = (row) => ({
         date: workingDate,
@@ -1954,7 +2035,10 @@ export function createDeliveryReportView(runtime) {
         collectedAmount: row === firstRow ? collectedAmountValue : 0,
         collectedMethod,
         deliveryExpenseAmount: row === firstRow ? deliveryExpenseAmountValue : 0,
-        deliveryExpenseCategory: normalizeExpenseCategoryLabel(deliveryExpenseCategory || 'Chi phí giao hàng'),
+        deliveryShippingExpenseAmount: row === firstRow && showExpenseReportSection && canRecordDeliveryExpense ? parseInputCurrency(shippingFee) : 0,
+        deliveryChargeCustomer: row === firstRow && chargeFeesToCustomer && deliveryExpenseAmountValue > 0,
+        deliveryPriorDebtAmount: row === firstRow ? priorDebtAmount : 0,
+        deliveryExpenseCategory: deliveryExpenseCategoryValue,
         deliveryExpenseNote: standaloneExpenseNote || deliveryExpenseCategory || 'Chi phí giao hàng',
         deliveryExpenseAssetId: effectiveDeliveryExpenseAssetId || '',
         deliveryExpenseAssetNameSnapshot: selectedExpenseAsset?.name || '',
@@ -1969,8 +2053,9 @@ export function createDeliveryReportView(runtime) {
         returnWeightKg: returnWeightKgValue,
         returnQuantity: returnQuantityValue,
         returnQuantityUnit: normalizeLeadingLabel(returnQuantityUnit || firstRow.expectedQuantityUnit || 'Con'),
-        returnPhotoUrl,
-        returnPhotoCapturedAt: returnPhotoUrl ? new Date().toISOString() : '',
+        returnNote: showReturnReportSection ? capitalizeFirst(returnNote) : '',
+        returnPhotoUrl: returnPhoto,
+        returnPhotoCapturedAt: returnPhoto ? new Date().toISOString() : '',
         shippingAmount: shippingAmountValue,
         shippingNote: shippingNoteValue,
         shippingMethod: 'Gửi xe'
@@ -1998,7 +2083,7 @@ export function createDeliveryReportView(runtime) {
         }
         reportId = savedIds[0] || '';
       }
-      const hasReturnGoods = returnWeightKgValue > 0 || returnQuantityValue > 0 || Boolean(returnPhotoUrl);
+      const hasReturnGoods = returnWeightKgValue > 0 || returnQuantityValue > 0 || Boolean(returnPhoto);
       if (hasReturnGoods && typeof onEditOrder === 'function') {
         const nowIso = new Date().toISOString();
         const touchedOrderIds = new Set();
@@ -2029,7 +2114,7 @@ export function createDeliveryReportView(runtime) {
             quantityUnit: normalizeLeadingLabel(returnQuantityUnit || row.expectedQuantityUnit || 'Con'),
             weightKg: returnWeightKgValue,
             returnWeightKg: returnWeightKgValue,
-            reason: 'Tài xế báo trả hàng',
+            reason: capitalizeFirst(returnNote || 'Tài xế báo trả hàng'),
             status: 'pending_pickup',
             statusLabel: RETURN_GOODS_STATUS_LABELS.pending_pickup,
             isRetrievedToWarehouse: false,
@@ -2101,7 +2186,7 @@ export function createDeliveryReportView(runtime) {
       if (deliveryExpenseAmountValue > 0 && canRecordDeliveryExpense && expenseChange.type !== 'none') {
         const expensePayload = {
           amount: deliveryExpenseAmountValue,
-          category: normalizeExpenseCategoryLabel(deliveryExpenseCategory || 'Chi phí giao hàng'),
+          category: deliveryExpenseCategoryValue,
           note: standaloneExpenseNote || deliveryExpenseCategory || 'Chi phí giao hàng',
           date: workingDate,
           assetId: effectiveDeliveryExpenseAssetId || '',
@@ -2133,7 +2218,7 @@ export function createDeliveryReportView(runtime) {
         ['unitPrice', deliveryExpenseUnitPriceValue], ['assetId', effectiveDeliveryExpenseAssetId]
       ].some(([field, value]) => String(linkedAssetCostLog[field] ?? '') !== String(value ?? ''));
       if (shouldSyncAssetCostLog && (expenseChange.type !== 'none' || assetCostDetailsChanged)) {
-        const normalizedCategory = normalizeExpenseCategoryLabel(deliveryExpenseCategory || 'Chi phí giao hàng');
+        const normalizedCategory = deliveryExpenseCategoryValue;
         const normalizedCategoryKey = normalizeLookupText(normalizedCategory);
         const isFuelCost = ['xang', 'dau', 'nhien lieu', 'fuel'].some(keyword => normalizedCategoryKey.includes(keyword));
         const assetCostPayload = {
@@ -2178,6 +2263,7 @@ export function createDeliveryReportView(runtime) {
           ? `Đã lưu báo cáo. Có ${mismatchRows.length} mặt hàng lệch kg so với phiếu xuất kho.`
           : `Đã lưu báo cáo giao hàng cho ${rowsToSave.length} mặt hàng.`);
       resetReportForm();
+      closeDeliveryComposer();
       return true;
     } catch (error) {
       setStatusTone('red');
@@ -2203,213 +2289,283 @@ export function createDeliveryReportView(runtime) {
     }
   };
 
-  const toggleDeliveryReportPanel = (panel) => {
-    setShowIncomeReportSection(prev => (panel === 'income' ? !prev : false));
-    setShowExpenseReportSection(prev => (panel === 'expense' ? !prev : false));
-    setShowReturnReportSection(prev => (panel === 'return' ? !prev : false));
-    setShowShippingReportSection(prev => (panel === 'shipping' ? !prev : false));
-  };
-
-  const deliveryReportPanelButtons = [
-    canRecordDeliveryIncome ? {
-      key: 'income',
-      label: 'Thu',
-      active: showIncomeReportSection,
-      summary: parseInputCurrency(collectedAmount) > 0 ? `${formatCurrency(collectedAmount)} đ` : '',
-      tone: 'emerald'
-    } : null,
-    canRecordDeliveryExpense ? {
-      key: 'expense',
-      label: 'Chi',
-      active: showExpenseReportSection,
-      summary: parseInputCurrency(deliveryExpenseAmount) > 0 ? `${formatCurrency(deliveryExpenseAmount)} đ` : '',
-      tone: 'orange'
-    } : null,
-    {
-      key: 'return',
-      label: 'Trả',
-      active: showReturnReportSection,
-      summary: (returnWeight || returnQuantity || returnPhotoUrl) ? 'Có dữ liệu' : '',
-      tone: 'orange'
-    },
-    {
-      key: 'shipping',
-      label: 'Gửi xe',
-      active: showShippingReportSection,
-      summary: parseInputCurrency(shippingAmount) > 0 ? `${formatCurrency(shippingAmount)} đ` : (shippingNote ? 'Có dữ liệu' : ''),
-      tone: 'cyan'
-    }
-  ].filter(Boolean);
-
-  const deliveryReconciliationSection = (
-    <section
-      aria-labelledby="delivery-reconciliation-title"
-      className="rounded-[28px] border border-emerald-100 bg-gradient-to-br from-emerald-50/90 via-white to-cyan-50/70 p-3 shadow-sm"
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 items-center gap-2">
-            <h2 id="delivery-reconciliation-title" className="truncate text-sm font-black uppercase tracking-[0.12em] text-emerald-800">
-              Đối chiếu giao hàng
-            </h2>
-            {pendingReconciliationDispatchCount > 0 && (
-              <span
-                className="inline-flex min-w-7 shrink-0 items-center justify-center rounded-full bg-emerald-600 px-2 py-1 text-[11px] font-black tabular-nums text-white shadow-sm shadow-emerald-600/20"
-                aria-label={`${pendingReconciliationDispatchCount} phiếu chưa báo cáo`}
-              >
-                {pendingReconciliationDispatchCount}
-              </span>
-            )}
-          </div>
-          <p className="mt-1 text-xs font-semibold text-slate-500">
-            {pendingReconciliationDispatchCount > 0
-              ? `${basePendingReconciliationGroups.length} khách hàng đang chờ báo cáo`
-              : 'Tất cả phiếu trong ngày đã được báo cáo.'}
-          </p>
-        </div>
-        <label className="relative shrink-0 overflow-hidden rounded-xl border border-emerald-100 bg-white px-2.5 py-2 text-center shadow-sm">
-          <input
-            type="date"
-            value={workingDate}
-            onChange={(event) => setWorkingDate(event.target.value || getTodayString())}
-            aria-label="Chọn ngày đối chiếu giao hàng"
-            className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-          />
-          <span className="block min-w-[74px] text-[11px] font-extrabold text-emerald-700">{formatCompactDateLabel(workingDate)}</span>
-        </label>
-      </div>
-
-      {pendingReconciliationDispatchCount === 0 ? (
-        <div className="mt-3 flex min-h-[76px] items-center justify-center gap-2 rounded-2xl border border-emerald-100 bg-white/90 px-4 text-center text-sm font-bold text-emerald-700">
-          <CheckCircle size={20} className="shrink-0" />
-          <span>Không còn phiếu cần đối chiếu</span>
-        </div>
-      ) : (
-        <div className="mt-3 space-y-2" aria-live="polite">
-          {visiblePendingReconciliationGroups.map(group => (
-            <DeliveryReconciliationCard
-              key={group.key}
-              group={group}
-              isLeaving={leavingReconciliationGroups.has(group.key)}
-              onOpen={handleOpenPendingReconciliationGroup}
-            />
-          ))}
-        </div>
-      )}
-
-      {hasMorePendingReconciliationCustomers && (
-        <button
-          type="button"
-          onClick={toggleReconciliationExpanded}
-          aria-expanded={isReconciliationExpanded}
-          className="mt-3 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-2xl border border-emerald-100 bg-white px-3 text-xs font-black text-emerald-700 shadow-sm transition duration-200 hover:border-emerald-200 hover:bg-emerald-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2"
-        >
-          {isReconciliationExpanded ? 'Thu gọn' : `Xem thêm ${basePendingReconciliationGroups.length - DELIVERY_RECONCILIATION_INITIAL_CUSTOMER_LIMIT} khách`}
-          {isReconciliationExpanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
-        </button>
-      )}
-    </section>
-  );
 
   if (!canViewDeliveryReports && !canCreateDeliveryReport) {
-    return (
-      <div className="rounded-3xl border border-dashed border-slate-200 bg-white px-4 py-8 text-center">
-        <Lock size={26} className="mx-auto text-slate-300" />
-        <p className="mt-3 text-sm font-bold text-slate-600">Bạn chưa được cấp quyền báo cáo giao hàng.</p>
-        <p className="mt-1 text-xs text-slate-400">Chủ doanh nghiệp có thể bật quyền này trong mục Vai trò.</p>
-      </div>
-    );
+    return <div className="rounded-3xl border border-dashed border-slate-200 bg-white px-4 py-8 text-center">
+      <Lock size={26} className="mx-auto" />
+      <p className="mt-3 text-sm font-bold">Bạn chưa được cấp quyền báo cáo giao hàng.</p>
+    </div>;
   }
-
   if (deliveryProjection.pending || deliveryProjection.error) {
-    return (
-      <section className="p-4" data-hd-module-loading aria-busy={deliveryProjection.pending}>
-        <p className="font-semibold">Báo cáo giao hàng · {formatCompactDateLabel(workingDate)}</p>
-        <p className="mt-2 text-sm">{dayDispatches.length} phiếu xuất</p>
-        <p role={deliveryProjection.error ? 'alert' : 'status'} className="mt-2 text-sm">
-          {deliveryProjection.error ? 'Không thể tổng hợp báo cáo. Vui lòng mở lại.' : 'Đang tổng hợp báo cáo…'}
-        </p>
-      </section>
-    );
+    return <p className="p-4" data-hd-module-loading role={deliveryProjection.error ? 'alert' : 'status'} aria-busy={deliveryProjection.pending}>
+      {deliveryProjection.error ? 'Không thể tổng hợp giao hàng. Vui lòng mở lại.' : 'Đang tải danh sách giao hàng…'}
+    </p>;
   }
 
-  return (
-    <div ref={deliveryOverviewRef} data-delivery-screen={deliveryComposerOpen ? 'compose' : 'overview'} className="mx-auto flex w-[calc(100%-0.75rem)] max-w-[430px] flex-col gap-4 animate-in fade-in pb-16 sm:max-w-[520px]">
-      <div className="hidden">
-        <div className="flex items-center justify-between gap-3">
-          <p className="min-w-0 text-[12px] font-black uppercase tracking-[0.16em] text-cyan-700">Báo cáo công việc</p>
-          <label className="relative shrink-0 overflow-hidden rounded-2xl border border-cyan-100 bg-white px-3 py-2 text-center shadow-sm">
-            <input
-              type="date"
-              value={workingDate}
-              onChange={(event) => setWorkingDate(event.target.value || getTodayString())}
-              aria-label="Chọn ngày báo cáo"
-              className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-            />
-            <span className="block min-w-[86px] text-xs font-extrabold text-cyan-700">{formatCompactDateLabel(workingDate)}</span>
-          </label>
-        </div>
-        <div className="mt-4 grid grid-cols-3 gap-2 text-center">
-          <div className="rounded-2xl bg-white/80 px-2 py-3">
-            <p className="text-lg font-black text-slate-900">{dayDispatches.length}</p>
-            <p className="text-[10px] font-bold uppercase text-slate-400">Phiếu xuất</p>
-          </div>
-          <div className="rounded-2xl bg-white/80 px-2 py-3">
-            <p className="text-lg font-black text-emerald-600">{reportedDispatchCount}</p>
-            <p className="text-[10px] font-bold uppercase text-slate-400">Đã báo</p>
-          </div>
-          <div className="rounded-2xl bg-white/80 px-2 py-3">
-            <p className="text-lg font-black text-amber-600">{mismatchCount}</p>
-            <p className="text-[10px] font-bold uppercase text-slate-400">Lệch cân</p>
-          </div>
-        </div>
-      </div>
+  const openScreen = (next, returnTo = 'overview') => {
+    setStatusMessage('');
+    setCashflowReturnScreen(returnTo);
+    setReportScreen(next);
+    deliveryOverviewRef.current?.scrollIntoView({ block: 'start' });
+  };
+  const startManualReport = () => {
+    resetReportForm();
+    setSelectedCustomerId('');
+    setSelectedDispatchId('');
+    setCustomerSearch('');
+    setStatusMessage('');
+    scrollToDeliveryReportForm();
+  };
+  const changeCollectionMethod = (method) => {
+    setCollectedMethod(method);
+    if (method === 'Ghi nợ') setCollectedAmount('');
+    if (collectAsDebt && method !== 'Ghi nợ') setCollectedAmountManuallyEdited(false);
+  };
+  const updateCollectionAmount = (event) => {
+    setCollectedAmountManuallyEdited(true);
+    setCollectedAmount(parseInputCurrency(event.target.value));
+  };
+  const attachPhoto = (label, current, busy, onChange) => canUploadDeliveryPhoto && (
+    <label>{busy ? 'Đang đọc ảnh…' : current ? label + ' · Đã đính kèm' : label}
+      <input type="file" accept="image/*" onChange={event => void onChange(event.target.files?.[0])} />
+    </label>
+  );
+  const amountField = (label, value, setValue) => (
+    <label>{label}<input className="hd-driver-input" type="text" inputMode="numeric" value={formatInputCurrency(value)}
+      onChange={event => setValue(parseInputCurrency(event.target.value))} placeholder="0 đ" /></label>
+  );
+  const status = statusMessage && <p className="hd-driver-note" data-tone={statusTone} role={statusTone === 'red' ? 'alert' : 'status'}>{statusMessage}</p>;
+  const editCustomer = key => setSelectedReportCustomerKey(key);
+  const visibleScreen = deliveryComposerOpen ? 'compose' : reportScreen;
+  const anyOptionOpen = showShippingReportSection || showReturnReportSection || showExpenseReportSection;
+  const returnSummary = [
+    parseLooseQuantityValue(returnQuantity) > 0 && formatNumber(returnQuantity) + ' ' + returnQuantityUnit.toLocaleLowerCase('vi-VN'),
+    parseLooseQuantityValue(returnWeight) > 0 && formatNumber(returnWeight) + ' kg',
+  ].filter(Boolean).join(' · ');
 
-      <section className="hd-delivery-report-summary rounded-3xl p-4 space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="min-w-0 text-sm font-black uppercase tracking-wide text-slate-800">Báo cáo giao hàng</h3>
-          <div className="flex shrink-0 items-center gap-2">
-            <label className="relative overflow-hidden rounded-full bg-emerald-50 px-3 py-1.5 text-center">
-              <input
-                type="date"
-                value={workingDate}
-                onChange={(event) => setWorkingDate(event.target.value || getTodayString())}
-                aria-label="Chọn ngày báo cáo giao hàng"
-                className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-              />
-              <span className="block text-[11px] font-black text-emerald-700">{formatCompactDateLabel(workingDate)} • {reportCustomerGroups.length}</span>
-            </label>
-            <button
-              type="button"
-              onClick={handleShareDeliveryReportTable}
-              className="flex h-9 w-9 items-center justify-center rounded-full bg-cyan-50 text-cyan-600"
-              aria-label="Chia sẻ bảng báo cáo giao hàng"
-            >
-              <Send size={16} />
-            </button>
-          </div>
+  return <section ref={deliveryOverviewRef} className="hd-driver-workspace" data-screen={visibleScreen}>
+    {!deliveryComposerOpen && reportScreen === 'overview' && <DeliveryOverview
+      rows={overviewRows} pendingCount={basePendingReconciliationGroups.length}
+      collected={groupedDeliveryCollectedTotal} expense={groupedDeliveryExpenseTotal} expanded={isReconciliationExpanded}
+      format={formatCurrency} openScreen={openScreen} onOpen={handleOpenPendingReconciliationGroup}
+      onExpand={toggleReconciliationExpanded} canCreate={canCreateDeliveryReport} onCreate={startManualReport}
+      onBack={() => deliveryOverviewRef.current?.scrollIntoView({ block: 'start' })} />}
+
+    {!deliveryComposerOpen && reportScreen === 'report' && <DeliveryReportScreen
+      summary={reportScreenData} date={workingDate} onDateChange={event => setWorkingDate(event.target.value || getTodayString())}
+      title={workingDate === getTodayString() ? 'Báo cáo hôm nay' : 'Báo cáo trong ngày'} format={formatCurrency}
+      onBack={() => openScreen('overview')} openScreen={openScreen} onShare={handleShareDeliveryReportTable} />}
+
+    {!deliveryComposerOpen && reportScreen === 'income' && <DeliveryIncomeScreen
+      rows={incomeScreenRows.filter(row => row.totalCollectedAmount > 0)} summary={reportScreenData} format={formatCurrency}
+      onBack={() => openScreen(cashflowReturnScreen)} onOpen={editCustomer} />}
+
+    {!deliveryComposerOpen && reportScreen === 'expense' && <DeliveryExpenseScreen
+      rows={reportScreenData.expenses} summary={reportScreenData} format={formatCurrency}
+      onBack={() => openScreen(cashflowReturnScreen)} onOpen={editCustomer}
+      onAdd={canRecordDeliveryExpense ? () => {
+        resetReportForm();
+        setStatusMessage('');
+        setStandaloneExpenseOpen(true);
+      } : undefined} />}
+
+    {deliveryComposerOpen && <>
+      <header className="hd-driver-banner">
+        <DeliveryScreenHeader title={selectedCustomer?.name || 'Tạo báo cáo giao hàng'} onBack={isSaving ? undefined : closeDeliveryComposer}>
+          {selectedCustomer && <>
+            {selectedCustomerPhoneHref ? <a className="hd-driver-contact" href={selectedCustomerPhoneHref} aria-label={'Gọi ' + selectedCustomerPhone}><Phone size={21} /></a>
+              : <span className="hd-driver-contact" aria-disabled="true" title="Chưa có số điện thoại"><Phone size={21} /></span>}
+            {selectedCustomerLocationUrl ? <a className="hd-driver-contact" href={selectedCustomerLocationUrl} target="_blank" rel="noopener noreferrer"
+              aria-label={'Mở vị trí ' + selectedCustomerLocationLabel}><MapPin size={21} /></a>
+              : <span className="hd-driver-contact" aria-disabled="true" title="Chưa có vị trí"><MapPin size={21} /></span>}
+          </>}
+        </DeliveryScreenHeader>
+      </header>
+
+      <form ref={deliveryReportFormRef} onSubmit={handleSubmitReport} className="hd-driver-form">
+        <div className="hd-driver-form-content">
+          {!selectedCustomerId && <div className="hd-driver-card relative" data-search-zone="true">
+            <label htmlFor="delivery-report-customer" className="sr-only">Họ tên khách hàng</label>
+            <input id="delivery-report-customer" className="hd-driver-input" type="search" value={customerSearch}
+              data-hd-search-input="true" onFocus={() => setShowCustomerList(true)}
+              onChange={event => { setCustomerSearch(event.target.value); setShowCustomerList(true); }}
+              placeholder="Chọn hoặc tìm khách hàng" />
+            {showCustomerList && <div className="hd-driver-search-results">
+              {filteredCustomerOptions.map(customer => <button key={customer.id} type="button" onClick={() => handleSelectCustomer(customer)}>
+                <strong>{customer.name}</strong>
+                <small className="block">{[customer.phone, customer.address].filter(Boolean).join(' · ')}</small>
+              </button>)}
+              {filteredCustomerOptions.length === 0 && <p className="hd-driver-empty">Không tìm thấy khách phù hợp.</p>}
+            </div>}
+          </div>}
+
+          {selectedCustomerId && <>
+            <section className="hd-driver-card hd-driver-lines" data-expanded={anyOptionOpen} aria-label="Sản phẩm giao">
+              <datalist id="delivery-report-product-options">
+                {products.filter(product => !product.isArchived).map(product => <option key={product.id} value={getProductShortName(product) || product.name} />)}
+              </datalist>
+              <div className="hd-driver-line hd-driver-line-head"><span>Sản phẩm</span>
+                <span>{actualRows.some(row => !resolveActualRowPricingMeta(row).usesWeightPricing) ? 'SL thực tế' : anyOptionOpen ? 'SL (kg)' : 'Kg cân'}</span>
+                <span>Giá</span><span>Thành tiền</span>
+              </div>
+              {actualRows.map(row => {
+                const pricing = resolveActualRowPricingMeta(row);
+                const label = row.productNameInput || 'Sản phẩm';
+                const weight = row.actualWeight || row.expectedWeightKg || '';
+                const quantity = row.actualQuantity || row.expectedQuantity || '';
+                const amount = calculateDeliveryActualCollectionTotal([{
+                  ...pricing, actualWeightKg: parseLooseQuantityValue(weight), actualQuantity: parseLooseQuantityValue(quantity),
+                  actualQuantityUnit: pricing.usesWeightPricing ? row.actualQuantityUnit : pricing.pricingUnit,
+                }]);
+                return <div className="hd-driver-line" key={row.rowKey}>
+                  {row.dispatchId ? <span className="hd-driver-product">{label}</span>
+                    : <input className="hd-driver-input" list="delivery-report-product-options" value={row.productNameInput}
+                      aria-label="Sản phẩm" placeholder="Loại hàng" data-delivery-enter="true" onKeyDown={handleDeliveryEnterNext}
+                      onChange={event => {
+                        const name = capitalizeFirst(event.target.value);
+                        updateActualRow(row.rowKey, { productNameInput: name, productNameSnapshot: name });
+                      }} />}
+                  <input className="hd-driver-input hd-driver-quantity" type="text" inputMode="decimal"
+                    aria-label={label + (pricing.usesWeightPricing ? ' · kg cân' : ' · số lượng ' + pricing.pricingUnit)}
+                    placeholder={pricing.usesWeightPricing ? 'Kg' : pricing.pricingUnit} data-delivery-enter="true"
+                    value={String(pricing.usesWeightPricing ? weight : quantity).replace('.', ',')}
+                    onKeyDown={handleDeliveryEnterNext}
+                    onChange={event => {
+                      const value = event.target.value.replaceAll(',', '.');
+                      updateActualRow(row.rowKey, pricing.usesWeightPricing ? { actualWeight: value }
+                        : { actualQuantity: value, actualQuantityUnit: pricing.pricingUnit });
+                    }} />
+                  <span className="hd-driver-rate" title={'Giá theo ' + pricing.pricingUnit}>{pricing.unitPrice > 0 ? formatCurrency(pricing.unitPrice) : '–'}</span>
+                  <strong>{formatCurrency(amount)}</strong>
+                </div>;
+              })}
+              <div className="hd-driver-total"><span>Tiền hàng</span><strong>{formatCurrency(selectedCustomerCollectionHint)} đ</strong></div>
+            </section>
+
+            <section className="hd-driver-card" aria-label="Gửi xe, hàng trả và chi phí">
+              <DeliveryOption id="hd-driver-shipping" label="Gửi xe khách" summary={showShippingReportSection ? shippingNote || 'Gửi nhà xe' : 'Giao tận nơi'}
+                icon={Truck} active={showShippingReportSection} onChange={() => setShowShippingReportSection(value => !value)}>
+                <label>Nhà xe / biển số<input className="hd-driver-input" value={shippingNote} placeholder="Tên nhà xe – biển số"
+                  onChange={event => setShippingNote(event.target.value)} /></label>
+                {(!canRecordDeliveryExpense || parseInputCurrency(shippingAmount) > 0) && amountField('Phí gửi xe đã ghi', shippingAmount, setShippingAmount)}
+              </DeliveryOption>
+              <DeliveryOption id="hd-driver-returns" label="Khách trả hàng" summary={showReturnReportSection ? returnSummary || 'Nhập hàng trả' : 'Không có'}
+                icon={Undo2} active={showReturnReportSection} onChange={() => setShowReturnReportSection(value => !value)}>
+                <div className="hd-driver-field-grid">
+                  <label>{returnQuantityUnit.toLowerCase() === 'kg' ? 'Số lượng (kg)' : 'Số ' + returnQuantityUnit.toLocaleLowerCase('vi-VN')}<input className="hd-driver-input" inputMode="decimal"
+                    value={String(returnQuantity).replace('.', ',')} onChange={event => setReturnQuantity(event.target.value.replace(',', '.'))} /></label>
+                  <label>Số kg<input className="hd-driver-input" inputMode="decimal" value={String(returnWeight).replace('.', ',')}
+                    onChange={event => setReturnWeight(event.target.value.replace(',', '.'))} /></label>
+                </div>
+                <label>Ghi chú<input className="hd-driver-input" value={returnNote} onChange={event => setReturnNote(event.target.value)} /></label>
+                <details className="hd-driver-quantity-details"><summary>Đơn vị và ảnh hàng trả</summary>
+                  <div className="hd-driver-fields"><label>Đơn vị<select className="hd-driver-input" value={returnQuantityUnit}
+                    onChange={event => setReturnQuantityUnit(event.target.value)}>
+                    {deliveryQuantityUnitOptions.map(unit => <option key={unit}>{unit}</option>)}
+                  </select></label>{attachPhoto('Ảnh hàng trả', returnPhotoUrl, isReadingReturnPhoto, handleReturnPhotoChange)}</div>
+                </details>
+              </DeliveryOption>
+              {canRecordDeliveryExpense && <DeliveryOption id="hd-driver-expenses" label={showExpenseReportSection ? 'Chi phí' : 'Phí vào bãi'}
+                summary={deliveryFeeTotal > 0 ? formatCurrency(deliveryFeeTotal) + ' đ' + (chargeFeesToCustomer ? ' · khách chịu' : '') : 'Không có'}
+                icon={Wallet} active={showExpenseReportSection} onChange={() => setShowExpenseReportSection(value => !value)}>
+                <div className="hd-driver-field-grid">
+                  {amountField(deliveryExpenseCategory || 'Phí vào bãi', deliveryExpenseAmount, setDeliveryExpenseAmount)}
+                  {amountField('Phí gửi xe', shippingFee, setShippingFee)}
+                </div>
+                <button type="button" className="hd-driver-switch-row" role="switch" aria-checked={chargeFeesToCustomer} onClick={() => setChargeFeesToCustomer(value => !value)}>
+                  <span>Tính vào tiền khách</span><span className="hd-driver-switch" aria-hidden="true" />
+                </button>
+                <small>Cộng vào tổng phải thu của khách.</small>
+              </DeliveryOption>}
+            </section>
+
+            {canRecordDeliveryIncome && <section className="hd-driver-card" aria-label="Thu tiền">
+              {anyOptionOpen && <strong className="mb-2 block">Thu tiền</strong>}
+              <div className="hd-driver-amounts">
+                <div><span>Tiền hàng</span><b>{formatCurrency(selectedCustomerCollectionHint)}</b></div>
+                {priorDebtAmount > 0 && <div><span>Nợ cũ</span><b className="hd-driver-amber">+ {formatCurrency(priorDebtAmount)}</b></div>}
+                {showReturnReportSection && returnSummary && <div><span>Hàng trả</span><b>Chờ đối chiếu</b></div>}
+                {chargeFeesToCustomer && deliveryFeeTotal > 0 && <div><span>Chi phí khách chịu</span><b>+ {formatCurrency(deliveryFeeTotal)}</b></div>}
+                <div className="hd-driver-total"><b>{anyOptionOpen ? 'Tổng phải thu' : 'Phải thu'}</b><strong>{formatCurrency(amountToCollect)} đ</strong></div>
+              </div>
+              <div className="hd-driver-methods" role="group" aria-label="Hình thức thu">
+                {['Tiền mặt', 'Chuyển khoản', 'Ghi nợ'].map(method => <button key={method} type="button"
+                  aria-pressed={collectedMethod === method} onClick={() => changeCollectionMethod(method)}>{method}</button>)}
+              </div>
+              {!collectAsDebt && <div className="hd-driver-collection-input">
+                <label htmlFor="hd-driver-collected">{anyOptionOpen ? 'Thực thu' : 'Khách trả'}</label>
+                <input id="hd-driver-collected" className="hd-driver-input" inputMode="numeric" value={formatInputCurrency(collectedAmount)}
+                  onChange={updateCollectionAmount} placeholder="0" /><span>đ</span>
+              </div>}
+              {outstandingDeliveryAmount > 0 && <div className="hd-driver-balance">
+                <span>{collectAsDebt ? 'Ghi nợ' : parseInputCurrency(collectedAmount) > 0 ? 'Trả 1 phần · còn nợ lại' : 'Chưa thu'}</span><strong>{formatCurrency(outstandingDeliveryAmount)} đ</strong>
+              </div>}
+            </section>}
+
+            <details className="hd-driver-quantity-details">
+              <summary>Số lượng và ghi chú giao hàng</summary>
+              <div className="hd-driver-fields hd-driver-card">
+                {actualRows.map(row => <div className="hd-driver-field-grid" key={row.rowKey}>
+                  <label>{(row.productNameInput || 'Mặt hàng') + ' · Số lượng'}
+                    <input className="hd-driver-input" inputMode="decimal" value={String(row.actualQuantity ?? '').replace('.', ',')}
+                      onChange={event => updateActualRow(row.rowKey, { actualQuantity: event.target.value.replace(',', '.') })} /></label>
+                  <label>Số bọc / kiện<input className="hd-driver-input" inputMode="decimal" value={String(row.actualPackageCount ?? '').replace('.', ',')}
+                    onChange={event => updateActualRow(row.rowKey, { actualPackageCount: event.target.value.replace(',', '.') })} /></label>
+                </div>)}
+                <label>Ghi chú giao hàng<input className="hd-driver-input" value={note} onChange={event => setNote(event.target.value)} /></label>
+                {attachPhoto('Ảnh giao hàng', photoUrl, isReadingPhoto, handlePhotoChange)}
+              </div>
+            </details>
+          </>}
         </div>
+        {status}
+        <footer className="hd-driver-form-footer">
+          {editingReportId && canDeleteDeliveryReport && <button className="hd-driver-secondary" type="button" disabled={isSaving} onClick={handleDeleteDeliveryReport}>Xóa báo cáo</button>}
+          <button className="hd-driver-primary" type="submit" disabled={isSaving || (editingReportId ? !canEditDeliveryReport : !canCreateDeliveryReport)}>
+            <Check size={21} />{isSaving ? 'Đang lưu…' : editingReportId ? 'Cập nhật báo cáo' : 'Xác nhận đã giao'}
+          </button>
+        </footer>
+      </form>
+    </>}
 
-        <div className="grid grid-cols-2 gap-2 text-center">
-          <div className="rounded-2xl bg-emerald-50 px-2 py-3">
-            <p className="text-[10px] font-black uppercase tracking-wide text-emerald-700">Thu</p>
-            <p className="mt-1 text-sm font-black text-emerald-700">{formatCurrency(groupedDeliveryCollectedTotal)} đ</p>
-          </div>
-          <div className="rounded-2xl bg-orange-50 px-2 py-3">
-            <p className="text-[10px] font-black uppercase tracking-wide text-orange-700">Chi</p>
-            <p className="mt-1 text-sm font-black text-orange-700">{formatCurrency(groupedDeliveryExpenseTotal)} đ</p>
-          </div>
+    {!deliveryComposerOpen && !standaloneExpenseOpen && status}
+
+    {standaloneExpenseOpen && <div className="hd-driver-overlay" onClick={() => !isSaving && setStandaloneExpenseOpen(false)}>
+      <form className="hd-driver-expense-dialog" role="dialog" aria-modal="true" aria-labelledby="hd-driver-expense-title"
+        onClick={event => event.stopPropagation()} onSubmit={async event => {
+          event.preventDefault();
+          if (await handleSaveStandaloneDeliveryExpense()) setStandaloneExpenseOpen(false);
+        }}>
+        <div className="flex justify-between items-center gap-2"><h2 id="hd-driver-expense-title">Thêm khoản chi</h2>
+          <button type="button" aria-label="Đóng" disabled={isSaving} onClick={() => setStandaloneExpenseOpen(false)}><X size={22} /></button>
         </div>
+        <datalist id="hd-driver-expense-categories">
+          {deliveryStandaloneExpenseOptions.map(option => <option key={option} value={option} />)}
+        </datalist>
+        <div className="hd-driver-fields">
+          {amountField('Số tiền', deliveryExpenseAmount, setDeliveryExpenseAmount)}
+          <label>Loại chi<input className="hd-driver-input" list="hd-driver-expense-categories" value={deliveryExpenseCategory}
+            onChange={event => setDeliveryExpenseCategory(event.target.value)} placeholder="Ví dụ Xăng dầu" /></label>
+          {deliveryAssetOptions.length > 0 && <label>Xe / tài sản<select className="hd-driver-input" value={deliveryExpenseAssetId}
+            onChange={event => { setDeliveryExpenseAssetTouched(true); setDeliveryExpenseAssetId(event.target.value); }}>
+            <option value="">Không gắn xe / tài sản</option>
+            {deliveryAssetOptions.map(asset => <option value={asset.id} key={asset.id}>{formatDeliveryAssetOptionLabel(asset)}</option>)}
+          </select></label>}
+          <label>Ghi chú<input className="hd-driver-input" value={standaloneExpenseNote} onChange={event => setStandaloneExpenseNote(event.target.value)} /></label>
+          {attachPhoto('Ảnh chứng từ', standaloneExpensePhotoUrl, isReadingStandaloneExpensePhoto, handleStandaloneExpensePhotoChange)}
+        </div>
+        {status}
+        <button type="submit" className="hd-driver-primary" disabled={isSaving}>{isSaving ? 'Đang lưu…' : 'Lưu chi phí riêng'}</button>
+      </form>
+    </div>}
 
-      </section>
-
-      {selectedReportCustomerGroup && (
+    {selectedReportCustomerGroup && (
         <div
           className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/45 px-4 py-6 backdrop-blur-sm"
           onClick={() => setSelectedReportCustomerKey('')}
         >
           <div
-            className="max-h-[86vh] w-full max-w-md overflow-y-auto rounded-[28px] bg-white p-4 shadow-2xl"
+            role="dialog" aria-modal="true" aria-label="Chi tiết báo cáo" className="max-h-[86vh] w-full max-w-md overflow-y-auto rounded-[28px] bg-white p-4 shadow-2xl"
             onClick={(event) => event.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3">
@@ -2421,6 +2577,7 @@ export function createDeliveryReportView(runtime) {
               <button
                 type="button"
                 onClick={() => setSelectedReportCustomerKey('')}
+                aria-label="Đóng chi tiết báo cáo"
                 className="shrink-0 rounded-full bg-slate-100 p-2 text-slate-500"
               >
                 <X size={18} />
@@ -2446,6 +2603,7 @@ export function createDeliveryReportView(runtime) {
                           {parseLooseQuantityValue(report.actualQuantity) > 0 ? ` • ${formatNumber(report.actualQuantity)} ${report.actualQuantityUnit || report.expectedQuantityUnit || 'đv'}` : ''}
                           {parseLooseQuantityValue(report.actualPackageCount) > 0 ? ` • ${formatNumber(report.actualPackageCount)} ${report.actualPackageUnit || 'Bọc'}` : ''}
                         </p>
+                        {report.returnNote && <p className="mt-1 text-xs text-slate-600">{report.returnNote}</p>}
                         {returnPieces.length > 0 && <p className="mt-1 text-xs font-bold text-orange-600">{returnPieces.join(' • ')}</p>}
                       </div>
                       <span className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-black ${status.isMismatch ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700'}`}>
@@ -2453,7 +2611,7 @@ export function createDeliveryReportView(runtime) {
                       </span>
                     </div>
                     <div className={`mt-3 grid gap-2 ${canDeleteDeliveryReport ? 'grid-cols-2' : 'grid-cols-1'}`}>
-                      <button
+                      {canEditDeliveryReport && <button
                         type="button"
                         onClick={() => {
                           setSelectedReportCustomerKey('');
@@ -2461,8 +2619,8 @@ export function createDeliveryReportView(runtime) {
                         }}
                         className="rounded-xl bg-emerald-500 px-3 py-2.5 text-xs font-black text-white"
                       >
-                        Sửa / lưu
-                      </button>
+                        Sửa báo cáo
+                      </button>}
                       {canDeleteDeliveryReport && (
                         <button
                           type="button"
@@ -2481,537 +2639,7 @@ export function createDeliveryReportView(runtime) {
           </div>
         </div>
       )}
-
-      <form ref={deliveryReportFormRef} onSubmit={handleSubmitReport} className="hd-delivery-composer scroll-mt-24 rounded-3xl border border-slate-100 bg-white p-4 shadow-sm space-y-4">
-        <div data-search-zone="true" className="relative">
-          <div className="hd-delivery-customer-caption">
-            <label htmlFor="delivery-report-customer" className="block text-[11px] font-black uppercase tracking-wide text-slate-500">Họ tên khách hàng</label>
-            {deliveryComposerOpen && <button type="button" onClick={closeDeliveryComposer}
-              className="hd-delivery-return hd-template-secondary">Quay lại báo cáo</button>}
-          </div>
-          <div className="hd-delivery-customer-picker relative">
-            {selectedCustomer ? (
-              <span className="hd-delivery-customer-mark" aria-hidden="true">
-                {String(selectedCustomer.name || "").trim().split(/\s+/).slice(-2).map(word => word[0]).join("").toLocaleUpperCase("vi-VN")}
-              </span>
-            ) : <Search size={17} className="absolute left-3 top-3.5 text-emerald-500" aria-hidden="true" />}
-            <input
-              id="delivery-report-customer"
-              data-hd-search-input="true"
-              type="search"
-              value={customerSearch}
-              onFocus={() => setShowCustomerList(true)}
-              onChange={(event) => {
-                setCustomerSearch(capitalizeFirst(event.target.value));
-                setShowCustomerList(true);
-                if (!event.target.value.trim()) {
-                  setSelectedCustomerId('');
-                  setSelectedDispatchId('');
-                  setActualRows([]);
-                  setCollectedAmount('');
-                  setCollectedAmountManuallyEdited(false);
-                }
-              }}
-              placeholder="Chọn hoặc tìm khách hàng"
-              className="w-full rounded-2xl border border-slate-200 bg-white py-3 pl-10 pr-4 text-sm font-semibold outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100"
-            />
-          </div>
-          {showCustomerList && (
-            <div className="absolute left-0 right-0 top-full z-20 mt-2 max-h-60 overflow-y-auto rounded-2xl border border-emerald-100 bg-white shadow-xl">
-              {filteredCustomerOptions.length > 0 ? filteredCustomerOptions.map(customer => (
-                <button
-                  key={customer.id}
-                  type="button"
-                  onClick={() => handleSelectCustomer(customer)}
-                  className="w-full border-b border-slate-50 px-4 py-3 text-left last:border-b-0 hover:bg-emerald-50"
-                >
-                  <p className="text-sm font-extrabold text-slate-900">{customer.name}</p>
-                  <p className="mt-0.5 text-xs text-slate-500">{[customer.phone, customer.address].filter(Boolean).join(' • ') || 'Chưa có thông tin'}</p>
-                </button>
-              )) : (
-                <p className="px-4 py-5 text-center text-xs font-semibold text-slate-400">Không tìm thấy khách phù hợp.</p>
-              )}
-            </div>
-          )}
-          {selectedCustomer && (
-            <div className="hd-delivery-customer-meta mt-3 grid grid-cols-3 gap-1.5">
-              <a
-                href={selectedCustomerPhoneHref || undefined}
-                title={selectedCustomerPhone ? `Gọi ${selectedCustomerPhone}` : 'Chưa có số điện thoại'}
-                aria-label={selectedCustomerPhone ? `Gọi ${selectedCustomerPhone}` : 'Chưa có số điện thoại'}
-                onClick={(event) => {
-                  if (!selectedCustomerPhoneHref) event.preventDefault();
-                }}
-                className={`flex min-h-[48px] min-w-0 items-center justify-center rounded-2xl border px-2 py-1.5 text-center shadow-sm ${
-                  selectedCustomerPhoneHref
-                    ? 'border-emerald-100 bg-emerald-50 text-emerald-700'
-                    : 'border-slate-100 bg-slate-50 text-slate-400'
-                }`}
-              >
-                <span className="flex min-w-0 items-center gap-1 text-[11px] font-normal leading-4">
-                  <Phone size={16} className="shrink-0" aria-hidden="true" />
-                  <span className="min-w-0 truncate">{selectedCustomerPhone || 'Chưa có'}</span>
-                </span>
-              </a>
-              <a
-                href={selectedCustomerLocationUrl || undefined}
-                target="_blank"
-                rel="noopener noreferrer"
-                title={selectedCustomerLocationLabel || 'Chưa có vị trí'}
-                aria-label={selectedCustomerLocationLabel ? `Mở vị trí ${selectedCustomerLocationLabel}` : 'Chưa có vị trí'}
-                onClick={(event) => {
-                  if (!selectedCustomerLocationUrl) event.preventDefault();
-                }}
-                className={`flex min-h-[48px] min-w-0 items-center justify-center rounded-2xl border px-2 py-1.5 text-center shadow-sm ${
-                  selectedCustomerLocationUrl
-                    ? 'border-sky-100 bg-sky-50 text-sky-700'
-                    : 'border-slate-100 bg-slate-50 text-slate-400'
-                }`}
-              >
-                <span className="flex min-w-0 items-center gap-1 text-[11px] font-normal leading-4">
-                  <MapPin size={16} className="shrink-0" aria-hidden="true" />
-                  <span className="min-w-0 truncate">{selectedCustomerLocationLabel || 'Chưa có'}</span>
-                </span>
-              </a>
-              <div className="flex min-h-[48px] min-w-0 flex-col items-center justify-center rounded-2xl border border-rose-100 bg-rose-50 px-1.5 py-1.5 text-center text-rose-700 shadow-sm">
-                <span className="text-[11px] font-normal uppercase tracking-wide">Công nợ</span>
-                <span className="mt-0.5 w-full truncate text-[11px] font-normal leading-4">
-                  {selectedCustomerDebtInfo.debt > 0
-                    ? `${formatCurrency(selectedCustomerDebtInfo.debt)} đ`
-                    : selectedCustomerDebtInfo.credit > 0
-                      ? `Dư ${formatCurrency(selectedCustomerDebtInfo.credit)} đ`
-                      : '0 đ'}
-                </span>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {selectedCustomerId && (
-          <>
-            <div className="hd-delivery-actual rounded-[20px] border border-rose-100 bg-white p-2.5">
-              <p className="mb-1.5 text-[10px] font-black uppercase tracking-wide text-slate-400">Thực tế giao hàng</p>
-              <datalist id="delivery-report-product-options">
-                {products.filter(product => !product.isArchived).map(product => (
-                  <option key={product.id} value={getProductShortName(product) || product.name} />
-                ))}
-              </datalist>
-              <div className="space-y-2">
-                <div className="grid grid-cols-[1.18fr_0.9fr_0.9fr_0.8fr] gap-1 rounded-2xl border border-slate-100 bg-slate-50 px-1 py-2 text-center text-xs font-black uppercase tracking-wide text-slate-500">
-                  <span>Loại</span>
-                  <span>Kg</span>
-                  <span>Con</span>
-                  <span>Giá</span>
-                </div>
-                {actualRows.map((row) => {
-                  const isManualRow = !row.dispatchId;
-                  const pricingMeta = resolveActualRowPricingMeta(row);
-                  return (
-                    <div key={row.rowKey} className="grid grid-cols-[1.18fr_0.9fr_0.9fr_0.8fr] items-center gap-1 text-center text-xs font-semibold">
-                      <label className="flex h-11 min-w-0 items-center justify-center rounded-2xl border border-rose-200 bg-rose-50/20 px-2 text-center">
-                        {isManualRow ? (
-                          <input
-                            list="delivery-report-product-options"
-                            value={row.productNameInput}
-                            onChange={(event) => updateActualRow(row.rowKey, { productNameInput: capitalizeFirst(event.target.value), productNameSnapshot: capitalizeFirst(event.target.value) })}
-                            onKeyDown={handleDeliveryEnterNext}
-                            data-delivery-enter="true"
-                            placeholder="Loại hàng"
-                            className="h-full w-full min-w-0 appearance-none border-0 bg-transparent p-0 text-center text-xs font-semibold leading-tight text-slate-800 shadow-none outline-none placeholder:text-slate-300 focus:ring-0"
-                          />
-                        ) : (
-                          <span className="truncate text-xs font-semibold leading-tight text-slate-800">{row.productNameInput}</span>
-                        )}
-                      </label>
-                      <label className="flex h-11 min-w-0 items-center justify-center rounded-2xl border border-rose-200 bg-rose-50/20 px-1 text-center">
-                        {pricingMeta.usesWeightPricing ? (
-                          <input
-                            type="tel"
-                            value={row.actualWeight}
-                            onChange={(event) => updateActualRow(row.rowKey, { actualWeight: event.target.value.replace(',', '.') })}
-                            onKeyDown={handleDeliveryEnterNext}
-                            data-delivery-enter="true"
-                            placeholder="Kg"
-                            className="h-full w-full min-w-0 appearance-none border-0 bg-transparent p-0 text-center text-xs font-semibold leading-tight text-slate-800 shadow-none outline-none placeholder:text-slate-300 focus:ring-0"
-                          />
-                        ) : (
-                          <span className="text-xs font-semibold text-slate-300" aria-label={`Không áp dụng kg; tính theo ${pricingMeta.pricingUnit}`}>
-                            -
-                          </span>
-                        )}
-                      </label>
-                      <label className="flex h-11 min-w-0 items-center justify-center rounded-2xl border border-rose-200 bg-rose-50/20 px-1 text-center">
-                        <input
-                          type="tel"
-                          value={row.actualQuantity}
-                          onChange={(event) => updateActualRow(row.rowKey, {
-                            actualQuantity: event.target.value.replace(',', '.'),
-                            actualQuantityUnit: pricingMeta.usesWeightPricing
-                              ? row.actualQuantityUnit
-                              : pricingMeta.pricingUnit,
-                          })}
-                          onKeyDown={handleDeliveryEnterNext}
-                          data-delivery-enter="true"
-                          placeholder={pricingMeta.usesWeightPricing ? 'Con' : pricingMeta.pricingUnit}
-                          aria-label={`Số lượng ${pricingMeta.usesWeightPricing ? (row.actualQuantityUnit || 'Con') : pricingMeta.pricingUnit}`}
-                          className="h-full w-full min-w-0 appearance-none border-0 bg-transparent p-0 text-center text-xs font-semibold leading-tight text-slate-800 shadow-none outline-none placeholder:text-slate-300 focus:ring-0"
-                        />
-                      </label>
-                      <output
-                        className="flex h-11 min-w-0 items-center justify-center rounded-2xl border border-emerald-100 bg-emerald-50/40 px-1 text-center text-[11px] font-bold leading-tight text-emerald-700"
-                        aria-label={`Giá bán ${formatCurrency(pricingMeta.unitPrice)} đồng theo ${pricingMeta.pricingUnit}`}
-                        title={`Giá bán theo ${pricingMeta.pricingUnit}`}
-                      >
-                        <span className="truncate">{pricingMeta.unitPrice > 0 ? formatCurrency(pricingMeta.unitPrice) : '-'}</span>
-                      </output>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </>
-        )}
-
-        {deliveryReportPanelButtons.length > 0 && (
-          <div className="hd-delivery-panel-strip rounded-[22px] border border-slate-100 bg-white p-2 shadow-sm">
-            <div
-              className="hd-delivery-report-tabs grid gap-2"
-              style={{ gridTemplateColumns: `repeat(${deliveryReportPanelButtons.length}, minmax(0, 1fr))` }}
-            >
-              {deliveryReportPanelButtons.map(panel => (
-                <button
-                  key={panel.key}
-                  type="button"
-                  data-delivery-report-tab={panel.key}
-                  data-hd-keep-input-focus="true"
-                  aria-expanded={panel.active}
-                  onClick={() => toggleDeliveryReportPanel(panel.key)}
-                  className={`min-w-0 rounded-2xl border px-2 py-2.5 text-center shadow-sm transition ${
-                    panel.active
-                      ? panel.tone === 'emerald'
-                        ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                        : panel.tone === 'cyan'
-                        ? 'border-cyan-200 bg-cyan-50 text-cyan-700'
-                        : 'border-orange-200 bg-orange-50 text-orange-700'
-                      : 'border-rose-100 bg-white text-slate-600'
-                  }`}
-                >
-                  <span className="block truncate whitespace-nowrap text-[10px] font-black uppercase tracking-[0.06em] sm:text-[11px]">{panel.label}</span>
-                  {panel.summary && (
-                    <span className={`mt-1 block truncate text-[10px] font-bold ${panel.active ? '' : 'text-slate-400'}`}>{panel.summary}</span>
-                  )}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {canRecordDeliveryIncome && showIncomeReportSection && (
-          <div className="grid grid-cols-2 gap-2 rounded-2xl border border-emerald-100 bg-emerald-50/70 p-2">
-            <label className="flex h-11 items-center justify-center rounded-2xl border border-rose-200 bg-white px-3 text-center hd-delivery-labelled-field">
-              <span className="hd-delivery-field-caption">Số tiền thu</span>
-              <input
-                type="tel"
-                 value={formatInputCurrency(collectedAmount)}
-                 onChange={(event) => {
-                   setCollectedAmountManuallyEdited(true);
-                   setCollectedAmount(parseInputCurrency(event.target.value));
-                 }}
-                 placeholder={selectedCustomerCollectionHint > 0 ? `Gợi ý ${formatCurrency(selectedCustomerCollectionHint)} đ` : 'Tiền thu'}
-                 className="h-full w-full appearance-none border-0 bg-transparent p-0 text-center text-sm font-semibold leading-tight text-emerald-700 shadow-none outline-none placeholder:text-slate-300 focus:ring-0"
-               />
-            </label>
-            <label className="relative flex h-11 items-center justify-center rounded-2xl border border-rose-200 bg-white px-3 text-center hd-delivery-labelled-field">
-              <span className="hd-delivery-field-caption">Hình thức</span>
-              <select
-                value={collectedMethod}
-                onChange={(event) => setCollectedMethod(event.target.value)}
-                className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-              >
-                <option value="Tiền mặt">Tiền mặt</option>
-                <option value="Chuyển khoản">Chuyển khoản</option>
-              </select>
-              <p aria-hidden="true" className="pointer-events-none truncate text-sm font-semibold leading-tight text-slate-800">{collectedMethod}</p>
-            </label>
-          </div>
-        )}
-
-        {canRecordDeliveryExpense && showExpenseReportSection && (
-          <div className="hd-delivery-expense-panel space-y-2 rounded-2xl border border-orange-100 bg-orange-50/70 p-2">
-            <datalist id="delivery-expense-category-options">
-              {deliveryStandaloneExpenseOptions.map(option => <option key={option} value={option} />)}
-            </datalist>
-            <div className="space-y-2 rounded-2xl border border-orange-100 bg-white/90 p-2">
-              <div className="flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="text-[11px] font-black uppercase tracking-[0.18em] text-orange-700">Chi chuyến</p>
-                  <p className="truncate text-[10px] font-bold text-slate-400">Xăng dầu, mua đá, sửa xe, bốc xếp...</p>
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <label className="flex h-11 items-center justify-center rounded-2xl border border-orange-100 bg-white px-3 text-center">
-                  <input
-                    type="tel"
-                    value={formatInputCurrency(deliveryExpenseAmount)}
-                    onChange={(event) => setDeliveryExpenseAmount(parseInputCurrency(event.target.value))}
-                    placeholder="Số tiền"
-                    className="h-full w-full appearance-none border-0 bg-transparent p-0 text-center text-sm font-semibold leading-tight text-orange-600 shadow-none outline-none placeholder:text-slate-300 focus:ring-0"
-                  />
-                </label>
-                <label className="flex h-11 items-center justify-center rounded-2xl border border-orange-100 bg-white px-3 text-center">
-                  <input
-                    list="delivery-expense-category-options"
-                    value={deliveryExpenseCategory}
-                    onChange={(event) => setDeliveryExpenseCategory(capitalizeFirst(event.target.value))}
-                    placeholder="Loại chi"
-                    className="h-full w-full appearance-none border-0 bg-transparent p-0 text-center text-sm font-semibold leading-tight text-slate-800 shadow-none outline-none placeholder:text-slate-300 focus:ring-0"
-                  />
-                </label>
-              </div>
-              <div className="hd-delivery-expense-meta">
-              {deliveryAssetOptions.length > 0 && (
-                <label className="relative flex h-11 items-center justify-center rounded-2xl border border-orange-100 bg-white px-3 text-center">
-                  <select
-                    value={deliveryExpenseAssetId}
-                    onChange={(event) => {
-                      setDeliveryExpenseAssetTouched(true);
-                      setDeliveryExpenseAssetId(event.target.value);
-                    }}
-                    className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-                  >
-                    <option value="">Không gắn xe/tài sản</option>
-                    {deliveryAssetOptions.map(asset => (
-                      <option key={asset.id} value={asset.id}>{formatDeliveryAssetOptionLabel(asset)}</option>
-                    ))}
-                  </select>
-                  <p className="pointer-events-none truncate text-sm font-semibold leading-tight text-slate-800">
-                    {deliveryExpenseAssetId ? formatDeliveryAssetOptionLabel(assetLookup.get(deliveryExpenseAssetId) || {}) : 'Xe/tài sản nếu có'}
-                  </p>
-                </label>
-              )}
-              <label className="flex h-11 items-center justify-center rounded-2xl border border-orange-100 bg-white px-3 text-center">
-                <input
-                  value={standaloneExpenseNote}
-                  onChange={(event) => setStandaloneExpenseNote(capitalizeFirst(event.target.value))}
-                  placeholder="Ghi chú ngắn"
-                  className="h-full w-full appearance-none border-0 bg-transparent p-0 text-center text-sm font-semibold leading-tight text-slate-800 shadow-none outline-none placeholder:text-slate-300 focus:ring-0"
-                />
-              </label>
-              </div>
-              {!editingReportId && (
-                <button type="button" disabled={isSaving} onClick={handleSaveStandaloneDeliveryExpense}
-                  className="min-h-11 w-full rounded-lg border border-orange-200 bg-white px-3 text-sm font-semibold text-orange-700 disabled:opacity-60">
-                  {isSaving ? 'Đang lưu...' : 'Lưu chi phí riêng'}
-                </button>
-              )}
-            </div>
-          </div>
-        )}
-
-        {showReturnReportSection && (
-          <div className="space-y-2 rounded-2xl border border-orange-100 bg-orange-50/70 p-2">
-            <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_82px] gap-2">
-              <label className="flex h-11 min-w-0 items-center justify-center rounded-2xl border border-rose-200 bg-white px-3 text-center hd-delivery-labelled-field">
-                <span className="hd-delivery-field-caption">Số kg trả</span>
-                <input
-                  type="tel"
-                  value={returnWeight}
-                  onChange={(event) => setReturnWeight(event.target.value.replace(',', '.'))}
-                  placeholder="Số kg trả"
-                  className="h-full w-full min-w-0 appearance-none border-0 bg-transparent p-0 text-center text-sm font-semibold leading-tight text-orange-700 shadow-none outline-none placeholder:text-slate-300 focus:ring-0"
-                />
-              </label>
-              <label className="flex h-11 min-w-0 items-center justify-center rounded-2xl border border-rose-200 bg-white px-3 text-center hd-delivery-labelled-field">
-                <span className="hd-delivery-field-caption">Số lượng</span>
-                <input
-                  type="tel"
-                  value={returnQuantity}
-                  onChange={(event) => setReturnQuantity(event.target.value.replace(',', '.'))}
-                  placeholder="Số lượng"
-                  className="h-full w-full min-w-0 appearance-none border-0 bg-transparent p-0 text-center text-sm font-semibold leading-tight text-orange-700 shadow-none outline-none placeholder:text-slate-300 focus:ring-0"
-                />
-              </label>
-              <label className="relative flex h-11 min-w-0 items-center justify-center rounded-2xl border border-rose-200 bg-white px-2 text-center hd-delivery-labelled-field">
-                <span className="hd-delivery-field-caption">Đơn vị</span>
-                <select
-                  value={returnQuantityUnit}
-                  onChange={(event) => setReturnQuantityUnit(event.target.value)}
-                  className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-                >
-                  {deliveryQuantityUnitOptions.map(unit => <option key={unit} value={unit}>{unit}</option>)}
-                </select>
-                <p aria-hidden="true" className="pointer-events-none truncate text-sm font-semibold leading-tight text-slate-800">{returnQuantityUnit}</p>
-              </label>
-            </div>
-          </div>
-        )}
-
-        {showShippingReportSection && (
-          <div className="grid grid-cols-2 gap-2 rounded-2xl border border-cyan-100 bg-cyan-50/70 p-2">
-            <label className="flex h-11 min-w-0 items-center justify-center rounded-2xl border border-rose-200 bg-white px-3 text-center hd-delivery-labelled-field">
-              <span className="hd-delivery-field-caption">Phí gửi xe</span>
-              <input
-                type="tel"
-                value={formatInputCurrency(shippingAmount)}
-                onChange={(event) => setShippingAmount(parseInputCurrency(event.target.value))}
-                placeholder="Phí gửi xe"
-                className="h-full w-full min-w-0 appearance-none border-0 bg-transparent p-0 text-center text-sm font-semibold leading-tight text-cyan-700 shadow-none outline-none placeholder:text-slate-300 focus:ring-0"
-              />
-            </label>
-            <label className="flex h-11 min-w-0 items-center justify-center rounded-2xl border border-rose-200 bg-white px-3 text-center hd-delivery-labelled-field">
-              <span className="hd-delivery-field-caption">Ghi chú gửi xe</span>
-              <input
-                value={shippingNote}
-                onChange={(event) => setShippingNote(capitalizeFirst(event.target.value))}
-                placeholder="Ghi chú gửi xe"
-                className="h-full w-full min-w-0 appearance-none border-0 bg-transparent p-0 text-center text-sm font-semibold leading-tight text-slate-800 shadow-none outline-none placeholder:text-slate-300 focus:ring-0"
-              />
-            </label>
-          </div>
-        )}
-
-        {statusMessage && (
-          <div className={`rounded-2xl px-3 py-2 text-xs font-bold leading-5 ${statusTone === 'red' ? 'bg-red-50 text-red-700 border border-red-100' : statusTone === 'amber' ? 'bg-amber-50 text-amber-700 border border-amber-100' : 'bg-emerald-50 text-emerald-700 border border-emerald-100'}`}>
-            {statusMessage}
-          </div>
-        )}
-
-        <div className={`hd-delivery-composer-actions grid gap-3 ${editingReportId ? (canDeleteDeliveryReport ? 'grid-cols-[0.8fr_0.8fr_1.4fr]' : 'grid-cols-[0.9fr_1.4fr]') : 'grid-cols-1'}`}>
-          {editingReportId && canDeleteDeliveryReport && (
-            <button
-              type="button"
-              onClick={resetReportForm}
-              disabled={isSaving}
-              className="rounded-2xl bg-slate-100 py-3.5 text-sm font-black text-slate-600 disabled:opacity-60"
-            >
-              Hủy
-            </button>
-          )}
-          {editingReportId && (
-            <button
-              type="button"
-              onClick={handleDeleteDeliveryReport}
-              disabled={isSaving || !onUpdateDeliveryReport}
-              className="rounded-2xl bg-red-50 py-3.5 text-sm font-black text-red-600 disabled:opacity-60"
-            >
-              Xóa
-            </button>
-          )}
-          <button
-            type="submit"
-            disabled={isSaving || (editingReportId ? !canEditDeliveryReport : !canCreateDeliveryReport)}
-            className="rounded-2xl bg-gradient-to-r from-emerald-500 to-cyan-500 py-3.5 text-sm font-black text-white shadow-lg shadow-emerald-500/20 disabled:opacity-60"
-          >
-            {!canCreateDeliveryReport ? 'Chỉ được xem' : isSaving ? 'Đang lưu...' : editingReportId ? 'Cập nhật' : 'Báo cáo'}
-          </button>
-        </div>
-      </form>
-
-      <section aria-label="Báo cáo trong ngày" className="hd-delivery-day-reports rounded-3xl border border-emerald-100 bg-white p-3 shadow-sm space-y-3">
-        <h3 className="font-bold text-slate-900">{workingDate === getTodayString() ? 'Báo cáo hôm nay' : 'Báo cáo trong ngày'}</h3>
-        {reportCustomerGroups.length === 0 && dayStandaloneDeliveryExpenses.length === 0 ? (
-          <div className="hd-delivery-reports-empty rounded-2xl border border-dashed border-slate-200 bg-slate-50 px-4 py-6 text-center">
-            <ClipboardList size={24} className="mx-auto text-slate-300" />
-            <p className="mt-2 text-xs font-bold text-slate-400">Chưa có báo cáo giao hàng trong ngày.</p>
-          </div>
-        ) : (
-          <div className="w-full overflow-hidden rounded-2xl border border-slate-100">
-            <div className="w-full">
-              <div
-                className="grid border-b border-slate-200 bg-slate-50 text-center text-[9px] font-black uppercase tracking-tight text-slate-400"
-                style={{ gridTemplateColumns: 'minmax(64px, 1.05fr) minmax(0, 3fr)' }}
-              >
-                <span className="flex items-center justify-center border-r border-slate-200 px-1 py-2">Tên</span>
-                <span
-                  className="grid divide-x divide-slate-200"
-                  style={{ gridTemplateColumns: 'minmax(34px, 1fr) minmax(24px, .56fr) minmax(24px, .56fr) minmax(28px, .62fr) minmax(28px, .62fr)' }}
-                >
-                  <span className="py-2">Loại</span>
-                  <span className="py-2">Kg</span>
-                  <span className="py-2">Con</span>
-                  <span className="py-2 text-emerald-600">Thu</span>
-                  <span className="py-2 text-orange-600">Chi</span>
-                </span>
-              </div>
-              <div className="divide-y divide-slate-100">
-                {reportCustomerGroups.map(group => {
-                  const tableRows = group.tableProductRows?.length
-                    ? group.tableProductRows
-                    : [{
-                        key: `${group.key}-summary`,
-                        productLabel: group.productSummary || '-',
-                        weight: group.totalWeightKg,
-                        quantity: group.totalQuantity
-                      }];
-                  return (
-                    <button
-                      key={group.key}
-                      type="button"
-                      onClick={(event) => { if (event.detail <= 1) setSelectedReportCustomerKey(group.key); }}
-                      className="grid w-full items-stretch gap-0 text-center text-[10px] font-semibold text-slate-700 transition hover:bg-emerald-50/60"
-                      style={{ gridTemplateColumns: 'minmax(64px, 1.05fr) minmax(0, 3fr)' }}
-                    >
-                      <span className="flex h-full min-w-0 items-center justify-center border-r border-slate-200 px-1.5 py-2 text-center text-[10px] font-bold leading-4 text-slate-900 sm:text-xs">
-                        <span
-                          className="break-words"
-                          style={{ display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}
-                        >
-                          {group.customerName}
-                        </span>
-                      </span>
-                      <span className="grid min-w-0">
-                        {tableRows.map((row, rowIndex) => (
-                          <span
-                            key={row.key || `${group.key}-${rowIndex}`}
-                            className="grid min-w-0 items-center divide-x divide-slate-100 border-t border-slate-100 first:border-t-0"
-                            style={{ gridTemplateColumns: 'minmax(34px, 1fr) minmax(24px, .56fr) minmax(24px, .56fr) minmax(28px, .62fr) minmax(28px, .62fr)' }}
-                          >
-                            <span className="min-w-0 truncate px-1 py-1.5 text-left leading-4" title={row.productLabel}>
-                              {row.productLabel || '-'}
-                            </span>
-                            <span className="truncate px-0.5 py-1.5 tabular-nums">{formatDeliveryReportPlainNumber(row.weight)}</span>
-                            <span className="truncate px-0.5 py-1.5 tabular-nums">{formatDeliveryReportPlainNumber(row.quantity)}</span>
-                            <span className="truncate px-0.5 py-1.5 text-emerald-700 tabular-nums">{rowIndex === 0 ? formatDeliveryReportCompactMoney(group.totalCollectedAmount || 0) : ''}</span>
-                            <span className="truncate px-0.5 py-1.5 text-orange-700 tabular-nums">{rowIndex === 0 ? formatDeliveryReportCompactMoney(group.totalExpenseAmount || 0) : ''}</span>
-                          </span>
-                        ))}
-                      </span>
-                    </button>
-                  );
-                })}
-                {dayStandaloneDeliveryExpenses.length > 0 && (
-                  <div className="px-2 py-3 text-[11px] font-bold text-orange-700">
-                    <p className="font-black uppercase tracking-wide">Chi phí chuyến giao</p>
-                    <div className="mt-1 space-y-1">
-                      {dayStandaloneDeliveryExpenses.map((expense, index) => {
-                        const expenseAssetLabel = [
-                          expense.assetName || expense.deliveryExpenseAssetNameSnapshot,
-                          expense.assetPlate || expense.deliveryExpenseAssetPlateSnapshot
-                        ].filter(Boolean).join(' - ');
-                        return (
-                          <p key={expense.id || index} className="flex items-center justify-between gap-2">
-                            <span className="truncate">{expense.category || expense.note || 'Chi phí'}{expenseAssetLabel ? ` - ${expenseAssetLabel}` : ''}</span>
-                            <span className="shrink-0">{formatCurrency(expense.amount)} đ</span>
-                          </p>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        )}
-      </section>
-      {deliveryReconciliationSection}
-      {canCreateDeliveryReport && !deliveryComposerOpen && (
-        <button type="button" className="hd-delivery-new-report hd-sheet-done" onClick={scrollToDeliveryReportForm}>
-          Tạo báo cáo mới
-        </button>
-      )}
-
-    </div>
-  );
+  </section>;
 }
   return DeliveryReportView;
 }

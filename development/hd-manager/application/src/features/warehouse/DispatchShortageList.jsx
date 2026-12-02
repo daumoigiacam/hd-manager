@@ -6,25 +6,27 @@ import './dispatch-overview.css';
 /**
  * @template {ShortageGroup} T
  * @param {{groups: readonly T[], expanded: boolean, onToggle: () => void,
- * onSelect: (group: T) => void, requiredLines: number, dateLabel: string}} props
+ * onSelect: (group: T) => void, requiredLines: number, dateLabel: string, employeeName?: string}} props
  */
-export default function DispatchShortageList({groups, expanded, onToggle, onSelect, requiredLines, dateLabel}) {
+export default function DispatchShortageList({groups, expanded, onToggle, onSelect, requiredLines, dateLabel, employeeName}) {
+  const previewLimit = 4;
+  const remaining = groups.length - previewLimit;
   return <section className="hd-dispatch-shortages" aria-label="Danh sách đơn thiếu">
+    <div className="hd-dispatch-shortage-heading">
+      <h2>Còn thiếu hôm nay · {groups.length} khách</h2>
+      <span>{[employeeName, dateLabel].filter(Boolean).join(' · ')}</span>
+    </div>
     {groups.length ? <div className="hd-dispatch-shortage-list">
-      {(expanded ? groups : groups.slice(0, 3)).map(group => <button type="button" key={group.key}
-        className="hd-dispatch-shortage-customer" onClick={() => onSelect(group)}>
+      {(expanded ? groups : groups.slice(0, previewLimit)).map(group => <button type="button" key={group.key}
+        title={group.requestDateLabels.join(', ')} className="hd-dispatch-shortage-customer" onClick={() => onSelect(group)}>
         <strong>{group.customerName}</strong>
-        <span className="hd-dispatch-shortage-dates">
-          {group.requestDateLabels.slice(0, 2).map(date => <span key={date}>{date}</span>)}
-          {group.requestDateLabels.length > 2 && <span>+{group.requestDateLabels.length - 2}</span>}
-          <span>{group.totalMissingLines}</span>
-        </span>
-        <span className="hd-dispatch-shortage-products">Còn thiếu: {group.productLabels.map(label => <span key={label}>{label}</span>)}</span>
+        <span className="hd-dispatch-shortage-products">Thiếu {group.productLabels.join(', ')}</span>
       </button>)}
-      {groups.length > 3 && <button type="button" className="hd-dispatch-shortage-toggle" onClick={onToggle}
-        aria-expanded={expanded} aria-label={expanded ? 'Thu gọn danh sách thiếu' : `Xem thêm ${groups.length - 3} khách còn thiếu`}>
+      {remaining > 0 && <button type="button" className="hd-dispatch-shortage-toggle" onClick={onToggle}
+        aria-expanded={expanded} aria-label={expanded ? 'Thu gọn danh sách thiếu' : `Xem thêm ${remaining} khách còn thiếu`}>
+        {expanded ? 'Thu gọn' : `Xem thêm ${remaining} khách`}
         {expanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
       </button>}
-    </div> : <p>{requiredLines > 0 ? `Tốt rồi: các đơn đặt ngày ${dateLabel} đều đã có phiếu xuất kho tương ứng.` : `Chưa có đơn đặt nào cần xuất trong ngày ${dateLabel}.`}</p>}
+    </div> : <p>{requiredLines > 0 ? 'Các đơn đặt trong ngày đã có phiếu xuất kho.' : 'Chưa có đơn đặt cần xuất trong ngày.'}</p>}
   </section>;
 }

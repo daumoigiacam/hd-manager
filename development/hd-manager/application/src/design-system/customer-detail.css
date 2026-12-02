@@ -295,25 +295,70 @@
   gap: 10px;
 }
 
-.hd-customer-profile-view.premium-customer-detail .hd-customer-detail-actions > button {
+.hd-customer-profile-view.premium-customer-detail .hd-customer-detail-actions > .hd-customer-detail-action {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   min-height: 52px;
   min-width: 0;
-  padding-inline: 6px;
+  padding-inline: 8px;
   border-radius: 16px;
-  border: 1px solid #d9e2db;
-  background: white;
-  color: var(--hd-profile-ink);
+  border: 1px solid var(--hd-profile-action-border);
+  background: var(--hd-profile-action-surface);
+  color: var(--hd-profile-action-ink);
   font: 600 15px/20px var(--hd-profile-font);
+  transition: background-color 150ms ease, box-shadow 150ms ease;
 }
 
-.hd-customer-profile-view.premium-customer-detail .hd-customer-detail-actions > .hd-sheet-done {
-  border-color: #197637;
-  background: #197637;
-  color: #fff;
-  box-shadow: 0 6px 14px #1b834629;
+.hd-customer-detail-action--collect {
+  --hd-profile-action-surface: #e9f0f2;
+  --hd-profile-action-border: #cedce0;
+  --hd-profile-action-ink: #2b4d59;
+  --hd-profile-action-hover: #dce9ed;
+  --hd-profile-action-icon: #dbe8ec;
 }
 
-.hd-customer-detail-actions button > svg { flex: none; }
+.hd-customer-detail-action--order {
+  --hd-profile-action-surface: #38654e;
+  --hd-profile-action-border: #38654e;
+  --hd-profile-action-ink: #fff;
+  --hd-profile-action-hover: #2e5742;
+  --hd-profile-action-icon: #ffffff24;
+  box-shadow: 0 3px 8px #244b3320;
+}
+
+.hd-customer-detail-action__icon {
+  display: grid;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border-radius: 9px;
+  background: var(--hd-profile-action-icon);
+}
+
+@media (hover: hover) {
+  .hd-customer-profile-view.premium-customer-detail .hd-customer-detail-action:hover:not(:disabled) {
+    background: var(--hd-profile-action-hover);
+  }
+}
+
+.hd-customer-profile-view.premium-customer-detail .hd-customer-detail-action:active:not(:disabled) {
+  background: var(--hd-profile-action-hover);
+  box-shadow: none;
+}
+
+.hd-customer-profile-view .hd-customer-detail-action:focus-visible {
+  outline: 2px solid #527d6c;
+  outline-offset: 2px;
+}
+
+.hd-customer-profile-view .hd-customer-detail-action:disabled {
+  opacity: .56;
+  cursor: default;
+}
 
 .hd-customer-profile-card {
   min-width: 0;
