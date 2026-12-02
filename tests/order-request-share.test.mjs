@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
+import {buildOrderRequestSharePagesByCustomer} from '../src/utils/orderRequestShareGrouping.js';
 import { readApplicationSource } from '../scripts/helpers/application-source.cjs';
 import {
   buildOrderRequestShareFiles,
   prepareOrderRequestNativeFiles,
-  hasCompleteOrderRequestShareBlobSet
+  hasCompleteOrderRequestShareBlobSet, isCompleteOrderRequestPng
 } from '../src/utils/orderRequestShare.js';
 
 const blobs = [1, 2, 3, 4].map((page) => new Blob([`page-${page}`], { type: 'image/png' }));
@@ -35,9 +36,9 @@ assert.deepEqual(
 
 const appSource = readApplicationSource();
 assert.match(appSource, /hasCompleteOrderRequestShareBlobSet\(persistedBlobs, expectedBlobCount\)/);
-assert.match(appSource, /entries: blobs\.map\(/);
+assert.match(appSource, /entries: getOrderRequestSheetEntries\(blobs, date\)/);
 assert.doesNotMatch(appSource, /Retry the same complete file set without optional text/);
-assert.match(appSource, /await createShareArchive\(entries\)/);
+assert.match(appSource, /await createShareArchive\(getOrderRequestSheetEntries\(blobs, date\)\)/);
 
 console.log('Order request multi-image share tests: PASS (4/4 files preserved).');
 
@@ -56,3 +57,24 @@ assert.equal(new Set(names).size, 8, 'later shares must not overwrite files stil
 await assert.rejects(prepareOrderRequestNativeFiles(blobs, 'orders', async () => ({ uri: '' })));
 await assert.rejects(prepareOrderRequestNativeFiles(blobs, 'orders', async () => ({ uri: 'same' })));
 await assert.rejects(prepareOrderRequestNativeFiles([new Blob([])], 'orders', write));
+
+// Force both a long customer group and a single row much taller than an image.
+const noteLines = Array.from({ length: 118 }, (_, i) => 'note-' + i);
+const tall = {productLines: noteLines, quantityLines: ['6'], sizeLines: ['14 kg'], priceLines: ['90.000'], height: 3564};
+const simple = Array.from({length: 55}, (_, i) => ({...tall, productLines: ['item-'+i], height: 62}));
+const MAX_HEIGHT = 1694;
+const pages = buildOrderRequestSharePagesByCustomer([{key:'first', nameLines: ['A'], wrappedRows: [tall, ...simple]}],
+  {maxHeight: MAX_HEIGHT, maxRows: 12, lineHeight: 30});
+const rendered = pages.flatMap(page => page.flatMap(group => group.wrappedRows));
+assert.deepEqual(rendered.flatMap(row => row.productLines), [...noteLines, ...simple.flatMap(row => row.productLines)]);
+assert.equal(rendered.flatMap(row => row.quantityLines).length, 56);
+for(const page of pages){
+  const rows = page.flatMap(group => group.wrappedRows);
+  assert.ok(rows.length <= 12);
+  assert.ok(rows.reduce((sum,row)=>sum+row.height,0) <= MAX_HEIGHT);
+}
+
+const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lXcAAAAASUVORK5CYII=', 'base64');
+assert.equal(await isCompleteOrderRequestPng(new Blob([png], {type:'image/png'}),1,1),true);
+assert.equal(await isCompleteOrderRequestPng(new Blob([png], {type:'image/png'}),2,1),false);
+assert.equal(await isCompleteOrderRequestPng(new Blob([png.subarray(0,-1)], {type:'image/png'}),1,1),false);

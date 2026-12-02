@@ -4479,11 +4479,15 @@ const saveBlobFile = async (filename, blob) => {
   return { status: 'downloaded', path: filename };
 };
 
-const shareBlobFile = async ({ filename, blob, entries, title = '', text = '', dialogTitle = '', direct = false }) => {
-  return deliverShareFiles({entries: entries || [{name: filename, blob}], title, text, dialogTitle, direct}, {
-    platform: Capacitor.getPlatform(),
-    canShare: () => CapacitorShare.canShare(),
-    share: options => CapacitorShare.share(options),
+const orderImageShare = registerPlugin('OrderImageShare');
+const shareBlobFile = async ({ filename, blob, entries, title = '', text = '', dialogTitle = '', direct = false, archiveFilename, orderImages = false }) => {
+  const platform = Capacitor.getPlatform();
+  const useImageBatch = orderImages && entries?.length > 1 && platform === 'android'
+    && Capacitor.isPluginAvailable('OrderImageShare');
+  return deliverShareFiles({entries: entries || [{name: filename, blob}], title, text, dialogTitle, direct, archiveFilename}, {
+    platform,
+    canShare: () => useImageBatch ? { value: true } : CapacitorShare.canShare(),
+    share: options => useImageBatch ? orderImageShare.share(options) : CapacitorShare.share(options),
     writeFile: writeBlobToShareCache,
     saveFile: saveBlobFile
   });

@@ -68,20 +68,24 @@ test('request fingerprint is lazy and retains tenant, actor, date and billing fi
   assert.equal(fingerprint.rows[0].branchId, 'branch');
   assert.equal(fingerprint.rows[0].configurationId, 'price-a');
   assert.notEqual(getKey(undefined, 'Toàn công ty'), original);
+  const historical = getKey(undefined, '', '2026-10-02');
+  assert.notEqual(historical, original);
+  assert.match(historical, /\|2026-10-02\|/);
   rows[0] = { ...rows[0], unitPrice: 40000, amount: 300000 };
   assert.notEqual(getKey(), original);
   employee.companyId = 'tenant-b';
-  assert.ok(getKey().startsWith('order_request_sheet|tenant-b|e1|2026-10-03|'));
+  assert.ok(getKey().startsWith('order_request_sheet_v2|tenant-b|e1|2026-10-03|'));
   rows.length = 0;
   const previous = calls;
   assert.equal(getKey(), '');
   assert.equal(calls, previous);
 });
 
-test('request image preparation is called only by explicit share and download', () => {
+test('request images warm up after scope selection and use validated cache on the explicit share', () => {
   assert.doesNotMatch(source, /ORDER_REQUEST_SHARE_WARMUP_EVENT|notifyOrderRequestShareWarmup/);
-  const calls = [...source.matchAll(/prepareOrderRequestSheetBlobs\(\{ reason: '([^']+)'(?:, shareData, scopeLabel)? \}\)/g)];
-  assert.deepEqual(calls.map(match => match[1]), ['share_click', 'download_click']);
+  assert.match(source, /reason: 'share_scope', shareData, scopeLabel: scope.scopeLabel, date: requestShareDate/);
+  assert.match(source, /onPrepareShare=\{!isNativeRuntime\(\) && typeof navigator.share === 'function'/);
+  assert.match(source, /\? cached\.blobs : await prepareOrderRequestSheetBlobs\(\{ reason: 'share_click', shareData, scopeLabel, date \}\)/);
   assert.match(source, /hasCompleteOrderRequestShareBlobSet\(cached\?\.blobs, expectedBlobCount\)/);
   assert.match(source, /readPersistentShareImageAsset\(cacheKey, SHARE_IMAGE_CACHE_TTL_MS\)/);
   assert.match(source, /orderRequestSheetPendingCacheRef\.current\.get\(cacheKey\)/);

@@ -27,7 +27,7 @@ import { ORDER_REQUEST_SELECTION_LOCK_MS, releaseOrderRequestSelectionLock, tryA
 import { useCurrentCallback } from "../../hooks/useCurrentCallback.js";
 import { createRecordedShareCanvas } from "../../utils/shareCanvas.js";
 import {renderSharePagesSequentially} from '../../utils/sharePagePipeline.js';
-import { hasCompleteOrderRequestShareBlobSet } from "../../utils/orderRequestShare.js";
+import { hasCompleteOrderRequestShareBlobSet, isCompleteOrderRequestPng } from "../../utils/orderRequestShare.js";
 import { createPerformanceSpan, recordPerformanceEvent } from "../../services/performanceMonitor.js";
 import {createShareArchive} from "../../utils/shareDelivery.js";
 import { Plus, Check, X, ChevronDown, ChevronUp, ChevronRight, Edit3, Search, Send, Loader2, UserRound } from "lucide-react";
@@ -113,6 +113,8 @@ export function createOrderRequestView(runtime) {
   const [isRequestSubmitting, setIsRequestSubmitting] = useState(false);
   const requestSubmittingRef = useRef(false);
   const [sheetStatus, setSheetStatus] = useState('');
+  const [lastSharedRequestImages, setLastSharedRequestImages] = useState(null);
+  const [isSavingRequestArchive, setIsSavingRequestArchive] = useState(false);
   const [isSheetExporting, setIsSheetExporting] = useState(false);
   const orderRequestSheetAssetCacheRef = useRef(new Map());
   const orderRequestSheetPendingCacheRef = useRef(new Map());
@@ -123,7 +125,11 @@ export function createOrderRequestView(runtime) {
   const showRequestSearchPanel = headerPanel === 'search';
   const showRequestFilterPanel = headerPanel === 'filter';
   const showRequestShareSheet = headerPanel === 'share' && canShareOrderRequestSheet;
-  useEffect(() => { if (showRequestShareSheet) setSheetStatus(''); }, [showRequestShareSheet]);
+  useEffect(() => {
+    if (!showRequestShareSheet) return;
+    setSheetStatus('');
+    setLastSharedRequestImages(null);
+  }, [showRequestShareSheet]);
   const [orderEntryMode, setOrderEntryMode] = useState('manual');
   const [orderFormStage, setOrderFormStage] = useState('manual_setup');
   const requestDraftCacheRef = useRef(null);
@@ -131,6 +137,7 @@ export function createOrderRequestView(runtime) {
   useEffect(() => {
     if (requestDraftScopeRef.current === requestDraftStorageKey) return;
     requestDraftScopeRef.current = requestDraftStorageKey;
+    setLastSharedRequestImages(null);
     orderEditBaseRef.current = null;
     setManualCustomerQuery('');
     setShowForm(false);
@@ -875,7 +882,7 @@ export function createOrderRequestView(runtime) {
   const requestStatusEntry=!visibleRequestsProjection.pending&&!visibleRequestsProjection.error
     ?getReadOnlyModuleProjectionEntry('requestStatuses',[employee,employees,customers,products,orderRequests,warehouseDispatches],requestProjectionScope):undefined;
   const requestStatusProjection=useCooperativeProjection(prepareRequestWarehouseStatuses,requestStatusEntry,{enabled:(requestDataReady||requestCacheReady)&&(dispatchDataReady||dispatchCacheReady)});
-  const {rowsReady:requestRowsReady,projectionReady:requestProjectionReady,writesReady:requestWritesReady,retained:requestRetained}=requestReadiness({baseFresh:requestDataReady,dispatchFresh:dispatchDataReady,baseRetained:requestCacheReady,dispatchRetained:dispatchCacheReady,rowsComplete:!visibleRequestsProjection.pending&&!visibleRequestsProjection.error,statusesComplete:!requestStatusProjection.pending&&!requestStatusProjection.error&&Boolean(requestStatusProjection.value)});
+  const {rowsReady:requestRowsReady,projectionReady:requestProjectionReady,writesReady:requestWritesReady}=requestReadiness({baseFresh:requestDataReady,dispatchFresh:dispatchDataReady,baseRetained:requestCacheReady,dispatchRetained:dispatchCacheReady,rowsComplete:!visibleRequestsProjection.pending&&!visibleRequestsProjection.error,statusesComplete:!requestStatusProjection.pending&&!requestStatusProjection.error&&Boolean(requestStatusProjection.value)});
   useEffect(()=>{onDispatchDemandChange?.(requestRowsReady);return()=>onDispatchDemandChange?.(false);},[requestRowsReady,onDispatchDemandChange]);
   const orderRequestWarehouseStatusMaps=requestProjectionReady ? requestStatusProjection.value : EMPTY_REQUEST_STATUS_MAPS;
 
@@ -1271,7 +1278,9 @@ export function createOrderRequestView(runtime) {
       || rawStatus.includes('da xuat kho')
       || rawStatus.includes('xuat xong');
   };
-  const requestShareDate = requestFilterDate || requestWorkingDate;
+  const [requestShareDateOverride, setRequestShareDateOverride] = useState('');
+  const requestShareDate = requestShareDateOverride || requestFilterDate || requestWorkingDate;
+  useEffect(() => { if (!showRequestShareSheet) setRequestShareDateOverride(''); }, [showRequestShareSheet]);
   const requestShareRows = useMemo(() => {
     if (!showRequestShareSheet || !requestWritesReady) return [];
     return sortEditableRequestRows(visibleRequests.filter(request => (
@@ -1367,7 +1376,7 @@ export function createOrderRequestView(runtime) {
       return data;
     };
   }, [editableCurrentDayRows]);
-  const getOrderRequestSheetAssetKey = useCallback((shareData = getOrderRequestShareData(), scopeLabel = '') => {
+  const getOrderRequestSheetAssetKey = useCallback((shareData = getOrderRequestShareData(), scopeLabel = '', date = requestFilterDate || getTodayString()) => {
     const { groupedShareableMergedRequestSheetRows } = shareData;
     if (groupedShareableMergedRequestSheetRows.length === 0) return '';
     const rowFingerprint = groupedShareableMergedRequestSheetRows.map((row) => ({
@@ -1393,17 +1402,17 @@ export function createOrderRequestView(runtime) {
       date: row.date || ''
     }));
     const fingerprint = buildStableHash(JSON.stringify({
-      date: requestFilterDate || getTodayString(),
+      date,
       employeeId: employee?.id || '',
       employeeName: employee?.name || '',
       scopeLabel,
       rows: rowFingerprint
     }));
     return [
-      'order_request_sheet',
+      'order_request_sheet_v2',
       employee?.companyId || 'company',
       employee?.id || 'shared',
-      requestFilterDate || getTodayString(),
+      date,
       fingerprint
     ].join('|');
   }, [employee?.companyId, employee?.id, employee?.name, getOrderRequestShareData, requestFilterDate]);
@@ -2673,24 +2682,11 @@ export function createOrderRequestView(runtime) {
   const readRequestNote = useCurrentCallback(getOrderRequestRowNoteText);
   const readRequestQuantity = useCurrentCallback(formatSheetQuantity);
   const readRequestSize = useCurrentCallback(formatOrderRequestSizeCell);
-  const buildOrderRequestSheetFilename = () => `bang-don-dat-hang-${requestFilterDate || getTodayString()}`;
+  const buildOrderRequestSheetFilename = (date = requestFilterDate || getTodayString()) => `bang-don-dat-hang-${date}`;
   const orderRequestSheetRowsPerImage = 12;
 
-  const buildOrderRequestSheetPages = (shareData) => {
-    const { groupedShareableRequestSheetCustomerGroups, groupedShareableMergedRequestSheetRows } = shareData;
-    const pages = buildOrderRequestSharePagesByCustomer(
-      groupedShareableRequestSheetCustomerGroups,
-      orderRequestSheetRowsPerImage
-    );
-    return pages.length ? pages : [groupedShareableMergedRequestSheetRows];
-  };
-
-  const renderOrderRequestSheetCanvas = async (rowsForPage, pageMeta, summarySourceRows, scopeLabel) => {
-    if (rowsForPage.length === 0) {
-      throw new Error('permission_denied');
-    }
-
-    const rows = rowsForPage;
+  const buildOrderRequestSheetLayout = (shareData) => {
+    const { groupedShareableMergedRequestSheetRows: summarySourceRows, groupedShareableRequestSheetCustomerGroups } = shareData;
     const summaryRows = Array.from(summarySourceRows.reduce((summaryMap, row) => {
       const product = productLookup.get(row.productId) || {};
       const groupName = row.productGroupName || getOrderRequestMainGroupLabel(product, row.productName || 'Nhóm hàng');
@@ -2705,14 +2701,10 @@ export function createOrderRequestView(runtime) {
     const canvasWidth = 1400;
     const pagePadding = 42;
     const tableX = pagePadding;
-    const isFirstSheetPage = !pageMeta.totalPages || (pageMeta.pageNumber || 1) === 1;
-    const showSummaryRows = isFirstSheetPage && summaryRows.length > 0;
-    let tableY = isFirstSheetPage ? (showSummaryRows ? 232 : 150) : 92;
     const tableWidth = canvasWidth - pagePadding * 2;
     const headerHeight = 64;
     const lineHeight = 30;
     const cellPaddingX = 14;
-    const columnTitles = ['Tên', 'Loại', 'Số lượng', 'Size', 'Đơn giá'];
     const canvas = createRecordedShareCanvas(canvasWidth);
     const ctx = canvas.getContext('2d');
 
@@ -2720,16 +2712,10 @@ export function createOrderRequestView(runtime) {
       throw new Error('permission_denied');
     }
 
-    const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
-    const measureWithFont = (text, font) => {
-      ctx.font = font;
-      return ctx.measureText(`${text || ''}`).width;
-    };
     const bodyFont = '900 25px Arial';
     const nameFont = '900 25px Arial';
     const quantityFont = '900 32px Arial';
     const priceFont = '900 25px Arial';
-    const maxMeasure = (values, font) => values.reduce((max, value) => Math.max(max, measureWithFont(value, font)), 0);
     const nameWidth = Math.round(tableWidth * 0.22);
     const productWidth = Math.round(tableWidth * 0.26);
     const quantityWidth = Math.round(tableWidth * 0.19);
@@ -2784,25 +2770,9 @@ export function createOrderRequestView(runtime) {
       .split(/\n+/)
       .flatMap((part) => wrapCanvasText(part, maxWidth));
 
-    const groupedRows = [];
-    rows.forEach((row, index) => {
-      const branchKey = row.branchId || normalizeLookupText(row.branchName || '') || 'main';
-      const customerKey = `${row.customerId || normalizeLookupText(row.customerName || '') || index}__${branchKey}`;
-      const previousGroup = groupedRows[groupedRows.length - 1];
-      if (!previousGroup || previousGroup.customerKey !== customerKey) {
-        groupedRows.push({
-          key: customerKey,
-          customerKey,
-          customerName: row.customerName || 'Khách hàng',
-          rows: []
-        });
-      }
-      groupedRows[groupedRows.length - 1].rows.push(row);
-    });
-
-    const wrappedGroups = groupedRows.map((group) => {
+    const wrappedGroups = groupedShareableRequestSheetCustomerGroups.map(group => {
       ctx.font = nameFont;
-      const nameLines = wrapCanvasText(group.customerName, Math.max(60, nameWidth - cellPaddingX * 2));
+      const nameLines = wrapCanvasText(group.customerName || 'Khách hàng', Math.max(60, nameWidth - cellPaddingX * 2));
       const wrappedRows = group.rows.map((row) => {
         ctx.font = bodyFont;
         const productDisplayName = buildOrderRequestProductCellText(row, { multiline: true });
@@ -2821,18 +2791,34 @@ export function createOrderRequestView(runtime) {
           height: Math.max(62, (maxLines * lineHeight) + 24)
         };
       });
-      const groupHeight = wrappedRows.reduce((sum, row) => sum + row.height, 0);
-      const minNameHeight = Math.max(62, (nameLines.length * lineHeight) + 28);
-      if (wrappedRows.length > 0 && groupHeight < minNameHeight) {
-        wrappedRows[wrappedRows.length - 1].height += minNameHeight - groupHeight;
-      }
-      return { ...group, nameLines, wrappedRows };
+      return { key: group.key, nameLines, wrappedRows };
     });
 
+    const firstTableY = summaryRows.length ? 232 : 150;
+    const footerHeight = 58;
+    const pages = buildOrderRequestSharePagesByCustomer(wrappedGroups, {
+      maxHeight: 2048 - firstTableY - headerHeight - footerHeight, maxRows: orderRequestSheetRowsPerImage, lineHeight,
+    });
+    const pageHeight = (groups, index) => (index === 0 ? firstTableY : 92) + headerHeight + footerHeight
+      + groups.reduce((sum, group) => sum + group.wrappedRows.reduce((h, row) => h + row.height, 0), 0);
+    return { pages, pageHeight, firstTableY, footerHeight, canvasWidth, tableX, tableWidth, headerHeight, lineHeight,
+      columnX, columnWidths, nameWidth, summaryRows, bodyFont, nameFont, quantityFont, priceFont };
+  };
+
+  const renderOrderRequestSheetCanvas = (wrappedGroups, pageMeta, layout, scopeLabel, date) => {
+    const { canvasWidth, tableWidth, tableX, firstTableY, footerHeight, headerHeight, lineHeight,
+      columnX, columnWidths, nameWidth, summaryRows, bodyFont, nameFont, quantityFont, priceFont } = layout;
+    const isFirstSheetPage = pageMeta.pageNumber === 1;
+    const showSummaryRows = isFirstSheetPage && summaryRows.length > 0;
+    const tableY = isFirstSheetPage ? firstTableY : 92;
+    const columnTitles = ['Tên', 'Loại', 'Số lượng', 'Size', 'Đơn giá'];
+    const canvas = createRecordedShareCanvas(canvasWidth);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Thiết bị chưa tạo được ảnh đơn đặt hàng.');
     const tableHeight = headerHeight + wrappedGroups.reduce((groupSum, group) => (
       groupSum + group.wrappedRows.reduce((rowSum, row) => rowSum + row.height, 0)
     ), 0);
-    const canvasHeight = tableY + tableHeight + 58;
+    const canvasHeight = tableY + tableHeight + footerHeight;
     canvas.height = canvasHeight;
 
     ctx.fillStyle = '#f8fafc';
@@ -2854,7 +2840,7 @@ export function createOrderRequestView(runtime) {
     ctx.font = '700 20px Arial';
     ctx.fillStyle = '#475569';
     const author = `${isSales ? 'Nhân viên kinh doanh' : 'Người lập'}: ${employee?.name || 'Nhân sự'}`;
-    ctx.fillText([author, formatDateLabel(requestFilterDate || getTodayString()), scopeLabel].filter(Boolean).join(' • '), canvasWidth / 2, 100, tableWidth);
+    ctx.fillText([author, formatDateLabel(date), scopeLabel].filter(Boolean).join(' • '), canvasWidth / 2, 100, tableWidth);
     if (pageMeta.totalPages > 1) {
       ctx.font = '800 18px Arial';
       ctx.fillStyle = '#64748b';
@@ -2972,14 +2958,12 @@ export function createOrderRequestView(runtime) {
     return canvas;
   };
 
-  const prepareOrderRequestSheetBlobs = async ({ reason = 'share_click', shareData = getOrderRequestShareData(), scopeLabel = '' } = {}) => {
+  const prepareOrderRequestSheetBlobs = async ({ reason = 'share_click', shareData = getOrderRequestShareData(), scopeLabel = '', date = requestFilterDate || getTodayString() } = {}) => {
     const { groupedShareableMergedRequestSheetRows } = shareData;
-    const cacheKey = getOrderRequestSheetAssetKey(shareData, scopeLabel);
+    const cacheKey = getOrderRequestSheetAssetKey(shareData, scopeLabel, date);
     if (!cacheKey || groupedShareableMergedRequestSheetRows.length === 0) return [];
-    const pages = buildOrderRequestSheetPages(shareData);
-    const expectedBlobCount = pages.length;
-
     const cached = orderRequestSheetAssetCacheRef.current.get(cacheKey);
+    const expectedBlobCount = cached?.pageCount;
     if (hasCompleteOrderRequestShareBlobSet(cached?.blobs, expectedBlobCount)) {
       debugShareImageCache('order request memory hit', { count: cached.blobs.length, reason });
       recordPerformanceEvent('share_order_request.cache_lookup', {
@@ -2996,11 +2980,16 @@ export function createOrderRequestView(runtime) {
 
     let prepareSpan = null;
     const promise = (async () => {
+      const layout = buildOrderRequestSheetLayout(shareData);
+      const { pages, pageHeight, canvasWidth } = layout;
+      const expectedBlobCount = pages.length;
       const persisted = await readPersistentShareImageAsset(cacheKey, SHARE_IMAGE_CACHE_TTL_MS);
       const persistedBlobs = persisted?.payload?.blobs;
-      if (hasCompleteOrderRequestShareBlobSet(persistedBlobs, expectedBlobCount)) {
+      if (hasCompleteOrderRequestShareBlobSet(persistedBlobs, expectedBlobCount)
+        && (await Promise.all(persistedBlobs.map((blob, index) => isCompleteOrderRequestPng(blob, canvasWidth, pageHeight(pages[index], index))))).every(Boolean)) {
         orderRequestSheetAssetCacheRef.current.set(cacheKey, {
           blobs: persistedBlobs,
+          pageCount: expectedBlobCount,
           createdAt: Number(persisted.createdAt || Date.now())
         });
         debugShareImageCache('order request persistent ready', { count: persistedBlobs.length, reason });
@@ -3020,15 +3009,21 @@ export function createOrderRequestView(runtime) {
       });
       prepareSpan = createPerformanceSpan('share_order_request.prepare', { reason });
       const blobs = await renderSharePagesSequentially(pages, {
-        render: (rows, meta) => renderOrderRequestSheetCanvas(rows, meta, groupedShareableMergedRequestSheetRows, scopeLabel),
-        encode: canvas => canvasToBlob(canvas, 'image/png'),
+        render: (groups, meta) => renderOrderRequestSheetCanvas(groups, meta, layout, scopeLabel, date),
+        encode: async canvas => {
+          const blob = await canvasToBlob(canvas, 'image/png');
+          if (!(await isCompleteOrderRequestPng(blob, canvas.width, canvas.height))) {
+            throw new Error('Ảnh đơn đặt chưa được tạo đầy đủ.');
+          }
+          return blob;
+        },
       });
       if (!hasCompleteOrderRequestShareBlobSet(blobs, expectedBlobCount)) {
         throw new Error('Không thể chuẩn bị đủ ảnh bảng đơn đặt hàng. Vui lòng thử lại.');
       }
       const createdAt = Date.now();
       orderRequestSheetAssetCacheRef.current.delete(cacheKey);
-      orderRequestSheetAssetCacheRef.current.set(cacheKey, { blobs, createdAt });
+      orderRequestSheetAssetCacheRef.current.set(cacheKey, { blobs, pageCount: expectedBlobCount, createdAt });
       while (orderRequestSheetAssetCacheRef.current.size > 4) {
         const oldestKey = orderRequestSheetAssetCacheRef.current.keys().next().value;
         orderRequestSheetAssetCacheRef.current.delete(oldestKey);
@@ -3039,7 +3034,7 @@ export function createOrderRequestView(runtime) {
       void writePersistentShareImageAsset({
         sourceKey: cacheKey,
         scope: 'order_request_sheet',
-        entityId: `${employee?.id || 'shared'}_${requestFilterDate || getTodayString()}`,
+        entityId: `${employee?.id || 'shared'}_${date}`,
         payload: { blobs },
         createdAt
       });
@@ -3064,15 +3059,37 @@ export function createOrderRequestView(runtime) {
     return promise;
   };
 
-  const shareOrderRequestSheetBlobs = async (blobs = []) => {
+  const getOrderRequestSheetEntries = (blobs, date) => {
     if (!hasCompleteOrderRequestShareBlobSet(blobs, blobs.length)) throw new Error('Bộ ảnh chưa đầy đủ. Hãy tạo lại ảnh.');
-    const baseFilename = buildOrderRequestSheetFilename();
+    const baseFilename = buildOrderRequestSheetFilename(date);
+    const digits = String(blobs.length).length;
+    return blobs.map((blob, index) => ({
+      name: (blobs.length === 1 ? baseFilename : baseFilename + '-trang-' + String(index + 1).padStart(digits, '0')) + '.png',
+      blob,
+    }));
+  };
+
+  const shareOrderRequestSheetBlobs = async (blobs, date) => {
     return shareBlobFile({
-      entries: blobs.map((blob, index) => ({name: blobs.length === 1 ? baseFilename + '.png' : baseFilename + '-trang-' + (index + 1) + '.png', blob})),
-      title: 'Bảng đơn đặt hàng', dialogTitle: 'Chia sẻ bảng đơn đặt hàng'
+      entries: getOrderRequestSheetEntries(blobs, date),
+      title: 'Bảng đơn đặt hàng', dialogTitle: 'Chia sẻ bảng đơn đặt hàng', direct: true, orderImages: true,
+      archiveFilename: buildOrderRequestSheetFilename(date) + '.zip',
     });
   };
 
+  const getSelectedOrderRequestShareData = ({ employeeIds, includeDispatched }) => {
+    if (!showRequestShareSheet || !requestWritesReady || (employeeIds === null && !canViewAllRequests)) return null;
+    const selectedIds = new Set(employeeIds);
+    const selectedRows = employeeIds === null ? requestShareRows : requestShareRows.filter(row => selectedIds.has(row.salesEmpId || ''));
+    return getOrderRequestShareData(selectedRows, includeDispatched);
+  };
+  const prepareSelectedOrderRequestShare = useCurrentCallback(scope => {
+    const shareData = getSelectedOrderRequestShareData(scope);
+    if (shareData?.groupedShareableMergedRequestSheetRows.length) return prepareOrderRequestSheetBlobs({
+      reason: 'share_scope', shareData, scopeLabel: scope.scopeLabel, date: requestShareDate,
+    });
+  });
+  const canDeliverOrderRequestShare = useCurrentCallback(owner => requestDraftStorageKey === owner && showRequestShareSheet && requestWritesReady);
   const orderRequestShareBusyRef = useRef(false);
   const handleShareOrderRequestSheet = async ({ employeeIds, includeDispatched, scopeLabel }) => {
     if (!requestWritesReady) return;
@@ -3081,10 +3098,8 @@ export function createOrderRequestView(runtime) {
       setSheetStatus('Bạn chưa được cấp quyền chia sẻ bảng đơn đặt hàng.');
       return;
     }
-    if (!showRequestShareSheet || (employeeIds === null && !canViewAllRequests)) return;
-    const selectedIds = new Set(employeeIds);
-    const selectedRows = employeeIds === null ? requestShareRows : requestShareRows.filter(row => selectedIds.has(row.salesEmpId || ''));
-    const shareData = getOrderRequestShareData(selectedRows, includeDispatched);
+    const shareData = getSelectedOrderRequestShareData({ employeeIds, includeDispatched });
+    if (!shareData) return;
     if (shareData.groupedShareableMergedRequestSheetRows.length === 0) {
       setSheetStatus('Không có dòng hàng nào trong phạm vi đã chọn để chia sẻ.');
       return;
@@ -3095,7 +3110,12 @@ export function createOrderRequestView(runtime) {
     setSheetStatus('');
     setIsSheetExporting(true);
     try {
-      const blobs = await prepareOrderRequestSheetBlobs({ reason: 'share_click', shareData, scopeLabel });
+      const date = requestShareDate;
+      const cacheKey = getOrderRequestSheetAssetKey(shareData, scopeLabel, date);
+      const cached = orderRequestSheetAssetCacheRef.current.get(cacheKey);
+      const blobs = hasCompleteOrderRequestShareBlobSet(cached?.blobs, cached?.pageCount)
+        ? cached.blobs : await prepareOrderRequestSheetBlobs({ reason: 'share_click', shareData, scopeLabel, date });
+      if (!canDeliverOrderRequestShare(requestDraftStorageKey)) return;
       onCloseHeaderPanel?.();
       const shareAssetReadyMs = Math.max(0, (typeof performance !== 'undefined' ? performance.now() : Date.now()) - shareAssetStartedAt);
       debugShareImageCache(`order request share assets ready ${Math.round(shareAssetReadyMs)}ms`, {
@@ -3103,10 +3123,16 @@ export function createOrderRequestView(runtime) {
         count: blobs.length,
         bytes: blobs.reduce((sum, blob) => sum + Number(blob?.size || 0), 0)
       });
-      const result = await shareOrderRequestSheetBlobs(blobs);
+      const result = await shareOrderRequestSheetBlobs(blobs, date);
+      if (result.status === 'shared' && blobs.length > 1) {
+        setLastSharedRequestImages({ blobs, date, owner: requestDraftStorageKey });
+        setSheetStatus('Đã mở màn hình chia sẻ với đủ ' + blobs.length + ' ảnh.');
+        return;
+      }
 
-      setSheetStatus(result.status === 'partial' ? `Đã chuyển ${result.count}/${result.expectedCount} ảnh, đã yêu cầu tải ${result.savedCount || 0}/${result.expectedCount} ảnh. Chọn lại cùng phạm vi để mở đủ bộ ảnh.`
-        : ['shared', 'saved', 'downloaded', 'cancelled'].includes(result.status) ? '' : 'Thiết bị này chưa hỗ trợ chia sẻ trực tiếp.');
+      setSheetStatus(['saved', 'downloaded'].includes(result.status)
+        ? (blobs.length > 1 ? 'Đã lưu trọn bộ ảnh dưới dạng ZIP.' : 'Đã lưu ảnh đơn đặt.')
+        : ['shared', 'cancelled'].includes(result.status) ? '' : 'Thiết bị này chưa hỗ trợ chia sẻ trực tiếp.');
     } catch (error) {
       setSheetStatus(getFriendlyFirebaseErrorMessage(error, 'Không thể chia sẻ bảng đơn đặt hàng.'));
     } finally {
@@ -3115,26 +3141,21 @@ export function createOrderRequestView(runtime) {
     }
   };
 
-  const handleDownloadOrderRequestSheet = async () => {
-    if (getOrderRequestShareData().groupedShareableMergedRequestSheetRows.length === 0) {
-      setSheetStatus(mergedRequestSheetRows.length > 0
-        ? 'Tất cả đơn đặt hàng trong ngày đã xuất kho, không còn đơn mới để tải xuống.'
-        : 'Chưa có đơn đặt hàng nào để tải xuống.');
-      return;
-    }
-
-    setIsSheetExporting(true);
+  const canDownloadSharedImages = canShareOrderRequestSheet && requestWritesReady
+    && lastSharedRequestImages?.owner === requestDraftStorageKey;
+  const downloadSharedImages = async () => {
+    if (!canDownloadSharedImages || isSavingRequestArchive) return;
+    const { blobs, date } = lastSharedRequestImages;
+    setIsSavingRequestArchive(true);
     try {
-      const blobs = await prepareOrderRequestSheetBlobs({ reason: 'download_click' });
-      const baseFilename = buildOrderRequestSheetFilename();
-      const entries = blobs.map((blob, index) => ({name: baseFilename + '-trang-' + (index + 1) + '.png', blob}));
-      const result = await saveBlobFile(blobs.length > 1 ? baseFilename + '.zip' : baseFilename + '.png',
-        blobs.length > 1 ? await createShareArchive(entries) : blobs[0]);
-      setSheetStatus(['saved', 'downloaded'].includes(result.status) ? '' : 'Không thể tải đủ bộ ảnh trên thiết bị này.');
+      const archive = await createShareArchive(getOrderRequestSheetEntries(blobs, date));
+      const result = await saveBlobFile(buildOrderRequestSheetFilename(date) + '.zip', archive);
+      setSheetStatus(['saved', 'downloaded'].includes(result.status)
+        ? 'Đã lưu trọn bộ ' + blobs.length + ' ảnh dưới dạng ZIP.' : 'Chưa lưu được ZIP. Bạn có thể thử lại.');
     } catch (error) {
-      setSheetStatus(getFriendlyFirebaseErrorMessage(error, 'Không thể tải bảng đơn đặt hàng.'));
+      setSheetStatus(getFriendlyFirebaseErrorMessage(error, 'Chưa lưu được ZIP.'));
     } finally {
-      setIsSheetExporting(false);
+      setIsSavingRequestArchive(false);
     }
   };
 
@@ -3419,10 +3440,17 @@ export function createOrderRequestView(runtime) {
       )}
       {sheetStatus && (
         <div role="status" className="flex items-start gap-2 rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm font-semibold text-sky-700">
-          <span className="min-w-0 flex-1">{sheetStatus}</span>
+          <div className="min-w-0 flex-1">
+            <p>{sheetStatus}</p>
+            {canDownloadSharedImages && (
+              <button type="button" className="mt-1 underline" disabled={isSavingRequestArchive} onClick={downloadSharedImages}>
+                {isSavingRequestArchive ? 'Đang lưu ZIP…' : 'Tải trọn bộ ZIP'}
+              </button>
+            )}
+          </div>
           <button
             type="button"
-            onClick={() => setSheetStatus('')}
+            onClick={() => { setSheetStatus(''); setLastSharedRequestImages(null); }}
             className="-mr-1 rounded-full p-1 text-sky-500 transition hover:bg-sky-100 hover:text-sky-700"
             aria-label="Ẩn thông báo chia sẻ đơn đặt hàng"
           >
@@ -3494,8 +3522,7 @@ export function createOrderRequestView(runtime) {
               </p>
             : <p role="status" className="p-4 text-sm text-slate-500">Đang chuẩn bị đơn đặt và đối chiếu xuất kho…</p>
         ) : <>
-          {requestRetained&&requestRowsReady&&<p role="status" className="p-3 text-sm text-slate-500">Đang hiển thị bản đã tải trong phiên này. Đang kiểm tra thay đổi ở nền; sửa, duyệt và chia sẻ mở sau khi máy chủ xác nhận.</p>}
-          {!requestProjectionReady&&<p role="status" className="p-3 text-sm text-slate-500">Danh sách đơn đã sẵn sàng. Đang đối chiếu xuất kho; sửa đơn và chia sẻ sẽ mở sau khi đối chiếu hoàn tất.</p>}
+
 
           <div className="hd-request-table">
             <table className="order-request-summary-table" aria-label="Danh sách đơn đặt">
@@ -3560,7 +3587,8 @@ export function createOrderRequestView(runtime) {
       )}
 
       {showRequestShareSheet && <OrderRequestShareSheet
-        dateLabel={formatDateLabel(requestShareDate)} employees={requestShareEmployees}
+        date={requestShareDate} onDateChange={setRequestShareDateOverride} employees={requestShareEmployees}
+        onPrepareShare={!isNativeRuntime() && typeof navigator.share === 'function' ? prepareSelectedOrderRequestShare : undefined}
         initialEmployeeId={requestFilterSalesEmpId === 'all' ? undefined : requestFilterSalesEmpId}
         canShareCompany={canViewAllRequests} isReady={requestWritesReady} isPreparing={isSheetExporting}
         status={sheetStatus} onClose={onCloseHeaderPanel} onShare={handleShareOrderRequestSheet}

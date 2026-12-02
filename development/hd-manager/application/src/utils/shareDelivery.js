@@ -58,7 +58,7 @@ export async function deliverShareFiles(options, ports = {}) {
     const send = subset => native
       ? nativeFileShare(subset, options, ports)
       : Promise.resolve(webFileShare(subset, options, ports.navigator)).then(() => ({ status: 'shared', count: subset.length }));
-    if (options.direct && entries.length === 1) {
+    if (options.direct) {
       const navigator = ports.navigator ?? globalThis.navigator;
       try {
         const supported = native
@@ -68,8 +68,11 @@ export async function deliverShareFiles(options, ports = {}) {
       } catch (error) {
         if (isShareDismissed(error)) return { status: 'cancelled' };
       }
-      const [{ name, blob }] = entries;
-      return await ports.saveFile(name, blob);
+      if (entries.length === 1) {
+        const [{ name, blob }] = entries;
+        return await ports.saveFile(name, blob);
+      }
+      return await ports.saveFile(options.archiveFilename || 'HD-Manager-tron-bo.zip', await createShareArchive(entries));
     }
     let initialError = '';
     if (native) {

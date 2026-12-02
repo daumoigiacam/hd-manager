@@ -548,10 +548,12 @@ test('shared order sheet keeps every customer and all products together', () => 
     ['a', 'a', 'a', 'b'],
   );
 
-  const pages = buildOrderRequestSharePagesByCustomer(groups, 2);
+  const measured = groups.map(group => ({ ...group, nameLines: [group.customerName],
+    wrappedRows: group.rows.map(row => ({ ...row, productLines: [row.id], quantityLines: [], sizeLines: [], priceLines: [], height: 62 })),
+  }));
+  const pages = buildOrderRequestSharePagesByCustomer(measured, {maxHeight: 124, maxRows: 2, lineHeight: 30});
   assert.equal(pages.length, 2);
-  assert.deepEqual(pages[0].map((row) => row.customerId), ['a', 'a', 'a']);
-  assert.deepEqual(pages[1].map((row) => row.customerId), ['b']);
+  assert.deepEqual(pages.map(page => page.flatMap(group => group.wrappedRows.map(row => row.id))), [['a-1', 'a-2'], ['a-3', 'b-1']]);
 
   assert.match(appSource, /const getOrderRequestShareData = useMemo/);
   assert.match(appSource, /groupOrderRequestShareRowsByCustomer\(shareableMergedRequestSheetRows/);
@@ -570,9 +572,9 @@ test('request share images are prepared on demand and reused from persistent cac
   assert.doesNotMatch(appSource, /ORDER_REQUEST_SHARE_WARMUP_EVENT|notifyOrderRequestShareWarmup/);
   assert.match(appSource, /const prepareOrderRequestSheetBlobs = async/);
   assert.match(appSource, /const getOrderRequestSheetAssetKey = useCallback/);
-  assert.match(appSource, /const cacheKey = getOrderRequestSheetAssetKey\(shareData, scopeLabel\)/);
-  assert.match(appSource, /prepareOrderRequestSheetBlobs\(\{ reason: 'share_click', shareData, scopeLabel \}\)/);
-  assert.match(appSource, /prepareOrderRequestSheetBlobs\(\{ reason: 'download_click' \}\)/);
+  assert.match(appSource, /const cacheKey = getOrderRequestSheetAssetKey\(shareData, scopeLabel, date\)/);
+  assert.match(appSource, /prepareOrderRequestSheetBlobs\(\{ reason: 'share_click', shareData, scopeLabel, date \}\)/);
+  assert.match(appSource, /createShareArchive\(getOrderRequestSheetEntries\(blobs, date\)\)/);
   assert.doesNotMatch(appSource, /const canvases = await renderOrderRequestSheetCanvases\(\);\s*const blobs = await Promise\.all\(canvases\.map\(\(canvas\) => canvasToBlob\(canvas, 'image\/png'\)\)\);\s*const result = await shareOrderRequestSheetBlobs/);
 });
 
