@@ -76,7 +76,10 @@ export function createCustomerPortalView(runtime) {
     }
   });
   const customerAvatarInputRef = useRef(null);
-  const [activeTab, setActiveTab] = useState('home');
+  const [activeTab, setActiveTab] = useState(() => (
+    typeof window !== 'undefined' && new window.URLSearchParams(window.location.search).get('customerView') === 'debt'
+      ? 'debt' : 'home'
+  ));
   const [cart, setCart] = useState([]);
   const [deliveryDate, setDeliveryDate] = useState(getTodayString());
   const [orderNote, setOrderNote] = useState('');

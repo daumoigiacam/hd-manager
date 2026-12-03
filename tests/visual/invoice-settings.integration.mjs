@@ -107,7 +107,7 @@ try {
         .map((record) => ({ createdAt: record.createdAt, sourceKey: record.sourceKey, bytes: record.payload?.blob?.size || 0 })));
     };
   }));
-  assert.ok(updatedShareCache.some((record) => record.createdAt >= editStartedAt && record.sourceKey.includes('green-receipt-v3') && record.bytes > 5000), `Background preparation must persist the updated invoice, not the previous version: ${JSON.stringify(updatedShareCache)}`);
+  assert.ok(updatedShareCache.some((record) => record.createdAt >= editStartedAt && record.sourceKey.includes('green-receipt-v4') && record.bytes > 5000), `Background preparation must persist the updated invoice, not the previous version: ${JSON.stringify(updatedShareCache)}`);
   const pngDataUrl = await page.evaluate(() => new Promise((resolve, reject) => {
     const request = indexedDB.open('hd-manager-share-image-cache');
     request.onerror = () => reject(request.error);
@@ -116,7 +116,7 @@ try {
       records.onerror = () => reject(records.error);
       records.onsuccess = () => {
         const record = records.result
-          .filter((item) => item.scope === 'sales_order_invoice' && item.entityId === 'o_invoice' && item.sourceKey.includes('green-receipt-v3'))
+          .filter((item) => item.scope === 'sales_order_invoice' && item.entityId === 'o_invoice' && item.sourceKey.includes('green-receipt-v4'))
           .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0))[0];
         if (!record?.payload?.blob) return reject(new Error('Missing green invoice PNG'));
         const reader = new FileReader();
@@ -127,7 +127,7 @@ try {
     };
   }));
   await writeFile('test-results/invoice-templates/green-share-invoice.png', Buffer.from(pngDataUrl.split(',')[1], 'base64'));
-  const { qrPixels, edges } = await page.evaluate(async (invoiceDataUrl) => {
+  const { qrPixels, frame, card, corners } = await page.evaluate(async (invoiceDataUrl) => {
     const image = new Image();
     image.src = invoiceDataUrl;
     await image.decode();
@@ -139,14 +139,13 @@ try {
     const pixel = (x, y) => Array.from(ctx.getImageData(x, y, 1, 1).data);
     const midX = Math.floor(canvas.width / 2);
     const midY = Math.floor(canvas.height / 2);
-    const edges = {
-      top: pixel(midX, 0),
-      left: pixel(0, midY),
-      right: pixel(canvas.width - 1, midY),
-      bottom: pixel(midX, canvas.height - 1),
-      topCorner: pixel(0, 0),
-      bottomCorner: pixel(canvas.width - 1, canvas.height - 1),
-    };
+    const cardInset = Math.ceil(canvas.width * 8 / 896) + 1;
+    const edgePixels = (inset) => [
+      pixel(midX, inset), pixel(inset, midY),
+      pixel(canvas.width - 1 - inset, midY), pixel(midX, canvas.height - 1 - inset),
+    ];
+    const corners = [pixel(0, 0), pixel(canvas.width - 1, 0),
+      pixel(0, canvas.height - 1), pixel(canvas.width - 1, canvas.height - 1)];
     const width = Math.ceil(canvas.width * 0.43);
     const height = canvas.height - midY;
     const rgba = ctx.getImageData(0, midY, width, height).data;
@@ -154,14 +153,14 @@ try {
       const offset = index * 4;
       return (rgba[offset] + 2 * rgba[offset + 1] + rgba[offset + 2]) / 4;
     });
-    return { qrPixels: { width, height, luminance }, edges };
+    return { qrPixels: { width, height, luminance }, frame: [...edgePixels(0), ...edgePixels(cardInset - 4)],
+      card: edgePixels(cardInset), corners };
   }, pngDataUrl);
-  assert.ok(edges.top[3] === 255 && edges.top[1] > edges.top[0] && edges.top[1] < 155, 'The green header must touch the top of the exported PNG.');
-  for (const edge of [edges.left, edges.right, edges.bottom]) {
-    assert.deepEqual(edge, [255, 255, 255, 255], 'The white invoice card must touch the other three image edges.');
-  }
-  assert.equal(edges.topCorner[3], 0, 'The top corner must retain the rounded shape.');
-  assert.equal(edges.bottomCorner[3], 0, 'The bottom corner must retain the rounded shape.');
+  for (const pixel of frame) assert.deepEqual(pixel, [239, 243, 239, 255], 'The exported frame must be narrow and even on all four sides.');
+  const [top, ...whiteEdges] = card;
+  assert.ok(top[3] === 255 && top[1] > top[0] && top[1] < 155, 'The green header must begin just inside the frame.');
+  for (const pixel of whiteEdges) assert.deepEqual(pixel, [255, 255, 255, 255], 'The white card must begin just inside the frame.');
+  for (const pixel of corners) assert.equal(pixel[3], 0, 'Each PNG corner must be transparent outside the rounded frame.');
   const qrPayload = new QRCodeReader().decode(new BinaryBitmap(new HybridBinarizer(
     new RGBLuminanceSource(Uint8ClampedArray.from(qrPixels.luminance), qrPixels.width, qrPixels.height)
   )), new Map([[DecodeHintType.TRY_HARDER, true]])).getText();

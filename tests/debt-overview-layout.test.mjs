@@ -15,12 +15,14 @@ const header = app.slice(app.indexOf('const renderHeader = () => {'), app.indexO
 
 assert.doesNotMatch(header, /renderGlobalSearchTrigger/, 'Global search must remain removed.');
 assert.match(header, /else if \(activeTab === 'debt'\) setDebtSearchOpen\(prev => !prev\)/, 'Debt-specific search must remain available.');
-const templates = readFileSync(new URL('../development/hd-manager/application/src/design-system/mobile-templates.css', import.meta.url), 'utf8');
-const summary = debtView.match(/<dl className="hd-debt-summary">([\s\S]*?)<\/dl>/)?.[1] || '';
-assert.match(summary, /<dt>Khách đang nợ<\/dt><dd>\{formatCurrency\(debtOverviewSummary\.totalDebt\)\} đ<\/dd>/, 'The receivable total must precede the credit total.');
-assert.match(summary, /<dt>Công ty đang nợ khách<\/dt><dd>\{formatCurrency\(debtOverviewSummary\.totalCredit\)\} đ<\/dd>/, 'The credit total must use the actual amount owed by the company.');
-assert.equal((summary.match(/<dd>/g) || []).length, 2, 'The compact debt summary must contain both amounts.');
-assert.match(templates, /\.hd-debt-summary\s*\{[^}]*display: grid[^}]*grid-template-columns: minmax\(0, 1fr\)/, 'The debt summary must stack its totals in a single mobile column.');
+const screen = readFileSync(new URL('../development/hd-manager/application/src/features/debt/DebtReferenceScreens.jsx', import.meta.url), 'utf8');
+const summary = screen.match(/<div className="hd-ledger-directory-balances"[^>]*>([\s\S]*?)<\/div>/)?.[1] || '';
+assert.match(summary, /onFilter\('debt'\)[\s\S]*?<span>Khách đang nợ<\/span><strong>\{formatMoney\(summary\.totalDebt\)\}<\/strong>/, 'The receivable total must select the debt list.');
+assert.match(summary, /onFilter\('credit'\)[\s\S]*?<span>Công ty nợ khách<\/span><strong>\{formatMoney\(summary\.totalCredit\)\}<\/strong>/, 'The amount owed by the company must select the credit list.');
+assert.equal((summary.match(/<button /g) || []).length, 2, 'The compact debt summary must contain both amounts.');
+assert.match(debtView, /<DebtDirectoryHeader summary=\{debtOverviewSummary\}[^>]* filter=\{debtViewFilter\} onFilter=\{selectDebtViewFilter\}/, 'The compact header must use the live ledger totals and debt list filter.');
+assert.match(debtView, /aria-label="Tìm khách hàng"/, 'The dedicated search field must remain available.');
+assert.match(debtView, /displayDebtOrders\.slice\(0, debtOrderLimit\)/, 'Detailed orders must remain paged.');
 assert.doesNotMatch(debtView, /fontFamily:/, 'Debt totals must inherit the shared platform font stack.');
 assert.match(foundation, /--hd-font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,/);
 assert.match(debtView, /label="Loại công nợ"[\s\S]*debtOverviewSummary\.debtCustomerCount[\s\S]*debtOverviewSummary\.creditCustomerCount/, 'Both customer counts must remain visible on the debt filters.');

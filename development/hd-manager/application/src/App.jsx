@@ -192,7 +192,7 @@ import { canStartBusinessSubscriptions, startBaselineSubscriptions, createStartu
 import {acceptWorkspaceBootstrap,hasCurrentWorkspaceBootstrap} from './services/verifiedWorkspaceBootstrap.js';
 import { selectLatestRecords } from './utils/latestRecords.js';
 import ExpenseCategoryPicker from './features/assets/ExpenseCategoryPicker.jsx';
-import DebtBalanceShareButton from './features/customers/DebtBalanceShareButton.jsx';
+import { DebtCustomerHeader, DebtDirectoryHeader, DebtFilterButton, DebtOrderCard, DebtSegments, DebtTotalFooter } from './features/debt/DebtReferenceScreens.jsx';
 import { changeExpenseCategory, isFuelExpenseCategory } from './features/assets/expenseCategory.js';
 import { useCallback, useDeferredValue, useSyncExternalStore } from 'react';
 import { createOrderSearchState } from './services/orderSearchState.js';
@@ -5292,7 +5292,7 @@ const writePersistentShareImageAsset = async ({
   });
 };
 
-const SALES_INVOICE_SHARE_LAYOUT_VERSION = 'green-receipt-v3';
+const SALES_INVOICE_SHARE_LAYOUT_VERSION = 'green-receipt-v4';
 const ORDER_SHARE_ASSET_CACHE_LIMIT = 32;
 const ORDER_SHARE_ASSET_CACHE_TTL_MS = SHARE_IMAGE_CACHE_TTL_MS;
 const orderShareAssetCache = new Map();
@@ -23905,6 +23905,18 @@ function MainAppView({
     setActiveTab('debt');
     return true;
   };
+  const canConfigureCustomerDebtLimit = canRoleAction('customers', 'customer_debt_limit')
+    || canRoleAction('debt', 'manage_debt_limit_followup');
+  const handleOpenDebtCustomerProfile = (customerId, section) => {
+    if (!customerId || !canAccess('customers') || (section === 'debtLimit' && !canConfigureCustomerDebtLimit)) return;
+    setQuickActionIntent(NavigationIntentService.create('customers', {
+      type: 'open_customer_detail', customerId, section, source: 'debt',
+    }));
+    setCustomerSearchKeyword('');
+    setCustomerSearchOpen(false);
+    setCustomerFilterOpen(false);
+    setActiveTab('customers');
+  };
   const handleOpenCustomerZaloLink = (customerId) => {
     if (!customerId || !canAccess('customers')) return false;
     setQuickActionIntent({
@@ -24701,7 +24713,7 @@ return <AttendanceView currentEmployee={employee} isCompanyAccount={isCompanyAcc
           onResetEmployeePassword={onResetEmployeePassword}
         />
       );
-      case 'customers': return <CustomerCRMView localRuntime={localCustomerRuntime} localFirstRequired={localCustomerRequired} localOnline={localCustomerOnline} localSetupError={localCustomerSetupError} localPrincipalId={localCustomerPrincipalId} key={dashboardPrivacyScope} onDirectoryReady={()=>onWorkingModuleReady?.('customers')} lookupDataReady={areHomeSourcesCommitted({tenantId:currentUser?.companyId,state:serverConfirmedCollectionState,collections:['products']})} directoryDataReady={customerDirectoryAccessReady} directoryFinancesReady={customerDirectoryFinancesReady} financialDataReady={mainLedgerReady&&areHomeSourcesCommitted({tenantId:currentUser?.companyId,state:serverConfirmedCollectionState,collections:FOREGROUND_REALTIME_COLLECTIONS_BY_TAB.customers})} financialReadCache={customerFinancialReadCache} financialReadError={mainLedgerProjection.error} onRetryFinancialRead={retryMainCustomerLedgers} customerDirectoryMode={customerDirectoryMode} financialReadAllowed={hasRetainedModuleSources({tenantId:currentUser?.companyId,ownerKey:currentReadOwnerKey,state:serverConfirmedCollectionState,collections:FOREGROUND_REALTIME_COLLECTIONS_BY_TAB.customers})} supplementsRequested={customerSupplementsRequested} onRequestSupplements={onCustomerSupplementsRequested} privacyScope={dashboardPrivacyScope} employee={employee} currentCompany={currentCompany} customers={customers} orders={orders} payments={payments} expenses={expenses} paymentReconciliations={paymentReconciliations} customerPoints={customerPoints} customerLoans={customerLoans} products={products} warehouseImports={warehouseImports} warehouseDispatches={warehouseDispatches} onAddCustomer={onAddCustomer} onEditCustomer={onEditCustomer} onDeleteCustomer={onDeleteCustomer} onAddCustomerLoan={onAddCustomerLoan} onEditCustomerLoan={onEditCustomerLoan} onDeleteCustomerLoan={onDeleteCustomerLoan} onOpenCustomerDebt={handleOpenCustomerDebtLedger} onCustomerDetailTitleChange={setCustomerDetailTitle} customerManagementSlot={customerManagementSlot} customerContactSlot={customerContactSlot} canRecordCustomerDebtPaymentFor={canRecordCustomerDebtPaymentFor} onRecordCustomerDebtPayment={recordCustomerDebtPayment} onDeductCustomerPoints={isOwnerAccount ? onDeductCustomerPoints : undefined} onOpenOrder={handleOpenCustomerOrderDetail} canOpenOrderDetails={canAccess('orders')} onCreateCustomerOrderRequest={canAccess('order_requests') && canRoleAction('order_requests', 'create_order_request') ? handleCreateCustomerOrderRequest : undefined} employees={employees} isSuperAdmin={isSuperAdmin} canViewAllCustomers={isOwnerAccount || canRoleAction('customers', 'view_all_customers')} canViewSupplierImports={Boolean(tabPermissions.warehouse_import && (isOwnerAccount || isSuperAdmin || canRoleAction('warehouse_import', 'view_warehouse_import')))} canViewAssignedCustomers={canRoleAction('customers', 'view_customers') || canRoleAction('customers', 'view_assigned_customers')} canEditCustomer={canRoleAction('customers', 'add_edit_customer')} canDeleteCustomerPermission={canRoleAction('customers', 'delete_customer')} canAddCustomerPermission={canRoleAction('customers', 'add_edit_customer')} canBulkImportCustomersPermission={canRoleAction('customers', 'import_customer_data')} canReassignCustomerManagerPermission={canRoleAction('customers', 'add_edit_customer')} canManageFixedProducts={canRoleAction('customers', 'fixed_products')} canManageCustomerPrices={canRoleAction('customers', 'customer_price_overrides')} canManageDriverDebtPermission={canRoleAction('customers', 'driver_debt_permission')} canViewCustomerLoyalty={canRoleAction('customers', 'customer_loyalty_points')} canViewCustomerLoans={isOwnerAccount || canRoleAction('customers', 'view_customer_loans') || canRoleAction('customers', 'add_edit_customer')} canCreateCustomerLoan={isOwnerAccount || canRoleAction('customers', 'create_customer_loan') || canRoleAction('customers', 'add_edit_customer')} canReturnCustomerLoan={isOwnerAccount || canRoleAction('customers', 'return_customer_loan') || canRoleAction('customers', 'add_edit_customer')} canEditCustomerLoan={isOwnerAccount || canRoleAction('customers', 'edit_customer_loan') || canRoleAction('customers', 'add_edit_customer')} canDeleteCustomerLoan={isOwnerAccount || canRoleAction('customers', 'delete_customer_loan')} canManageCustomerDebtLimit={canRoleAction('customers', 'customer_debt_limit') || canRoleAction('debt', 'manage_debt_limit_followup')} canViewCustomerDebtLimitAlerts={canRoleAction('customers', 'view_customer_debt_limit_alerts') || canRoleAction('debt', 'view_debt_limit_alerts')} canViewCustomerPhone={isOwnerAccount || canRoleAction('customers', 'view_customer_phone')} canCopyCustomerPhone={isOwnerAccount || canRoleAction('customers', 'copy_customer_phone')} canCallCustomerPhone={isOwnerAccount || canRoleAction('customers', 'call_customer_phone')} canViewCustomerLocation={isOwnerAccount || canRoleAction('customers', 'view_customer_location')} canCopyCustomerLocation={isOwnerAccount || canRoleAction('customers', 'copy_customer_location')} canOpenCustomerMaps={isOwnerAccount || canRoleAction('customers', 'open_customer_maps')} canEditCustomerPhoneAddress={isOwnerAccount || canRoleAction('customers', 'edit_customer_phone_address')} canEditCustomerLocation={isOwnerAccount || canRoleAction('customers', 'edit_customer_location')} canViewCustomerDebt={isOwnerAccount || canRoleAction('customers', 'view_customer_debt') || canRoleAction('debt', 'view_debt') || canRoleAction('debt', 'view_all_debt') || canRoleAction('debt', 'view_assigned_debt')} canViewCustomerStats={isOwnerAccount || canRoleAction('customers', 'view_customer_stats')} canViewCustomerOrderHistory={isOwnerAccount || canRoleAction('customers', 'view_customer_order_history')} canViewCustomerPaymentHistory={isOwnerAccount || canRoleAction('customers', 'view_customer_payment_history')} searchStore={customerSearchStore} searchKeyword={customerSearchKeyword} setSearchKeyword={setCustomerSearchKeyword} showSearchBox={customerSearchOpen} setShowSearchBox={setCustomerSearchOpen} showFilterPanel={customerFilterOpen} setShowFilterPanel={setCustomerFilterOpen} quickActionIntent={activeTab === 'customers' ? quickActionIntent : null} onQuickActionHandled={handleQuickActionHandled} searchInHeader />;
+      case 'customers': return <CustomerCRMView localRuntime={localCustomerRuntime} localFirstRequired={localCustomerRequired} localOnline={localCustomerOnline} localSetupError={localCustomerSetupError} localPrincipalId={localCustomerPrincipalId} key={dashboardPrivacyScope} onDirectoryReady={()=>onWorkingModuleReady?.('customers')} lookupDataReady={areHomeSourcesCommitted({tenantId:currentUser?.companyId,state:serverConfirmedCollectionState,collections:['products']})} directoryDataReady={customerDirectoryAccessReady} directoryFinancesReady={customerDirectoryFinancesReady} financialDataReady={mainLedgerReady&&areHomeSourcesCommitted({tenantId:currentUser?.companyId,state:serverConfirmedCollectionState,collections:FOREGROUND_REALTIME_COLLECTIONS_BY_TAB.customers})} financialReadCache={customerFinancialReadCache} financialReadError={mainLedgerProjection.error} onRetryFinancialRead={retryMainCustomerLedgers} customerDirectoryMode={customerDirectoryMode} financialReadAllowed={hasRetainedModuleSources({tenantId:currentUser?.companyId,ownerKey:currentReadOwnerKey,state:serverConfirmedCollectionState,collections:FOREGROUND_REALTIME_COLLECTIONS_BY_TAB.customers})} supplementsRequested={customerSupplementsRequested} onRequestSupplements={onCustomerSupplementsRequested} privacyScope={dashboardPrivacyScope} employee={employee} currentCompany={currentCompany} customers={customers} orders={orders} payments={payments} expenses={expenses} paymentReconciliations={paymentReconciliations} customerPoints={customerPoints} customerLoans={customerLoans} products={products} warehouseImports={warehouseImports} warehouseDispatches={warehouseDispatches} onAddCustomer={onAddCustomer} onEditCustomer={onEditCustomer} onDeleteCustomer={onDeleteCustomer} onAddCustomerLoan={onAddCustomerLoan} onEditCustomerLoan={onEditCustomerLoan} onDeleteCustomerLoan={onDeleteCustomerLoan} onOpenCustomerDebt={handleOpenCustomerDebtLedger} onCustomerDetailTitleChange={setCustomerDetailTitle} customerManagementSlot={customerManagementSlot} customerContactSlot={customerContactSlot} canRecordCustomerDebtPaymentFor={canRecordCustomerDebtPaymentFor} onRecordCustomerDebtPayment={recordCustomerDebtPayment} onDeductCustomerPoints={isOwnerAccount ? onDeductCustomerPoints : undefined} onOpenOrder={handleOpenCustomerOrderDetail} canOpenOrderDetails={canAccess('orders')} onCreateCustomerOrderRequest={canAccess('order_requests') && canRoleAction('order_requests', 'create_order_request') ? handleCreateCustomerOrderRequest : undefined} employees={employees} isSuperAdmin={isSuperAdmin} canViewAllCustomers={isOwnerAccount || canRoleAction('customers', 'view_all_customers')} canViewSupplierImports={Boolean(tabPermissions.warehouse_import && (isOwnerAccount || isSuperAdmin || canRoleAction('warehouse_import', 'view_warehouse_import')))} canViewAssignedCustomers={canRoleAction('customers', 'view_customers') || canRoleAction('customers', 'view_assigned_customers')} canEditCustomer={canRoleAction('customers', 'add_edit_customer')} canDeleteCustomerPermission={canRoleAction('customers', 'delete_customer')} canAddCustomerPermission={canRoleAction('customers', 'add_edit_customer')} canBulkImportCustomersPermission={canRoleAction('customers', 'import_customer_data')} canReassignCustomerManagerPermission={canRoleAction('customers', 'add_edit_customer')} canManageFixedProducts={canRoleAction('customers', 'fixed_products')} canManageCustomerPrices={canRoleAction('customers', 'customer_price_overrides')} canManageDriverDebtPermission={canRoleAction('customers', 'driver_debt_permission')} canViewCustomerLoyalty={canRoleAction('customers', 'customer_loyalty_points')} canViewCustomerLoans={isOwnerAccount || canRoleAction('customers', 'view_customer_loans') || canRoleAction('customers', 'add_edit_customer')} canCreateCustomerLoan={isOwnerAccount || canRoleAction('customers', 'create_customer_loan') || canRoleAction('customers', 'add_edit_customer')} canReturnCustomerLoan={isOwnerAccount || canRoleAction('customers', 'return_customer_loan') || canRoleAction('customers', 'add_edit_customer')} canEditCustomerLoan={isOwnerAccount || canRoleAction('customers', 'edit_customer_loan') || canRoleAction('customers', 'add_edit_customer')} canDeleteCustomerLoan={isOwnerAccount || canRoleAction('customers', 'delete_customer_loan')} canManageCustomerDebtLimit={canConfigureCustomerDebtLimit} canViewCustomerDebtLimitAlerts={canRoleAction('customers', 'view_customer_debt_limit_alerts') || canRoleAction('debt', 'view_debt_limit_alerts')} canViewCustomerPhone={isOwnerAccount || canRoleAction('customers', 'view_customer_phone')} canCopyCustomerPhone={isOwnerAccount || canRoleAction('customers', 'copy_customer_phone')} canCallCustomerPhone={isOwnerAccount || canRoleAction('customers', 'call_customer_phone')} canViewCustomerLocation={isOwnerAccount || canRoleAction('customers', 'view_customer_location')} canCopyCustomerLocation={isOwnerAccount || canRoleAction('customers', 'copy_customer_location')} canOpenCustomerMaps={isOwnerAccount || canRoleAction('customers', 'open_customer_maps')} canEditCustomerPhoneAddress={isOwnerAccount || canRoleAction('customers', 'edit_customer_phone_address')} canEditCustomerLocation={isOwnerAccount || canRoleAction('customers', 'edit_customer_location')} canViewCustomerDebt={isOwnerAccount || canRoleAction('customers', 'view_customer_debt') || canRoleAction('debt', 'view_debt') || canRoleAction('debt', 'view_all_debt') || canRoleAction('debt', 'view_assigned_debt')} canViewCustomerStats={isOwnerAccount || canRoleAction('customers', 'view_customer_stats')} canViewCustomerOrderHistory={isOwnerAccount || canRoleAction('customers', 'view_customer_order_history')} canViewCustomerPaymentHistory={isOwnerAccount || canRoleAction('customers', 'view_customer_payment_history')} searchStore={customerSearchStore} searchKeyword={customerSearchKeyword} setSearchKeyword={setCustomerSearchKeyword} showSearchBox={customerSearchOpen} setShowSearchBox={setCustomerSearchOpen} showFilterPanel={customerFilterOpen} setShowFilterPanel={setCustomerFilterOpen} quickActionIntent={activeTab === 'customers' ? quickActionIntent : null} onQuickActionHandled={handleQuickActionHandled} searchInHeader />;
       case 'order_requests': return shouldShowOrderRequestSetup ? renderMissingSalesSetupGuide('order_requests', quickActionIntent?.type === 'create_order_request' ? quickActionIntent : { type: 'create_order_request' }, 'Chuẩn bị dữ liệu để lên đơn đặt', 'Cần có khách hàng và sản phẩm trước khi lên đơn đặt hàng. App sẽ dẫn bạn tạo nhanh rồi quay lại đây.') : <OrderRequestView requestCacheReady={hasRetainedModuleSources({tenantId:currentUser?.companyId,ownerKey:currentReadOwnerKey,state:serverConfirmedCollectionState,collections:['customers','products','orderRequests','employees']})} dispatchCacheReady={hasRetainedModuleSources({tenantId:currentUser?.companyId,ownerKey:currentReadOwnerKey,state:serverConfirmedCollectionState,collections:['warehouseDispatches']})} onDispatchDemandChange={onRequestDispatchDemandChange} requestDataReady={areHomeSourcesCommitted({tenantId:currentUser?.companyId,state:serverConfirmedCollectionState,collections:['customers','products','orderRequests','employees']})} dispatchDataReady={areHomeSourcesCommitted({tenantId:currentUser?.companyId,state:serverConfirmedCollectionState,collections:['warehouseDispatches']})} employee={employee} employees={employees} customers={customers} products={products} orderRequests={orderRequests} warehouseDispatches={warehouseDispatches} onAddOrderRequest={onAddOrderRequest} onEditOrderRequest={onEditOrderRequest} onDeleteOrderRequest={onDeleteOrderRequest} onEditCustomer={onEditCustomer} onGetCustomerProductPreference={onGetCustomerProductPreference} onSaveCustomerProductPreference={onSaveCustomerProductPreference} onSyncCustomerFixedProductDefaults={onSyncCustomerFixedProductDefaults} headerPanel={orderRequestHeaderPanel} onCloseHeaderPanel={() => setOrderRequestHeaderPanel(null)} canViewAllOrderRequests={canRoleAction('order_requests', 'view_all_order_requests')} canCreateOrderRequest={canRoleAction('order_requests', 'create_order_request')} canEditOrderRequest={canRoleAction('order_requests', 'edit_order_request')} canEditOrderRequestQuantityUnit={canRoleAction('order_requests', 'edit_order_request_quantity_unit')} canEditOrderRequestSizePrice={canRoleAction('order_requests', 'edit_order_request_size_price')} canDeleteOrderRequest={canRoleAction('order_requests', 'delete_order_request')} canSetOrderRequestDeposit={canRoleAction('order_requests', 'set_order_request_deposit')} canEditOrderRequestDeposit={canRoleAction('order_requests', 'edit_order_request_deposit')} canShareOrderRequestSheet={canRoleAction('order_requests', 'share_order_request_sheet')} canFilterOrderRequests={canRoleAction('order_requests', 'filter_order_requests')} quickActionIntent={activeTab === 'order_requests' ? quickActionIntent : null} onQuickActionHandled={handleQuickActionHandled} />;
       case 'warehouse_import':
         if (shouldShowMissingWorkflowSetup({ canCreate: isOwnerAccount || hasCompanyRolePermissionAction({ company: currentCompany, employee, currentUser }, 'warehouse_import', 'create_warehouse_import'), dataReady: workflowDataReadiness.products, hasProducts: hasWorkflowProductData, requiresCustomers: false })) {
@@ -24729,7 +24741,7 @@ case 'asset_management': return <AssetManagementView readIdentity={currentReadOw
       case 'delivery_reports':
         return <DeliveryReportView employee={employee} deliveryLedgerMap={mainLedgerReady && mainLedgerSourcesReady ? reconciledLedgerMap : null} customers={customers} products={products} orderRequests={orderRequests} orders={orders} payments={payments} warehouseImports={warehouseImports} warehouseDispatches={warehouseDispatches} deliveryReports={deliveryReports} expenses={expenses} assets={assets} assetCostLogs={assetCostLogs} onAddDeliveryReport={(data) => onAddDeliveryReport?.(employee?.id || 'driver', data)} onUpdateDeliveryReport={onUpdateDeliveryReport} onSaveDeliveryCommand={(command) => onSaveDeliveryCommand(employee?.id || 'driver', command)} onEditOrder={onEditOrder} onAddPayment={onAddPayment} onAddExpense={(data) => onAddExpense(employee?.id || 'driver', data)} onAddAssetCostLog={(data) => onAddAssetCostLog?.(employee?.id || 'driver', data)} onEditAssetCostLog={(id, data) => onEditAssetCostLog?.(id, data, employee?.id || 'driver')} canViewDeliveryReports={hasCompanyRolePermissionAction({ company: currentCompany, employee, currentUser }, 'delivery_reports', 'view_delivery_reports')} canCreateDeliveryReport={hasCompanyRolePermissionAction({ company: currentCompany, employee, currentUser }, 'delivery_reports', 'create_delivery_report')} canEditDeliveryReport={hasCompanyRolePermissionAction({ company: currentCompany, employee, currentUser }, 'delivery_reports', 'edit_delivery_report')} canDeleteDeliveryReport={hasCompanyRolePermissionAction({ company: currentCompany, employee, currentUser }, 'delivery_reports', 'delete_delivery_report')} canRecordDeliveryIncome={canRoleAction('delivery_reports', 'record_delivery_income') || canRoleAction('finance', 'create_income')} canRecordDeliveryExpense={canRoleAction('delivery_reports', 'record_delivery_expense') || canRoleAction('finance', 'create_expense')} canCreateAssetCostLog={canRoleAction('asset_management', 'create_asset_cost_log')} canEditAssetCostLog={canRoleAction('asset_management', 'edit_asset_cost_log')} />;
       case 'orders': return quickActionIntent?.type !== 'open_order_detail' && shouldShowMissingWorkflowSetup({ canCreate: canQuickCreateOrder, dataReady: workflowDataReadiness.sales, hasCustomers: hasWorkflowCustomerData, hasProducts: hasWorkflowProductData }) ? renderMissingSalesSetupGuide('orders', { type: 'create_order' }, 'Chuẩn bị dữ liệu để tạo đơn hàng', 'Cần có khách hàng và sản phẩm trước khi tạo hóa đơn. App sẽ dẫn bạn tạo nhanh rồi quay lại đây.') : <OrderManagementView workspaceHeader orderDateSlot={orderDateSlot} orderSummarySlot={orderSummarySlot} warehouseSourcesReady={areHomeSourcesCommitted({tenantId:currentUser?.companyId,state:serverConfirmedCollectionState,collections:['orderRequests','warehouseDispatches','deliveryReports']})} onPrimaryReady={onOrderPrimaryReady} isAccounting={isAccounting} employee={employee} currentCompany={currentCompany} employees={employees} customers={customers} orders={orders} allCompanyOrders={allCompanyOrders} orderRequests={orderRequests} warehouseDispatches={warehouseDispatches} deliveryReports={deliveryReports} payments={payments} customerLedgerMap={orderReadLedgerMap} readIdentity={orderReadIdentity} products={products} zaloSendQueue={zaloSendQueue} onAddOrder={(...args)=>runOrderCreation(args,orderReadIdentity)} onEditOrder={(...args)=>runOrderMutation(onEditOrder,args)} onUpdateOrderInvoiceTemplate={(...args)=>runOrderMutation(onUpdateOrderInvoiceTemplate,args)} onApproveOrderZaloSend={(...args)=>runOrderMutation(onApproveOrderZaloSend,args)} onUpdateOrderZaloMessage={(...args)=>runOrderMutation(onUpdateOrderZaloMessage,args)} onSyncPayosPaymentStatus={(...args)=>runOrderMutation(onSyncPayosPaymentStatus,args)} onEnsureOrderPayosPayment={(...args)=>runOrderMutation(onEnsureOrderPayosPayment,args)} onToggleArchiveOrder={(...args)=>runOrderMutation(onToggleArchiveOrder,args)} onDeleteOrder={(...args)=>runOrderMutation(onDeleteOrder,args)} onAddPayment={(...args)=>runOrderMutation(onAddPayment,args)} onAddCustomer={(...args)=>runOrderMutation(onAddCustomer,args)} onAddExpense={(data) => runOrderMutation(onAddExpense,[employee?.id || 'admin',data])} onResolveDeliveryReportIssue={(...args)=>runOrderMutation(onResolveDeliveryReportIssue,args)} onOpenCustomerZaloLink={handleOpenCustomerZaloLink} canCreateManualOrder={canRoleAction('orders', 'create_manual_order')} canCreateOrderFromImage={canRoleAction('orders', 'create_order_from_image')} canCreateOrderFromWarehouse={canRoleAction('orders', 'create_order_from_warehouse')} canEditOrder={canRoleAction('orders', 'edit_order_items') || canRoleAction('orders', 'edit_order_quantity_price') || canRoleAction('orders', 'edit_order_paid_amount') || canRoleAction('orders', 'edit_order_fees')} canEditOrderQuantityPrice={canRoleAction('orders', 'edit_order_items') || canRoleAction('orders', 'edit_order_quantity_price')} canManageInvoiceTemplate={canRoleAction('settings', 'edit_company_profile') || canRoleAction('orders', 'edit_order_items')} canDeleteOrder={canRoleAction('orders', 'delete_order')} canSharePaymentQr={canRoleAction('orders', 'share_payment_qr')} canRecordOrderPayment={canRoleAction('finance', 'create_income') || canRoleAction('debt', 'record_payment') || canRoleAction('orders', 'edit_order_paid_amount')} canResolveDeliveryIssues={canRoleAction('delivery_reports', 'resolve_delivery_discrepancies')} canChargeLostDeliveryGoods={canRoleAction('delivery_reports', 'charge_lost_goods_salary')} searchStore={orderSearchStore} searchKeyword={orderSearchKeyword} setSearchKeyword={setOrderSearchKeyword} showSearchBox={orderSearchOpen} setShowSearchBox={setOrderSearchOpen} showFilterPanel={orderFilterOpen} setShowFilterPanel={setOrderFilterOpen} quickActionIntent={activeTab === 'orders' ? quickActionIntent : null} onQuickActionHandled={handleQuickActionHandled} />;
-      case 'debt': return <DebtManagementView sourceFresh={mainLedgerReady} searchStore={debtSearchStore} isAccounting={isAccounting} isDriver={isDriver} employee={employee} customers={customers} orders={orders} payments={payments} expenses={expenses} onAddRepayment={(data) => runDebtMutation(onAddExpense,[employee.id,data])} canRecordRepayment={isOwnerAccount || canRoleAction('finance', 'create_expense')} warehouseImports={warehouseImports} employees={employees} onAddPayment={(...args)=>runDebtMutation(onAddPayment,args)} onDeletePayment={(...args)=>runDebtMutation(onDeletePayment,args)} canViewAllDebt={canRoleAction('debt', 'view_all_debt')} canViewAssignedDebt={canRoleAction('debt', 'view_assigned_debt')} canRecordPayment={canRoleAction('debt', 'record_payment')} canEditDebt={canRoleAction('debt', 'edit_debt') || canRoleAction('debt', 'edit_order_payment_from_debt')} canDeleteDebt={canRoleAction('debt', 'delete_debt') || canRoleAction('debt', 'edit_payment_history')} focusCustomerId={debtFocusCustomerId} onFocusCustomerHandled={() => setDebtFocusCustomerId('')} searchKeyword={debtSearchKeyword} setSearchKeyword={setDebtSearchKeyword} showSearchBox={debtSearchOpen} setShowSearchBox={setDebtSearchOpen} showFilterPanel={debtFilterOpen} setShowFilterPanel={setDebtFilterOpen} />;
+      case 'debt': return <DebtManagementView onOpenCustomerProfile={canAccess('customers') ? handleOpenDebtCustomerProfile : undefined} onOpenCustomerDebtLimit={canAccess('customers') && canConfigureCustomerDebtLimit ? customerId => handleOpenDebtCustomerProfile(customerId, 'debtLimit') : undefined} currentCompany={currentCompany} onGoBack={handleGoBack} canSendDebtReminder={canRoleAction('customers', 'send_customer_debt_reminder')} sourceFresh={mainLedgerReady} searchStore={debtSearchStore} isAccounting={isAccounting} isDriver={isDriver} employee={employee} customers={customers} orders={orders} payments={payments} expenses={expenses} onAddRepayment={(data) => runDebtMutation(onAddExpense,[employee.id,data])} canRecordRepayment={isOwnerAccount || canRoleAction('finance', 'create_expense')} warehouseImports={warehouseImports} employees={employees} onAddPayment={(...args)=>runDebtMutation(onAddPayment,args)} onDeletePayment={(...args)=>runDebtMutation(onDeletePayment,args)} canViewAllDebt={canRoleAction('debt', 'view_all_debt')} canViewAssignedDebt={canRoleAction('debt', 'view_assigned_debt')} canRecordPayment={canRoleAction('debt', 'record_payment')} canEditDebt={canRoleAction('debt', 'edit_debt') || canRoleAction('debt', 'edit_order_payment_from_debt')} canDeleteDebt={canRoleAction('debt', 'delete_debt') || canRoleAction('debt', 'edit_payment_history')} focusCustomerId={debtFocusCustomerId} onFocusCustomerHandled={() => setDebtFocusCustomerId('')} searchKeyword={debtSearchKeyword} setSearchKeyword={setDebtSearchKeyword} showSearchBox={debtSearchOpen} setShowSearchBox={setDebtSearchOpen} showFilterPanel={debtFilterOpen} setShowFilterPanel={setDebtFilterOpen} />;
       case 'bank_payments':
         if (!hasWorkflowSepayConfig) {
           return renderWorkflowGuide({
@@ -25112,7 +25124,7 @@ case 'asset_management': return <AssetManagementView readIdentity={currentReadOw
         zaloCampaignQueue={zaloCampaignQueue}
         onUpdateCompanySettings={onUpdateCompanySettings}
       />
-      {!useDispatchReferenceHeader && renderHeader()}
+      {!useDispatchReferenceHeader && activeTab !== 'debt' && renderHeader()}
 
       <main ref={mainContentRef} data-hd-module={activeTab} className="hd-app-content hd-shell-content flex-1 overflow-y-auto pb-24 px-4 pt-4">
         <ReadWorkerActivityNotice store={readWorkerActivityStore} />
@@ -25361,7 +25373,7 @@ case 'asset_management': return <AssetManagementView readIdentity={currentReadOw
       <HDNavigation className="hd-app-navigation absolute bottom-0 left-0 right-0 bg-white border-t border-gray-100 z-40 pb-safe shadow-[0_-4px_10px_rgba(0,0,0,0.03)]">
         <InstantHomeNavigation className="mobile-footer-nav" active={activeTab==='executive_dashboard'?'reports':activeTab} onNavigate={setActiveTab} onSettings={()=>setActiveTab('settings')} onReport={tabPermissions.executive_dashboard?()=>{onHomeReportRequested?.();setActiveTab('executive_dashboard');}:undefined} createLabel={activeTab === 'orders' ? 'Tạo đơn' : undefined}
           onQuickCreate={activeTab === 'orders' && canQuickCreateOrder ? () => handleQuickActionSelect(quickActionItems.find(item => item.id === 'quick_create_order')) : undefined}
-          quickActions={activeTab === 'orders' || useDispatchReferenceHeader ? [] : showFloatingQuickActionButton ? quickActionItems : mobileContextualQuickActionItems} onQuickAction={handleQuickActionSelect}/>
+          quickActions={activeTab === 'orders' || activeTab === 'debt' || useDispatchReferenceHeader ? [] : showFloatingQuickActionButton ? quickActionItems : mobileContextualQuickActionItems} onQuickAction={handleQuickActionSelect}/>
         <DesktopSidebarGroups
           footerUsageKey={footerUsageKey} activeTab={activeTab} setActiveTab={setActiveTab}
           isAccounting={isAccounting} isDriver={isDriver} isOwnerAccount={isOwnerAccount}
@@ -48298,7 +48310,41 @@ function DebtManagementViewLegacy({ isAccounting, isDriver, employee, customers,
 }
 
 const EMPTY_DEBT_SEARCH_STORE=Object.freeze({subscribe:()=>()=>{},getSnapshot:()=>''});
-function DebtManagementView({ sourceFresh=true, searchStore = null, isAccounting, isDriver, employee, customers, orders, payments, expenses = [], onAddRepayment, canRecordRepayment = false, warehouseImports = [], employees, onAddPayment, onDeletePayment, canViewAllDebt = false, canViewAssignedDebt = false, canRecordPayment = false, canEditDebt = false, canDeleteDebt = false, focusCustomerId = '', onFocusCustomerHandled, searchKeyword: externalSearchKeyword, setSearchKeyword: setExternalSearchKeyword, showSearchBox: externalShowSearchBox, setShowSearchBox: setExternalShowSearchBox, showFilterPanel: externalShowFilterPanel, setShowFilterPanel: setExternalShowFilterPanel }) {
+const loadDebtCustomerTools = () => import('./features/debt/DebtCustomerTools.jsx');
+const DebtHistoryView = React.lazy(() => loadDebtCustomerTools().then(module => ({ default: module.DebtHistoryView })));
+const DebtShareView = React.lazy(() => loadDebtCustomerTools().then(module => ({ default: module.DebtShareView })));
+const DebtReminderView = React.lazy(() => loadDebtCustomerTools().then(module => ({ default: module.DebtReminderView })));
+
+function getDebtReceiptRows(customer, employees) {
+  const allocatedOrders = new Map();
+  for (const order of customer.ledger.orders || []) {
+    for (const allocation of order.allocations || []) {
+      if (!allocation.paymentId || !(allocation.amount > 0)) continue;
+      const codes = allocatedOrders.get(allocation.paymentId) || new Set();
+      codes.add(getLedgerOrderDisplayCode(order));
+      allocatedOrders.set(allocation.paymentId, codes);
+    }
+  }
+  const timeFormatter = new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Ho_Chi_Minh' });
+  return (customer.ledger.payments || []).filter(payment => !payment.isArchived).map(payment => {
+    const method = getPaymentMethodLabel(payment);
+    const key = normalizeLookupText(method);
+    const date = getPaymentDateKey(payment) || getDateKeyFromAnyValue(payment.date) || '';
+    const timestamp = getEntityTimestamp({ createdAt: payment.createdAt }) || getPaymentTimestamp(payment) || 0;
+    const proof = String(payment.receiptImageUrl || payment.transferImageUrl || payment.photoUrl || '');
+    return {
+      id: payment.id, date, dateLabel: formatDateLabel(date), timestamp,
+      time: timestamp > 0 ? timeFormatter.format(timestamp) : '',
+      method, kind: key === 'tien mat' ? 'cash' : key === 'chuyen khoan' ? 'transfer' : 'other',
+      amount: parseLooseMoneyValue(payment.amount),
+      orders: Array.from(allocatedOrders.get(payment.id) || []).join(', '),
+      collector: getPaymentCollectorLabel(payment, employees), note: payment.note || '',
+      imageUrl: /^https:\/\/|^data:image\/(png|jpeg|webp);base64,/i.test(proof) ? proof : '',
+    };
+  }).sort((a, b) => b.date.localeCompare(a.date) || b.timestamp - a.timestamp);
+}
+
+function DebtManagementView({ currentCompany, onGoBack, onOpenCustomerProfile, onOpenCustomerDebtLimit, canSendDebtReminder = false, sourceFresh=true, searchStore = null, isDriver, employee, customers, orders, payments, expenses = [], onAddRepayment, canRecordRepayment = false, warehouseImports = [], employees, onAddPayment, onDeletePayment, canViewAllDebt = false, canViewAssignedDebt = false, canRecordPayment = false, canDeleteDebt = false, focusCustomerId = '', onFocusCustomerHandled, searchKeyword: externalSearchKeyword, setSearchKeyword: setExternalSearchKeyword, setShowSearchBox: setExternalShowSearchBox, showFilterPanel: externalShowFilterPanel, setShowFilterPanel: setExternalShowFilterPanel }) {
   const [selectedCustomerId, setSelectedCustomerId] = useState(null);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [isSavingDebtPayment, setIsSavingDebtPayment] = useState(false);
@@ -48307,9 +48353,8 @@ function DebtManagementView({ sourceFresh=true, searchStore = null, isAccounting
   useModalScrollLock(showPaymentModal);
   const [paymentTargetOrderId, setPaymentTargetOrderId] = useState('');
   const [localSearchKeyword, setLocalSearchKeyword] = useState('');
-  const [localShowSearchBox, setLocalShowSearchBox] = useState(false);
   const [localShowFilterPanel, setLocalShowFilterPanel] = useState(false);
-  const [debtViewFilter, setDebtViewFilter] = useState('all');
+  const [debtViewFilter, setDebtViewFilter] = useState('debt');
   const [debtDateFilterMode, setDebtDateFilterMode] = useState('all');
   const [debtFilterDate, setDebtFilterDate] = useState(getTodayString());
   const [debtFilterMonth, setDebtFilterMonth] = useState(getTodayString().slice(0, 7));
@@ -48318,22 +48363,28 @@ function DebtManagementView({ sourceFresh=true, searchStore = null, isAccounting
   const [debtCustomEndDate, setDebtCustomEndDate] = useState(getTodayString());
   const [debtTransactionSort, setDebtTransactionSort] = useState('latest');
   const [debtSalesEmpId, setDebtSalesEmpId] = useState('all');
-  const [debtShareStatus, setDebtShareStatus] = useState('');
+  const [debtTool, setDebtTool] = useState('');
+  const [debtOrderTab, setDebtOrderTab] = useState('open');
+  const [debtOrderLimit, setDebtOrderLimit] = useState(24);
+  const [debtDetailSort, setDebtDetailSort] = useState('latest');
+  const [debtLimitOnly, setDebtLimitOnly] = useState(false);
+  const [debtQrUrl, setDebtQrUrl] = useState('');
   const [newPayment, setNewPayment] = useState({
     amount: '',
     date: getTodayString(),
     method: 'Chuyển khoản'
   });
   const selectedDebtCustomerSnapshotRef = useRef(null);
+  const debtPageRef = useRef(null);
   const storedDebtSearch=useSyncExternalStore((searchStore||EMPTY_DEBT_SEARCH_STORE).subscribe,(searchStore||EMPTY_DEBT_SEARCH_STORE).getSnapshot);
   const searchKeyword = searchStore?storedDebtSearch:externalSearchKeyword ?? localSearchKeyword;
   const debtSearchQuery = searchKeyword;
   const setSearchKeyword = setExternalSearchKeyword ?? setLocalSearchKeyword;
-  const showSearchBox = externalShowSearchBox ?? localShowSearchBox;
-  const setShowSearchBox = setExternalShowSearchBox ?? setLocalShowSearchBox;
   const showFilterPanel = externalShowFilterPanel ?? localShowFilterPanel;
   const setShowFilterPanel = setExternalShowFilterPanel ?? setLocalShowFilterPanel;
   useAppScreenBack(() => {
+    if (showFilterPanel) { setShowFilterPanel(false); return true; }
+    if (debtTool) { setDebtTool(''); return true; }
     if (showPaymentModal) {
       setShowPaymentModal(false);
       return true;
@@ -48363,39 +48414,43 @@ function DebtManagementView({ sourceFresh=true, searchStore = null, isAccounting
   const customerLedgers = useMemo(() => {
     const cached = debtCustomerDirectoryCache([customers, debtLedgerIndex, employees], debtDirectoryScope);
     if (cached.complete) return cached.value;
+    const managers = new Map();
+    for (const employee of employees) {
+      if (!managers.has(employee.id)) managers.set(employee.id, employee);
+    }
     const value = customers.map(customer => {
-    const ledger = debtLedgerIndex[customer.id];
-    const manager = employees.find(emp => emp.id === customer.empId);
-    const debtTransactions = [
-      ...(ledger.orders || []).map(order => {
-        const dateKey = getDateKeyFromAnyValue(order.date || order.createdAt || order.updatedAt || getEntityTimestamp(order));
-        return {
-          id: `order_${order.id}`,
-          type: 'order',
-          dateKey,
-          timestamp: getEntityTimestamp(order) || (dateKey ? new Date(`${dateKey}T12:00:00`).getTime() : 0)
-        };
-      }),
-      ...(ledger.payments || []).map(payment => {
+      const ledger = debtLedgerIndex[customer.id];
+      const manager = managers.get(customer.empId);
+      const debtTransactions = [];
+      let latest = -Infinity;
+      let oldest = Infinity;
+      const addTransaction = (item, type, dateKey, time) => {
+        if (!dateKey) return;
+        const timestamp = time || new Date(dateKey + 'T12:00:00').getTime();
+        debtTransactions.push({ id: type + '_' + item.id, type, dateKey, timestamp });
+        if (timestamp) {
+          latest = Math.max(latest, timestamp);
+          oldest = Math.min(oldest, timestamp);
+        }
+      };
+      for (const order of ledger.orders || []) {
+        const timestamp = getEntityTimestamp(order);
+        addTransaction(order, 'order', getDateKeyFromAnyValue(order.date || order.createdAt || order.updatedAt || timestamp), timestamp);
+      }
+      for (const payment of ledger.payments || []) {
+        const timestamp = getPaymentTimestamp(payment) || getEntityTimestamp(payment);
         const dateKey = getPaymentDateKey(payment) || getDateKeyFromAnyValue(payment.date || payment.createdAt || payment.updatedAt || getEntityTimestamp(payment));
-        return {
-          id: `payment_${payment.id}`,
-          type: 'payment',
-          dateKey,
-          timestamp: getPaymentTimestamp(payment) || getEntityTimestamp(payment) || (dateKey ? new Date(`${dateKey}T12:00:00`).getTime() : 0)
-        };
-      })
-    ].filter(item => item.dateKey);
-    const transactionTimes = debtTransactions.map(item => item.timestamp || 0).filter(Boolean);
-    return {
-      ...customer,
-      ledger,
-      debtLimitStatus: buildCustomerDebtLimitStatus(customer, ledger),
-      managerName: manager?.name || 'Chưa gán',
-      debtTransactions,
-      latestDebtTransactionAt: transactionTimes.length ? Math.max(...transactionTimes) : 0,
-      oldestDebtTransactionAt: transactionTimes.length ? Math.min(...transactionTimes) : 0
-    };
+        addTransaction(payment, 'payment', dateKey, timestamp);
+      }
+      return {
+        ...customer,
+        ledger,
+        debtLimitStatus: buildCustomerDebtLimitStatus(customer, ledger),
+        managerName: manager?.name || 'Chưa gán',
+        debtTransactions,
+        latestDebtTransactionAt: latest === -Infinity ? 0 : latest,
+        oldestDebtTransactionAt: oldest === Infinity ? 0 : oldest,
+      };
     });
     cached.value = value;
     cached.complete = true;
@@ -48423,7 +48478,11 @@ function DebtManagementView({ sourceFresh=true, searchStore = null, isAccounting
   }, [selectedCustomerId, selectedCustomerLive]);
 
   const selectedCustomer = selectedCustomerLive
-    || (selectedDebtCustomerSnapshotRef.current?.id === selectedCustomerId ? selectedDebtCustomerSnapshotRef.current : null);
+    || (!sourceFresh && selectedDebtCustomerSnapshotRef.current?.id === selectedCustomerId ? selectedDebtCustomerSnapshotRef.current : null);
+
+  React.useLayoutEffect(() => {
+    debtPageRef.current?.closest('main')?.scrollTo({ top: 0, behavior: 'instant' });
+  }, [selectedCustomerId, debtTool]);
 
   const debtFilterYears = useMemo(() => {
     const years = new Set([getTodayString().slice(0, 4)]);
@@ -48472,8 +48531,17 @@ function DebtManagementView({ sourceFresh=true, searchStore = null, isAccounting
     return null;
   }, [debtDateFilterMode, debtFilterDate, debtFilterMonth, debtFilterYear, debtCustomStartDate, debtCustomEndDate]);
 
+  const selectDebtViewFilter = filter => {
+    setDebtViewFilter(filter);
+    if (filter === 'credit') setDebtLimitOnly(false);
+  };
+
   const resetDebtFilters = () => {
-    setDebtViewFilter('all');
+    if (!selectedCustomer) {
+      setDebtViewFilter('debt');
+      setDebtLimitOnly(false);
+    }
+    setDebtDetailSort('latest');
     setDebtDateFilterMode('all');
     setDebtFilterDate(getTodayString());
     setDebtFilterMonth(getTodayString().slice(0, 7));
@@ -48496,12 +48564,12 @@ function DebtManagementView({ sourceFresh=true, searchStore = null, isAccounting
     setSelectedCustomerId(targetCustomerId);
     setDebtViewFilter('all');
     setSearchKeyword('');
-    setShowSearchBox(false);
+    setExternalShowSearchBox?.(false);
     setShowFilterPanel(false);
     setShowPaymentModal(false);
     setPaymentTargetOrderId('');
     onFocusCustomerHandled?.();
-  }, [focusCustomerId, accessibleCustomers, setSearchKeyword, setShowSearchBox, setShowFilterPanel, onFocusCustomerHandled]);
+  }, [focusCustomerId, accessibleCustomers, setSearchKeyword, setExternalShowSearchBox, setShowFilterPanel, onFocusCustomerHandled]);
 
   useEffect(() => {
     if (
@@ -48516,8 +48584,39 @@ function DebtManagementView({ sourceFresh=true, searchStore = null, isAccounting
   }, [selectedCustomerId, accessibleCustomers]);
 
   useEffect(() => {
-    setDebtShareStatus('');
+    setDebtTool('');
+    setDebtOrderTab('open');
+    setDebtOrderLimit(24);
+    setDebtPaymentStatus('');
   }, [selectedCustomerId]);
+
+  const qrBalance = selectedCustomerLive?.ledger?.currentDebt || 0;
+  useEffect(() => {
+    let live = true;
+    setDebtQrUrl('');
+    if (!qrBalance || !['share', 'remind'].includes(debtTool)) return;
+    const profile = getInvoiceTransferProfile(currentCompany);
+    const description = normalizeLookupText('TT ' + selectedCustomerLive.name).toUpperCase().slice(0, 24);
+    const payload = buildVietQrEmvPayload({
+      bankCode: profile.bankId || profile.bankName, accountNumber: profile.accountNumber,
+      accountName: profile.accountName, amount: qrBalance, description,
+    });
+    if (payload) buildLocalPaymentQrDataUrl(payload, { width: 256 }).then(url => {
+      if (live) setDebtQrUrl(url);
+    }).catch(() => {});
+    return () => { live = false; };
+  }, [currentCompany, debtTool, qrBalance, selectedCustomerLive]);
+
+  const debtHistoryRows = useMemo(() => debtTool === 'history' && selectedCustomerLive
+    ? getDebtReceiptRows(selectedCustomerLive, employees) : [], [debtTool, selectedCustomerLive, employees]);
+  const cancellableDebtPayments = useMemo(() => {
+    if (debtTool !== 'history' || !sourceFresh || !canDeleteDebtRecord || !selectedCustomerLive) return new Set();
+    return new Set(payments.filter(payment =>
+      payment.customerId === selectedCustomerLive.id && !payment.isArchived && !payment.relatedDeliveryReportId
+      && !payment.providerTransactionId && !payment.bankTransactionId && !payment.sepayTransactionId
+      && !/sepay|payos|bank_api/i.test(payment.sourceType || '')
+    ).map(payment => payment.id));
+  }, [debtTool, sourceFresh, canDeleteDebtRecord, selectedCustomerLive, payments]);
 
   const debtBaseCustomers = useMemo(() => {
     const baseList = accessibleCustomers
@@ -48527,17 +48626,19 @@ function DebtManagementView({ sourceFresh=true, searchStore = null, isAccounting
         return customer.ledger.currentDebt > 0 || customer.ledger.creditBalance > 0;
       })
       .filter(customer => debtSalesEmpId === 'all' || customer.empId === debtSalesEmpId)
+      .filter(customer => !debtLimitOnly || customer.debtLimitStatus?.exceeded)
       .filter(customer => {
         if (!debtDateRange) return true;
         return (customer.debtTransactions || []).some(item => item.dateKey >= debtDateRange.start && item.dateKey <= debtDateRange.end);
       })
       ;
     return baseList;
-  }, [accessibleCustomers, debtDateRange, debtSalesEmpId, debtViewFilter]);
+  }, [accessibleCustomers, debtDateRange, debtSalesEmpId, debtLimitOnly, debtViewFilter]);
   const preparedDebtSearch=usePreparedSearch(debtBaseCustomers,getCustomerSearchFields,debtSearchQuery,undefined,undefined,undefined,{warmup:true});
   const filteredCustomers = useMemo(() => {
     if(hasTokenSearchQuery(debtSearchQuery))return preparedDebtSearch.results;
     return [...debtBaseCustomers].sort((a, b) => {
+        if (debtTransactionSort === 'name') return (a.name || '').localeCompare(b.name || '', 'vi');
         if (debtTransactionSort === 'debt_desc' || debtTransactionSort === 'debt_asc') {
           const aDebtAmount = debtViewFilter === 'credit'
             ? a.ledger.creditBalance
@@ -48570,7 +48671,7 @@ function DebtManagementView({ sourceFresh=true, searchStore = null, isAccounting
 
   const debtCustomerPage = usePagedList(
     filteredCustomers,
-    `${debtSearchQuery}|${debtViewFilter}|${debtTransactionSort}|${debtSalesEmpId}|${debtDateRange?.start || ''}|${debtDateRange?.end || ''}`
+    `${debtSearchQuery}|${debtViewFilter}|${debtTransactionSort}|${debtSalesEmpId}|${debtLimitOnly}|${debtDateRange?.start || ''}|${debtDateRange?.end || ''}`
   );
   const completedDebtPageRef=useRef(null);
   const retainedDebtPage=preparedDebtSearch.pending
@@ -48690,636 +48791,333 @@ function DebtManagementView({ sourceFresh=true, searchStore = null, isAccounting
     }
   };
 
-  const resolveDebtShareStatusMessage = (result, channel) => {
-    if (result.status === 'shared') {
-      if (channel === 'native') return 'Đã mở bảng chia sẻ của máy. Bạn có thể chọn Zalo, Facebook, Messenger hoặc ứng dụng khác để gửi ngay.';
-      return `Đã mở bảng chia sẻ. Hãy chọn ${getShareChannelLabel(channel)} nếu máy đã cài ứng dụng đó.`;
-    }
-    if (result.status === 'copied') {
-      return `Nội dung công nợ đã được sao chép. Bạn có thể dán vào ${getShareChannelLabel(channel)} hoặc tin nhắn để gửi cho khách.`;
-    }
-    if (result.status === 'cancelled') return 'Bạn đã đóng bảng chia sẻ.';
-    return 'Thiết bị này chưa hỗ trợ chia sẻ trực tiếp. Bạn có thể dùng nút sao chép hoặc lưu file.';
+  const portalUrl = 'https://app.hdconnect.net/?customerView=debt';
+  const rawPhone = String(selectedCustomer?.phone || '').trim();
+  const phoneDigits = normalizeCustomerPhone(rawPhone);
+  const phone = phoneDigits && (rawPhone.startsWith('+') ? '+' + phoneDigits : phoneDigits);
+  const closeDebtTool = () => setDebtTool('');
+  const getStatement = (range = 'open', from = '', to = '') => {
+    const today = getTodayString();
+    const ledger = selectedCustomer.ledger;
+    const start = range === 'month' ? today.slice(0, 7) + '-01' : from;
+    const end = range === 'month' ? today : to;
+    const orders = sortLedgerOrdersNewestFirst(ledger.orders || []);
+    const rows = orders.filter(order => {
+      if (range === 'open') return order.outstandingAmount > 0;
+      const date = getDateKeyFromAnyValue(order.date || order.createdAt);
+      return (!start || date >= start) && (!end || date <= end);
+    }).map(order => ({
+      id: order.id, code: getLedgerOrderDisplayCode(order),
+      dateLabel: formatDateLabel(order.date || order.createdAt),
+      paid: order.appliedAmount || 0, outstanding: order.outstandingAmount || 0,
+    }));
+    const scopeTotal = range === 'open' ? ledger.currentDebt : rows.reduce((sum, order) => sum + order.outstanding, 0);
+    return {
+      companyName: getCompanyDisplayName(currentCompany), customerName: selectedCustomer.name,
+      hotline: currentCompany?.hotline || currentCompany?.phone || '', date: formatDateLabel(today), dateKey: today,
+      qrUrl: scopeTotal > 0 && scopeTotal === ledger.currentDebt ? debtQrUrl : '',
+      portalUrl, rows,
+      rangeLabel: range === 'open' ? 'Đơn còn nợ' : formatDateLabel(start) + ' – ' + formatDateLabel(end),
+      balance: range === 'open' && ledger.creditBalance > 0 ? ledger.creditBalance : scopeTotal,
+      totalLabel: range === 'open' ? (ledger.creditBalance > 0 ? 'Công ty nợ khách' : 'Tổng còn nợ') : 'Còn nợ theo kỳ',
+    };
   };
 
-  const buildDebtShareText = (customer) => {
-    if (!customer) return '';
-    const { ledger } = customer;
-
-    const lines = [
-      `THÔNG BÁO CÔNG NỢ - ${customer.name || 'Khách hàng'}`,
-      `Ngày cập nhật: ${formatDateTimeLabel(new Date())}`,
-      `Số điện thoại: ${customer.phone || 'Chưa có'}`,
-      `Địa chỉ: ${customer.address || 'Chưa có'}`,
-      `Nhân viên phụ trách: ${customer.managerName || 'Chưa gán'}`,
-      '',
-      `Tổng doanh thu: ${formatCurrency(ledger.totalRevenue || 0)} đ`,
-      `Đã thanh toán: ${formatCurrency(ledger.totalPaid || 0)} đ`,
-      `Còn nợ hiện tại: ${formatCurrency(ledger.currentDebt || 0)} đ`,
-      `Nợ khách: ${formatCurrency(ledger.creditBalance || 0)} đ`,
-      '',
-      'Danh sách đơn hàng:'
-    ];
-
-    const debtShareOrders = sortLedgerOrdersNewestFirst(ledger.orders || []);
-
-    if (debtShareOrders.length === 0) {
-      lines.push('- Chưa có đơn hàng nào.');
-    } else {
-      debtShareOrders.forEach((order, index) => {
-        lines.push(`${index + 1}. ${getLedgerOrderDisplayCode(order)} - ${formatDateLabel(order.date)} - Tổng ${formatCurrency(order.amount || 0)} đ - Còn nợ ${formatCurrency(order.outstandingAmount || 0)} đ`);
-      });
-    }
-
-    lines.push('', 'Lịch sử thanh toán:');
-    if ((ledger.payments || []).length === 0) {
-      lines.push('- Chưa có khoản thu nào.');
-    } else {
-      ledger.payments.forEach((payment, index) => {
-        const collectorLabel = getPaymentCollectorLabel(payment, employees);
-        lines.push(`${index + 1}. ${formatDateLabel(getPaymentDateKey(payment) || payment.date)} - ${getPaymentMethodLabel(payment)}${collectorLabel ? ` - Người thu: ${collectorLabel}` : ''} - Thu ${formatCurrency(payment.amount || 0)} đ - Đã trừ nợ ${formatCurrency(payment.appliedAmount || 0)} đ`);
-      });
-    }
-
-    return lines.join('\n');
+  const buildReminder = (tone, attach) => {
+    const companyName = getCompanyDisplayName(currentCompany);
+    const count = selectedCustomer.ledger.orders.filter(order => order.outstandingAmount > 0).length;
+    const greeting = tone === 'formal' ? 'Kính gửi' : 'Chào anh/chị';
+    const closing = tone === 'urgent'
+      ? 'Khoản nợ cần được thanh toán sớm. Anh/chị vui lòng sắp xếp chuyển khoản hoặc liên hệ với bên em.'
+      : tone === 'formal' ? 'Kính mong quý khách thu xếp thanh toán khoản công nợ trên.' : 'Anh/chị vui lòng sắp xếp thanh toán giúp bên em.';
+    return [
+      greeting + ' ' + selectedCustomer.name + ',',
+      companyName + ' xin gửi thông tin công nợ hiện tại:',
+      '• Số tiền còn nợ: ' + formatCurrency(selectedCustomer.ledger.currentDebt) + ' đ',
+      '• Số đơn chưa thanh toán: ' + count + ' đơn',
+      closing, attach ? 'Đăng nhập để xem công nợ: ' + portalUrl : '',
+      'Cảm ơn anh/chị!' + (currentCompany?.hotline ? ' Hotline: ' + currentCompany.hotline : ''),
+    ].filter(Boolean).join('\n');
   };
 
-  const buildDebtShareHtml = (customer) => {
-    const { ledger } = customer || {};
-    const orderRows = sortLedgerOrdersNewestFirst(ledger?.orders || []).map((order) => `
-      <tr>
-        <td style="padding:10px;border-bottom:1px solid #e5e7eb;">${escapeHtml(getLedgerOrderDisplayCode(order))}</td>
-        <td style="padding:10px;border-bottom:1px solid #e5e7eb;">${escapeHtml(formatDateLabel(order.date))}</td>
-        <td style="padding:10px;border-bottom:1px solid #e5e7eb;text-align:right;">${escapeHtml(formatCurrency(order.amount || 0))} đ</td>
-        <td style="padding:10px;border-bottom:1px solid #e5e7eb;text-align:right;">${escapeHtml(formatCurrency(order.outstandingAmount || 0))} đ</td>
-      </tr>
-    `).join('');
+  const exportStatement = async (data, format, action, text = '') => {
+    const printWindow = action === 'print' && !isNativeRuntime() ? window.open('about:blank', '_blank') : null;
+    try {
+      const { buildDebtStatementFiles } = await import('./features/debt/debtStatementAssets.js');
+      const files = await buildDebtStatementFiles(data, format);
+      const title = 'Sao kê công nợ';
+      if (printWindow) {
+        const url = URL.createObjectURL(files[0].blob);
+        printWindow.location.replace(url);
+        window.setTimeout(() => URL.revokeObjectURL(url), 300000);
+        return 'Đã mở PDF để in.';
+      }
+      if (action === 'download') {
+        if (files.length === 1) {
+          const result = await saveBlobFile(files[0].filename, files[0].blob);
+          return result.status === 'saved' || result.status === 'downloaded' ? 'Đã lưu sao kê.' : 'Thiết bị chưa lưu được sao kê.';
+        }
+        const { zipSync } = await import('fflate');
+        const documents = Object.fromEntries(await Promise.all(files.map(async file => [file.filename, new Uint8Array(await file.blob.arrayBuffer())])));
+        const result = await saveBlobFile('sao-ke-cong-no-' + data.dateKey + '.zip', new Blob([zipSync(documents, { level: 0 })], { type: 'application/zip' }));
+        return result.status === 'saved' || result.status === 'downloaded' ? 'Đã lưu đủ ' + files.length + ' ảnh sao kê.' : 'Thiết bị chưa lưu được sao kê.';
+      }
+      const result = await shareBlobFile({
+        entries: files.map(file => ({ name: file.filename, blob: file.blob })),
+        title, text, direct: true, orderImages: format !== 'pdf',
+        archiveFilename: 'sao-ke-cong-no-' + data.dateKey + '.zip',
+      });
+      if (result.status === 'cancelled') return '';
+      if (result.status === 'saved' || result.status === 'downloaded') return 'Đã lưu sao kê để gửi từ ứng dụng của bạn.';
+      if (result.status === 'shared') return action === 'print' ? 'Chọn In trên bảng chia sẻ.' : 'Đã mở bảng chia sẻ. Chọn ứng dụng để gửi cho khách.';
+      return 'Thiết bị chưa mở được chia sẻ sao kê.';
+    } catch (error) {
+      printWindow?.close();
+      throw error;
+    }
+  };
 
-    const paymentRows = (ledger?.payments || []).map((payment) => `
-      <tr>
-        <td style="padding:10px;border-bottom:1px solid #eef2f7;">${escapeHtml(formatDateLabel(getPaymentDateKey(payment) || payment.date))}</td>
-        <td style="padding:10px;border-bottom:1px solid #eef2f7;">${escapeHtml(getPaymentMethodLabel(payment))}</td>
-        <td style="padding:10px;border-bottom:1px solid #eef2f7;">${escapeHtml(getPaymentCollectorLabel(payment, employees) || 'Chưa rõ')}</td>
-        <td style="padding:10px;border-bottom:1px solid #eef2f7;text-align:right;">${escapeHtml(formatCurrency(payment.amount || 0))} đ</td>
-        <td style="padding:10px;border-bottom:1px solid #eef2f7;text-align:right;">${escapeHtml(formatCurrency(payment.appliedAmount || 0))} đ</td>
-      </tr>
-    `).join('');
+  const openDebtChannel = async (channel, message, { attach = false, includeQr = false } = {}) => {
+    if (channel === 'phone') {
+      if (!phone) throw new Error('Khách hàng chưa có số điện thoại.');
+      window.location.href = 'tel:' + phone;
+      return 'Đã mở trình gọi điện.';
+    }
+    if (attach || includeQr) {
+      const data = getStatement();
+      return exportStatement({ ...data, qrUrl: includeQr ? data.qrUrl : '' }, 'pdf', channel, message);
+    }
+    if (channel === 'sms') {
+      if (!phone) throw new Error('Khách hàng chưa có số điện thoại.');
+      const separator = /iPhone|iPad|iPod/i.test(navigator.userAgent) ? '&' : '?';
+      window.location.href = 'sms:' + phone + separator + 'body=' + encodeURIComponent(message);
+      return 'Đã mở tin nhắn để bạn kiểm tra và gửi.';
+    }
+    const groupLink = String(selectedCustomer.zaloGroupLink || '').trim();
+    if (/^https:\/\/zalo\.me\/[a-z0-9_/-]+$/i.test(groupLink) && await copyTextToClipboard(message)) {
+      window.location.href = groupLink;
+      return 'Đã sao chép tin nhắn để dán vào Zalo.';
+    }
+    const result = await shareTextContent({ title: 'Nhắc nợ', text: message, dialogTitle: 'Gửi nhắc nợ qua Zalo' });
+    return result.status === 'shared' ? 'Đã mở bảng chia sẻ. Chọn Zalo để gửi.' : result.status === 'copied' ? 'Đã sao chép tin nhắn để dán vào Zalo.' : '';
+  };
 
-    return `
-      <!doctype html>
-      <html lang="vi">
-        <head>
-          <meta charset="utf-8" />
-          <title>${escapeHtml(customer?.name || 'Công nợ khách hàng')}</title>
-        </head>
-        <body style="font-family: Arial, sans-serif; background:#f3f4f6; padding:24px; color:#111827;">
-          <div style="max-width:860px; margin:0 auto; background:#ffffff; border-radius:20px; padding:24px; border:1px solid #e5e7eb;">
-            <h1 style="margin:0 0 8px; font-size:28px;">Thông báo công nợ</h1>
-            <p style="margin:0 0 16px; color:#6b7280;">Khách hàng: ${escapeHtml(customer?.name || 'Khách hàng')} • Cập nhật: ${escapeHtml(formatDateTimeLabel(new Date()))}</p>
-            <div style="margin-top:20px; background:#f9fafb; border-radius:16px; padding:16px;">
-              <p style="margin:0 0 8px;">Tổng doanh thu: <strong>${escapeHtml(formatCurrency(ledger?.totalRevenue || 0))} đ</strong></p>
-              <p style="margin:0 0 8px;">Đã thanh toán: <strong>${escapeHtml(formatCurrency(ledger?.totalPaid || 0))} đ</strong></p>
-              <p style="margin:0 0 8px;">Còn nợ hiện tại: <strong>${escapeHtml(formatCurrency(ledger?.currentDebt || 0))} đ</strong></p>
-              <p style="margin:0;">Nợ khách: <strong>${escapeHtml(formatCurrency(ledger?.creditBalance || 0))} đ</strong></p>
-            </div>
-            <h2 style="margin:24px 0 12px; font-size:18px;">Đơn hàng và công nợ</h2>
-            <table style="width:100%; border-collapse:collapse;">
-              <thead style="background:#f9fafb;">
-                <tr>
-                  <th style="padding:10px;text-align:left;">Mã đơn</th>
-                  <th style="padding:10px;text-align:left;">Ngày</th>
-                  <th style="padding:10px;text-align:right;">Tổng đơn</th>
-                  <th style="padding:10px;text-align:right;">Còn nợ</th>
-                </tr>
-              </thead>
-              <tbody>${orderRows || '<tr><td colspan="4" style="padding:12px;text-align:center;color:#6b7280;">Chưa có đơn hàng nào</td></tr>'}</tbody>
-            </table>
-            <h2 style="margin:24px 0 12px; font-size:18px;">Lịch sử thanh toán</h2>
-            <table style="width:100%; border-collapse:collapse;">
-              <thead style="background:#f9fafb;">
-                <tr>
-                  <th style="padding:10px;text-align:left;">Ngày</th>
-                  <th style="padding:10px;text-align:left;">Phương thức</th>
-                  <th style="padding:10px;text-align:left;">Người thu</th>
-                  <th style="padding:10px;text-align:right;">Số tiền thu</th>
-                  <th style="padding:10px;text-align:right;">Đã trừ nợ</th>
-                </tr>
-              </thead>
-              <tbody>${paymentRows || '<tr><td colspan="5" style="padding:12px;text-align:center;color:#6b7280;">Chưa có khoản thu nào</td></tr>'}</tbody>
-            </table>
+  const scheduleReminder = async ({ at, channel }) => {
+    const when = new Date(at);
+    if (!Number.isFinite(when.getTime()) || when.getTime() <= Date.now()) throw new Error('Hãy chọn giờ nhắc trong tương lai.');
+    const medium = channel === 'phone' ? 'gọi điện' : channel === 'sms' ? 'SMS' : 'Zalo';
+    if (isNativeRuntime()) {
+      if (await requestSystemNotificationPermission({ forcePrompt: true }) !== 'granted') throw new Error('Cần bật thông báo để lưu lịch nhắc.');
+      await LocalNotifications.schedule({ notifications: [{
+        id: buildSystemNotificationId('debt-reminder-' + selectedCustomer.companyId + '-' + selectedCustomer.id + '-' + at),
+        title: ('Nhắc nợ ' + selectedCustomer.name).slice(0, 100),
+        body: 'Mở Sổ nợ để kiểm tra số dư và liên hệ qua ' + medium + '.',
+        schedule: { at: when },
+      }] });
+      return 'Đã đặt lịch nhắc bạn kiểm tra công nợ và liên hệ khách.';
+    }
+    const stamp = date => date.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+    const calendarName = String(selectedCustomer.name || 'khách hàng').slice(0, 120)
+      .replaceAll('\\', '\\\\').replace(/[\r\n]+/g, ' ').replace(/[;,]/g, '\\$&');
+    const calendar = [
+      'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//HD Manager//So no//VI', 'BEGIN:VEVENT',
+      'UID:' + crypto.randomUUID() + '@hdconnect.net', 'DTSTAMP:' + stamp(new Date()), 'DTSTART:' + stamp(when),
+      'DTEND:' + stamp(new Date(when.getTime() + 600000)), 'SUMMARY:Nhắc nợ ' + calendarName,
+      'DESCRIPTION:Mở HD Manager để xem công nợ mới nhất trước khi liên hệ.',
+      'BEGIN:VALARM', 'TRIGGER:PT0S', 'ACTION:DISPLAY', 'DESCRIPTION:Kiểm tra và nhắc nợ', 'END:VALARM',
+      'END:VEVENT', 'END:VCALENDAR',
+    ].join('\r\n');
+    const result = await saveContentFile('hen-nhac-no.ics', calendar, 'text/calendar;charset=utf-8');
+    if (result.status === 'unsupported') throw new Error('Thiết bị chưa tải được lịch nhắc.');
+    return 'Đã tải lịch nhắc. Mở tệp .ics để thêm vào lịch của bạn.';
+  };
+
+  const downloadDebtHistory = async (rows) => {
+    const csvValue = value => {
+      const text = String(value ?? '');
+      return '"' + (/^[=+@-]/.test(text) ? "'" : '') + text.replaceAll('"', '""') + '"';
+    };
+    const content = [
+      ['Ngày', 'Giờ', 'Số tiền', 'Hình thức', 'Người thu', 'Đơn đã trừ'],
+      ...rows.map(row => [row.dateLabel, row.time, row.amount, row.method, row.collector, row.orders]),
+    ].map(row => row.map(csvValue).join(',')).join('\r\n');
+    const result = await saveContentFile('lich-su-thu-' + getTodayString() + '.csv', '\uFEFF' + content, 'text/csv;charset=utf-8');
+    return result.status === 'unsupported' ? 'Thiết bị chưa lưu được danh sách phiếu.' : 'Đã lưu lịch sử thu theo bộ lọc.';
+  };
+
+  const debtReadOnly = !sourceFresh && <p className="hd-ledger-readonly" role="status">Đang đối chiếu công nợ. Chức năng ghi nhận tạm khóa.</p>;
+  const dateFields = <>
+    <label className="hd-ledger-caption" htmlFor="hd-ledger-filter-period">Thời gian</label>
+    <select id="hd-ledger-filter-period" className="hd-ledger-field" value={debtDateFilterMode} onChange={event => setDebtDateFilterMode(event.target.value)}>
+      <option value="all">Tất cả thời gian</option><option value="day">Một ngày</option><option value="month">Một tháng</option>
+      <option value="year">Một năm</option><option value="custom">Khoảng ngày</option>
+    </select>
+    {debtDateFilterMode === 'day' && <input aria-label="Chọn ngày" className="hd-ledger-field" type="date" value={debtFilterDate} onChange={event => setDebtFilterDate(event.target.value)} />}
+    {debtDateFilterMode === 'month' && <input aria-label="Chọn tháng" className="hd-ledger-field" type="month" value={debtFilterMonth} onChange={event => setDebtFilterMonth(event.target.value)} />}
+    {debtDateFilterMode === 'year' && <select aria-label="Chọn năm" className="hd-ledger-field" value={debtFilterYear} onChange={event => setDebtFilterYear(event.target.value)}>
+      {debtFilterYears.map(year => <option key={year}>{year}</option>)}
+    </select>}
+    {debtDateFilterMode === 'custom' && <div className="hd-ledger-date-fields">
+      <label>Từ ngày<input type="date" className="hd-ledger-field" value={debtCustomStartDate} onChange={event => setDebtCustomStartDate(event.target.value)} /></label>
+      <label>Đến ngày<input type="date" className="hd-ledger-field" value={debtCustomEndDate} onChange={event => setDebtCustomEndDate(event.target.value)} /></label>
+    </div>}
+  </>;
+
+  const filterSheet = showFilterPanel && (
+    <div className="hd-ledger-sheet-backdrop" onClick={() => setShowFilterPanel(false)}>
+      <section className="hd-ledger-sheet" role="dialog" aria-modal="true" aria-labelledby="ledger-filters" onClick={event => event.stopPropagation()}>
+        <div className="hd-ledger-sheet-grip" aria-hidden="true" />
+        <div className="hd-ledger-heading-line"><h3 id="ledger-filters">Bộ lọc</h3>
+          <button type="button" onClick={resetDebtFilters}>Đặt lại</button></div>
+        {!selectedCustomer && <>
+          <p className="hd-ledger-caption">Công nợ</p>
+          <DebtSegments label="Loại công nợ" value={debtViewFilter} onChange={selectDebtViewFilter}
+            options={[[ 'debt', 'Cần thu ' + debtOverviewSummary.debtCustomerCount ], [ 'credit', 'Nợ khách ' + debtOverviewSummary.creditCustomerCount ], [ 'all', 'Tất cả' ]]} />
+          <p className="hd-ledger-caption">Sắp xếp</p>
+          <div className="hd-ledger-pills">
+            {[[ 'latest', 'Mới nhất' ], [ 'debt_desc', 'Nợ nhiều nhất' ], [ 'debt_asc', 'Nợ ít nhất' ], [ 'name', 'Tên A–Z' ]].map(([key, label]) => (
+              <button type="button" className="hd-ledger-pill" key={key} aria-pressed={debtTransactionSort === key} onClick={() => setDebtTransactionSort(key)}>{label}</button>
+            ))}
           </div>
-        </body>
-      </html>
-    `;
-  };
+          <label className="hd-ledger-caption" htmlFor="hd-ledger-sales">Nhân viên kinh doanh</label>
+          <select className="hd-ledger-field" id="hd-ledger-sales" value={debtSalesEmpId} onChange={event => setDebtSalesEmpId(event.target.value)}>
+            <option value="all">Tất cả NVKD</option>
+            {debtManagerOptions.map(emp => <option key={emp.id} value={emp.id}>{emp.name || emp.phone || 'Nhân viên'}</option>)}
+          </select>
+          <label className="hd-ledger-flag">Chỉ khách vượt hạn mức<input type="checkbox" checked={debtLimitOnly} disabled={debtViewFilter === 'credit'} onChange={event => setDebtLimitOnly(event.target.checked)} /></label>
+          <details><summary className="hd-ledger-muted">Lọc theo thời gian</summary>{dateFields}</details>
+        </>}
+        {selectedCustomer && <>
+          {dateFields}
+          <p className="hd-ledger-caption">Thứ tự đơn hàng</p>
+          <DebtSegments label="Thứ tự đơn hàng" options={[[ 'latest', 'Mới nhất' ], [ 'oldest', 'Cũ nhất' ]]}
+            value={debtDetailSort} onChange={setDebtDetailSort} />
+        </>}
+        <button type="button" className="hd-ledger-primary" onClick={() => setShowFilterPanel(false)}>
+          {selectedCustomer ? 'Xem đơn hàng' : 'Xem ' + filteredCustomers.length + ' khách'}
+        </button>
+      </section>
+    </div>
+  );
 
-  const handleShareDebt = async (channel = 'native') => {
-    if (!selectedCustomer) return;
-    const result = await shareTextContent({
-      title: `Công nợ - ${selectedCustomer.name || 'Khách hàng'}`,
-      text: buildDebtShareText(selectedCustomer),
-      dialogTitle: channel === 'native' ? 'Chia sẻ công nợ' : `Chia sẻ qua ${getShareChannelLabel(channel)}`
-    });
-    setDebtShareStatus(resolveDebtShareStatusMessage(result, channel));
-  };
-
-  const handleCopyDebt = async () => {
-    if (!selectedCustomer) return;
-    const copied = await copyTextToClipboard(buildDebtShareText(selectedCustomer));
-    setDebtShareStatus(copied ? 'Đã sao chép thông tin công nợ. Bạn có thể dán vào Zalo, Facebook, Messenger hoặc email.' : 'Không thể sao chép thông tin công nợ trên thiết bị này.');
-  };
-
-  const handleDownloadDebt = async () => {
-    if (!selectedCustomer) return;
-    const safeName = (selectedCustomer.name || 'khach-hang').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'khach-hang';
-    const result = await saveContentFile(`cong-no-${safeName}.html`, buildDebtShareHtml(selectedCustomer), 'text/html;charset=utf-8');
-    if (result.status === 'saved') {
-      setDebtShareStatus('Đã lưu file công nợ vào bộ nhớ máy để bạn xem lại hoặc gửi tiếp cho khách.');
-      return;
-    }
-    if (result.status === 'downloaded') {
-      setDebtShareStatus('Đã tải file công nợ về máy để bạn lưu hoặc gửi tiếp cho khách.');
-      return;
-    }
-    setDebtShareStatus('Không thể lưu file trên thiết bị này. Bạn vẫn có thể dùng nút chia sẻ hoặc sao chép.');
-  };
+  if (selectedCustomer && debtTool) {
+    if (!selectedCustomerLive) return <div className="hd-ledger">{debtReadOnly}</div>;
+    const routes = { history: DebtHistoryView, share: DebtShareView, remind: DebtReminderView };
+    const Screen = routes[debtTool];
+    const canCancel = row => cancellableDebtPayments.has(row.id);
+    const onCancel = async row => {
+      if (!canCancel(row)) throw new Error('Phiếu thu này cần được xử lý trong Thu chi.');
+      await onDeletePayment(row.id);
+    };
+    return <div ref={debtPageRef} className="hd-ledger" data-debt-screen={debtTool} data-hd-essential-data-ready="true">
+      <React.Suspense fallback={<p className="hd-ledger-empty" role="status">Đang mở…</p>}>
+        <Screen key={selectedCustomer.id + debtTool} customer={selectedCustomer} today={getTodayString()} onBack={closeDebtTool}
+          getStatement={getStatement} exportStatement={exportStatement}
+          copyLink={async () => await copyTextToClipboard(portalUrl) ? 'Đã sao chép link để khách đăng nhập xem công nợ.' : 'Không sao chép được link.'}
+          openChannel={openDebtChannel} buildReminder={buildReminder} scheduleReminder={scheduleReminder} validQr={Boolean(debtQrUrl)} portalUrl={portalUrl}
+          rows={debtHistoryRows} onDownload={downloadDebtHistory} canCancel={canCancel} onCancel={onCancel} />
+      </React.Suspense>
+    </div>;
+  }
 
   if (selectedCustomer) {
     const { ledger } = selectedCustomer;
     const canCollectTotalDebt = canRecordCustomerPayment && ledger.currentDebt > 0 && !(ledger.creditBalance > 0);
     const debtOrdersInRange = (ledger.orders || []).filter(order => {
+      if (debtOrderTab === 'open' && !(order.outstandingAmount > 0)) return false;
+      if (debtOrderTab === 'paid' && order.outstandingAmount > 0) return false;
       if (!debtDateRange) return true;
-      const orderDateKey = getDateKeyFromAnyValue(order.date || order.createdAt || order.updatedAt || getEntityTimestamp(order));
-      return orderDateKey >= debtDateRange.start && orderDateKey <= debtDateRange.end;
+      const dateKey = getDateKeyFromAnyValue(order.date || order.createdAt);
+      return dateKey >= debtDateRange.start && dateKey <= debtDateRange.end;
     });
-    const displayDebtOrders = debtTransactionSort === 'oldest'
-      ? [...debtOrdersInRange].sort(compareLedgerItems)
-      : sortLedgerOrdersNewestFirst(debtOrdersInRange);
-    const paymentLookup = new Map((ledger.payments || []).map(payment => [payment.id, payment]));
-    const creditPayments = (ledger.payments || []).filter(payment => (payment.overpaidAmount || 0) > 0);
-    const paymentTargetOrder = paymentTargetOrderId
-      ? (ledger.orders || []).find(order => order.id === paymentTargetOrderId)
-      : null;
-
-    return (
-      <div className="premium-data-module premium-debt-module premium-debt-detail space-y-4 animate-in fade-in pb-16" data-hd-essential-data-ready="true">
-        {!sourceFresh&&<p role="status" className="text-xs text-slate-600">Bản đã đối chiếu · Đang xác minh cập nhật ở nền. Chỉ đọc cho đến khi đối chiếu hoàn tất.</p>}
-        {debtPaymentStatus && !showPaymentModal && <p role="status" className="text-sm text-slate-600">{debtPaymentStatus}</p>}
-        <div className="hd-debt-customer-overview bg-white p-5 rounded-2xl shadow-sm border border-gray-100">
-          <div className="hd-debt-customer-identity flex items-start justify-between gap-3">
-            <div className="hd-debt-customer-name">
-              <span className="hd-debt-customer-mark" aria-hidden="true">{getInitials(selectedCustomer.name)}</span>
-              <h2 className="font-bold text-xl text-gray-800">{selectedCustomer.name}</h2>
-              <p className="text-sm text-gray-500 mt-1">{selectedCustomer.phone || 'Chưa có số điện thoại'} • {selectedCustomer.managerName}</p>
-              <p className="text-sm text-gray-500 mt-1">{selectedCustomer.address || 'Chưa có địa chỉ'}</p>
-            </div>
-            <button type="button" disabled={!ledger.creditBalance} onClick={() => { setSelectedCustomerId(null); setDebtViewFilter('credit'); setSearchKeyword(''); setDebtDateFilterMode('all'); }} className={`px-3 py-2 rounded-xl text-right min-w-[132px] ${ledger.currentDebt > 0 ? 'bg-red-50 text-red-600' : ledger.creditBalance > 0 ? 'bg-blue-50 text-blue-600' : 'bg-emerald-50 text-emerald-600'}`}>
-              <p className="text-[10px] font-bold uppercase tracking-wide">{ledger.currentDebt > 0 ? 'Còn phải thu' : ledger.creditBalance > 0 ? 'Nợ khách' : 'Đã cân bằng'}</p>
-              <p className="text-lg font-black">{formatCurrency(ledger.currentDebt > 0 ? ledger.currentDebt : ledger.creditBalance)} đ</p>
-            </button>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3 mt-4">
-            <div className="bg-white border border-gray-100 rounded-xl p-3">
-              <p className="text-[10px] uppercase font-bold text-gray-500 mb-1">Tổng doanh thu</p>
-              <p className="text-lg font-black text-gray-800">{formatCurrency(ledger.totalRevenue)} đ</p>
-            </div>
-            <div className="bg-white border border-gray-100 rounded-xl p-3">
-              <p className="text-[10px] uppercase font-bold text-gray-500 mb-1">Đã thanh toán</p>
-              <p className="text-lg font-black text-emerald-600">{formatCurrency(ledger.totalPaid)} đ</p>
-            </div>
-          </div>
-
+    const displayDebtOrders = debtDetailSort === 'oldest'
+      ? [...debtOrdersInRange].sort(compareLedgerItems) : sortLedgerOrdersNewestFirst(debtOrdersInRange);
+    const orderTabs = { open: 'Còn nợ', paid: 'Đã thu đủ', all: 'Tất cả' };
+    const orderTabLabel = orderTabs[debtOrderTab];
+    const orderCountLabel = debtOrderTab === 'all' ? 'đơn' : 'đơn ' + orderTabLabel.toLowerCase();
+    const paymentTargetOrder = paymentTargetOrderId ? ledger.orders.find(order => order.id === paymentTargetOrderId) : null;
+    const repayment = ledger.creditBalance > 0;
+    const paymentLabel = repayment ? 'Ghi nhận khoản chi trả nợ' : canCollectTotalDebt ? 'Thu nợ tổng' : 'Ghi nhận khoản thu';
+    const canPay = sourceFresh && Boolean(selectedCustomerLive) && (repayment ? canRecordRepayment : canRecordCustomerPayment);
+    return <div ref={debtPageRef} className="hd-ledger premium-debt-detail" data-debt-screen="detail" data-hd-essential-data-ready="true">
+      <DebtCustomerHeader customer={selectedCustomer} onBack={() => setSelectedCustomerId(null)} phone={phone}
+        onOpenProfile={onOpenCustomerProfile && (() => onOpenCustomerProfile(selectedCustomer.id))}
+        onOpenDebtLimit={onOpenCustomerDebtLimit && (() => onOpenCustomerDebtLimit(selectedCustomer.id))}
+        directionsUrl={buildCustomerDirectionsUrl(selectedCustomer)} onRemind={canSendDebtReminder && ledger.currentDebt > 0 ? () => setDebtTool('remind') : undefined}
+        onShare={() => setDebtTool('share')} onHistory={() => setDebtTool('history')} />
+      <div className="hd-ledger-body hd-ledger-detail-body">
+        {debtReadOnly}
+        {debtPaymentStatus && !showPaymentModal && <p role="status" className="hd-ledger-muted">{debtPaymentStatus}</p>}
+        <div className="hd-ledger-segment-line">
+          <DebtSegments label="Trạng thái đơn hàng" options={Object.entries(orderTabs)}
+            value={debtOrderTab} onChange={value => { setDebtOrderTab(value); setDebtOrderLimit(24); }} />
+          <DebtFilterButton onClick={() => setShowFilterPanel(true)} label="Lọc đơn hàng" list />
         </div>
-
-        <div className="hd-debt-detail-share" data-debt-actions="true">
-          {canCollectTotalDebt && (
-            <button type="button" onClick={() => openPaymentModal()} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-800">
-              <Wallet size={16} aria-hidden="true" /> Thu nợ tổng
-            </button>
-          )}
-          <DebtBalanceShareButton key={selectedCustomer.id} customer={selectedCustomer} shareText={shareTextContent} />
+        <div className="hd-ledger-orders-heading"><span>{displayDebtOrders.length} {orderCountLabel}</span><span>{orderTabLabel}</span></div>
+        <div className="hd-ledger-orders">
+          {!displayDebtOrders.length && <p className="hd-ledger-empty">Không có đơn hàng theo bộ lọc này.</p>}
+          {displayDebtOrders.slice(0, debtOrderLimit).map(order => <DebtOrderCard key={order.id} order={order}
+            code={getLedgerOrderDisplayCode(order)} dateLabel={formatDateLabel(order.date || order.createdAt)}
+            canCollect={canPay && canRecordCustomerPayment} onCollect={openPaymentModal} />)}
         </div>
-
-        {selectedCustomer.debtLimitStatus?.enabled && (
-          <div className={`hd-debt-limit-notice rounded-2xl border px-4 py-3 ${
-            selectedCustomer.debtLimitStatus.exceeded
-              ? 'border-rose-200 bg-rose-50 text-rose-700'
-              : 'border-emerald-100 bg-emerald-50 text-emerald-700'
-          }`}>
-            <p className="text-[11px] font-black uppercase tracking-wide">{selectedCustomer.debtLimitStatus.exceeded ? 'Vượt hạn mức công nợ' : 'Hạn mức công nợ'}</p>
-            <p className="mt-1 text-sm font-bold leading-5">{selectedCustomer.debtLimitStatus.message}</p>
-          </div>
-        )}
-
-        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-          <div className="px-4 py-3 border-b border-gray-100 flex items-center justify-between gap-3">
-            <div>
-              <h3 className="font-bold text-gray-800">Đơn hàng, công nợ và thu tiền</h3>
-              <p className="text-[11px] text-gray-400 mt-0.5">Khoản thu được gộp ngay trong từng đơn để dễ đối soát.</p>
-            </div>
-            <span className="shrink-0 text-xs text-gray-400">{displayDebtOrders.length} đơn</span>
-          </div>
-          <div className="divide-y divide-gray-50">
-            {displayDebtOrders.length === 0 && <p className="p-4 text-center text-sm text-gray-400">Khách hàng này chưa có đơn hàng.</p>}
-            {displayDebtOrders.map(order => {
-              const orderPaymentAllocations = (order.allocations || [])
-                .map(allocation => ({
-                  ...allocation,
-                  payment: paymentLookup.get(allocation.paymentId)
-                }))
-                .filter(allocation => allocation.amount > 0);
-
-              return (
-                <div key={order.id} className="p-4">
-                  <div className="space-y-2.5">
-                    <div className="flex items-center justify-between gap-3">
-                      <div className="min-w-0">
-                        <h4 className="truncate font-black text-gray-800">{getLedgerOrderDisplayCode(order)}</h4>
-                        <p className="mt-0.5 text-xs font-semibold text-gray-500">{new Date(order.date).toLocaleDateString('vi-VN')}</p>
-                      </div>
-                      {canRecordCustomerPayment && order.outstandingAmount > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => openPaymentModal(order)}
-                          className="shrink-0 inline-flex items-center justify-center gap-1 rounded-xl bg-blue-600 px-3 py-2 text-[11px] font-black text-white shadow-sm active:scale-[0.98]"
-                        >
-                          <Wallet size={13} /> Thu nợ
-                        </button>
-                      )}
-                    </div>
-                    <div className="grid grid-cols-3 gap-1.5 text-center text-[10px] leading-tight">
-                      <div className="flex min-h-[58px] flex-col items-center justify-center rounded-xl bg-gray-50 px-1.5 py-2">
-                        <p className="font-black uppercase text-gray-400">Số tiền</p>
-                        <p className="mt-1 break-all font-black text-gray-800">{formatCurrency(order.amount)} đ</p>
-                      </div>
-                      <div className="flex min-h-[58px] flex-col items-center justify-center rounded-xl bg-emerald-50 px-1.5 py-2">
-                        <p className="font-black uppercase text-emerald-500">Đã thu</p>
-                        <p className="mt-1 break-all font-black text-emerald-700">{formatCurrency(order.appliedAmount || 0)} đ</p>
-                      </div>
-                      <div className={`flex min-h-[58px] flex-col items-center justify-center rounded-xl px-1.5 py-2 ${order.outstandingAmount > 0 ? 'bg-red-50 text-red-600' : 'bg-emerald-50 text-emerald-700'}`}>
-                        <p className="font-black uppercase">{order.outstandingAmount > 0 ? 'Còn nợ' : 'Hết nợ'}</p>
-                        <p className="mt-1 break-all font-black">{order.outstandingAmount > 0 ? `${formatCurrency(order.outstandingAmount)} đ` : '0 đ'}</p>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="mt-3 rounded-2xl bg-slate-50 px-3 py-2">
-                    {orderPaymentAllocations.length > 0 ? (
-                      <div className="space-y-1.5">
-                        {orderPaymentAllocations.map((allocation, index) => {
-                          const collectorLabel = getPaymentCollectorLabel(allocation.payment || {}, employees);
-                          return (
-                            <div key={`${order.id}_${allocation.paymentId || index}`} className="flex items-center justify-between gap-2 text-[11px]">
-                              <span className="min-w-0 truncate font-semibold text-slate-500">
-                                Thu {formatDateLabel(getPaymentDateKey(allocation.payment || {}) || allocation.date)} • {getPaymentMethodLabel(allocation.payment || {})}{collectorLabel ? ` • ${collectorLabel}` : ''}
-                              </span>
-                              <span className="shrink-0 font-black text-emerald-600">+{formatCurrency(allocation.amount)} đ</span>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    ) : (
-                      <p className="text-[11px] font-semibold text-slate-400">Chưa có khoản thu gắn với đơn này.</p>
-                    )}
-                    <div className="flex flex-wrap gap-2 mt-2">
-                      {order.creditApplied > 0 && <span className="text-[11px] px-2 py-1 rounded-full font-bold bg-blue-50 text-blue-600">Đã trừ từ tiền dư {formatCurrency(order.creditApplied)} đ</span>}
-                      {order.appliedAmount > order.creditApplied && <span className="text-[11px] px-2 py-1 rounded-full font-bold bg-emerald-50 text-emerald-600">Đã thanh toán {formatCurrency(order.appliedAmount)} đ</span>}
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-            {creditPayments.length > 0 && (
-              <div className="bg-blue-50/60 p-4">
-                <p className="text-xs font-black uppercase tracking-wide text-blue-700">Tiền dư / khoản thu chưa trừ đơn</p>
-                <div className="mt-2 space-y-1.5">
-                  {creditPayments.map(payment => {
-                    const collectorLabel = getPaymentCollectorLabel(payment, employees);
-                    return (
-                      <div key={payment.id} className="flex items-center justify-between gap-2 text-xs">
-                        <span className="min-w-0 truncate font-semibold text-blue-700">
-                          {formatDateLabel(getPaymentDateKey(payment) || payment.date)} • {getPaymentMethodLabel(payment)}{collectorLabel ? ` • ${collectorLabel}` : ''} • {getPaymentSourceLabel(payment)}
-                        </span>
-                        <span className="shrink-0 font-black text-blue-700">+{formatCurrency(payment.overpaidAmount || 0)} đ</span>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-
-        <div className="hidden">
-        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-          <div className="px-4 py-3 border-b border-gray-100 flex items-center justify-between">
-            <h3 className="font-bold text-gray-800">Đơn hàng và công nợ</h3>
-            <span className="text-xs text-gray-400">{displayDebtOrders.length} đơn</span>
-          </div>
-          <div className="divide-y divide-gray-50">
-            {displayDebtOrders.length === 0 && <p className="p-4 text-center text-sm text-gray-400">Khách hàng này chưa có đơn hàng.</p>}
-            {displayDebtOrders.map(order => (
-              <div key={order.id} className="p-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <h4 className="font-bold text-gray-800">{getLedgerOrderDisplayCode(order)}</h4>
-                    <p className="text-xs text-gray-500 mt-1">{new Date(order.date).toLocaleDateString('vi-VN')}</p>
-                  </div>
-                  <div className="text-right">
-                    <p className="font-black text-gray-800">{formatCurrency(order.amount)} đ</p>
-                    <p className={`text-[11px] mt-1 font-bold ${order.outstandingAmount > 0 ? 'text-red-600' : 'text-emerald-600'}`}>{order.outstandingAmount > 0 ? `Còn nợ ${formatCurrency(order.outstandingAmount)} đ` : 'Đã thanh toán hết'}</p>
-                  </div>
-                </div>
-                <div className="flex flex-wrap gap-2 mt-2">
-                  {order.creditApplied > 0 && <span className="text-[11px] px-2 py-1 rounded-full font-bold bg-blue-50 text-blue-600">Đã trừ từ tiền dư {formatCurrency(order.creditApplied)} đ</span>}
-                  {order.appliedAmount > order.creditApplied && <span className="text-[11px] px-2 py-1 rounded-full font-bold bg-emerald-50 text-emerald-600">Đã thanh toán {formatCurrency(order.appliedAmount)} đ</span>}
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-          <div className="px-4 py-3 border-b border-gray-100 flex items-center justify-between">
-            <h3 className="font-bold text-gray-800">Lịch sử thu tiền</h3>
-            <span className="text-xs text-gray-400">{ledger.payments.length} lần thu</span>
-          </div>
-          <div className="divide-y divide-gray-50">
-            {ledger.payments.length === 0 && <p className="p-4 text-center text-sm text-gray-400">Chưa có khoản thu nào.</p>}
-            {ledger.payments.map(payment => (
-              <div key={payment.id} className="p-4 relative">
-                {canDeleteDebtRecord && onDeletePayment && (
-                  <button disabled={!sourceFresh} onClick={async() => { if (!sourceFresh||!window.confirm('Xóa phiếu thu này?')) return;try{await onDeletePayment(payment.id);}catch(error){setDebtPaymentStatus(getFriendlyFirebaseErrorMessage(error,'Không thể xóa phiếu thu.'));} }} className="absolute top-3 right-3 text-gray-300 hover:text-red-500">
-                    <Trash2 size={14} />
-                  </button>
-                )}
-                <div className="pr-6">
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <p className="font-semibold text-gray-800">{payment.note || 'Thu công nợ'}</p>
-                      <p className="text-xs text-gray-500 mt-1">{formatDateLabel(getPaymentDateKey(payment) || payment.date)} • {getPaymentMethodLabel(payment)} • {getPaymentSourceLabel(payment)}</p>
-                    </div>
-                    <p className="font-black text-emerald-600">+{formatCurrency(payment.amount)} đ</p>
-                  </div>
-                  <div className="flex flex-wrap gap-2 mt-2">
-                    <span className="text-[11px] px-2 py-1 rounded-full font-bold bg-emerald-50 text-emerald-600">Đã trừ nợ {formatCurrency(payment.appliedAmount || 0)} đ</span>
-                    {(payment.overpaidAmount || 0) > 0 && <span className="text-[11px] px-2 py-1 rounded-full font-bold bg-blue-50 text-blue-600">Khách dư {formatCurrency(payment.overpaidAmount)} đ</span>}
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        </div>
-
-        {(ledger.repayments || []).length > 0 && (
-          <section className="border-t border-gray-200 py-4" aria-label="Lịch sử chi trả nợ">
-            <h3 className="font-bold text-gray-800">Chi trả nợ khách hàng</h3>
-            {ledger.repayments.map(item => <div key={item.id} className="flex justify-between gap-3 border-b border-gray-100 py-3 text-sm">
-              <span>{formatDateLabel(item.date)} · {item.method}<br />{item.paidByName}</span>
-              <strong className="text-orange-700">-{formatCurrency(item.amount)} đ</strong>
-            </div>)}
-          </section>
-        )}
-
-        {!canCollectTotalDebt && (
-          <div className="hd-template-sticky-actions hd-debt-detail-footer">
-            {(ledger.creditBalance > 0 ? canRecordRepayment : canRecordCustomerPayment) ? (
-              <button type="button" onClick={() => openPaymentModal()} className="min-h-12 min-w-0 px-3 py-2 rounded-lg text-sm font-bold text-white flex justify-center items-center gap-2 bg-blue-600 hover:bg-blue-700">
-                <Wallet size={18} className="shrink-0"/> <span>{ledger.creditBalance > 0 ? 'Ghi nhận khoản chi trả nợ' : 'Ghi nhận khoản thu'}</span>
-              </button>
-            ) : (
-              <div className="min-w-0 bg-blue-50 border border-blue-100 text-blue-700 rounded-lg p-3 text-sm leading-relaxed">
-                {ledger.creditBalance > 0 ? 'Tài khoản này chưa được cấp quyền ghi nhận khoản chi. Hãy báo kế toán hoặc chủ doanh nghiệp xác nhận.' : 'Tài khoản này chưa được cấp quyền ghi nhận thu nợ. Nếu đã nhận tiền, hãy báo kế toán hoặc chủ doanh nghiệp xác nhận trên hệ thống.'}
-              </div>
-            )}
-          </div>
-        )}
-
-        {showPaymentModal && (newPayment.kind === 'repayment' ? canRecordRepayment : canRecordCustomerPayment) && (
-          <DebtPaymentDialog
-            heading={newPayment.kind === 'repayment' ? 'Ghi nhận khoản chi trả nợ' : paymentTargetOrder ? 'Thu nợ đơn hàng' : canCollectTotalDebt ? 'Thu nợ tổng' : 'Ghi nhận thanh toán'}
-            detail={paymentTargetOrder
-              ? `${getLedgerOrderDisplayCode(paymentTargetOrder)} • Còn nợ ${formatCurrency(paymentTargetOrder.outstandingAmount || 0)} đ`
-              : newPayment.kind === 'receipt' && canCollectTotalDebt ? `Còn phải thu ${formatCurrency(ledger.currentDebt)} đ` : ''}
-            payment={newPayment} onChange={setNewPayment} onSubmit={handlePaymentSubmit} onClose={resetPaymentDraft}
-            saving={isSavingDebtPayment} ready={sourceFresh} status={debtPaymentStatus}
-            collectorName={employee?.name || employee?.displayName} formatAmount={formatInputCurrency} parseAmount={parseInputCurrency}
-          />
-        )}
+        {displayDebtOrders.length > debtOrderLimit && <button type="button" className="hd-ledger-outline hd-ledger-orders-more" onClick={() => setDebtOrderLimit(limit => limit + 24)}>Xem thêm {Math.min(24, displayDebtOrders.length - debtOrderLimit)} đơn</button>}
+        {(ledger.repayments || []).length > 0 && <section className="hd-ledger-panel hd-ledger-history-day" aria-label="Lịch sử chi trả nợ">
+          <h3>Chi trả nợ khách hàng</h3>
+          {ledger.repayments.map(item => <div key={item.id} className="hd-ledger-heading-line">
+            <span>{formatDateLabel(item.date)} · {item.method} · {item.paidByName}</span>
+            <strong>{formatCurrency(item.amount)} đ</strong>
+          </div>)}
+        </section>}
       </div>
-    );
+      <DebtTotalFooter balance={repayment ? ledger.creditBalance : ledger.currentDebt} isRepayment={repayment}
+        hideBalance={canPay && canCollectTotalDebt} actionLabel={paymentLabel} onAction={canPay ? () => openPaymentModal() : undefined} />
+      {filterSheet}
+      {showPaymentModal && (newPayment.kind === 'repayment' ? canRecordRepayment : canRecordCustomerPayment) && (
+        <DebtPaymentDialog
+          heading={newPayment.kind === 'repayment' ? 'Ghi nhận khoản chi trả nợ' : paymentTargetOrder ? 'Thu nợ đơn hàng' : canCollectTotalDebt ? 'Thu nợ tổng' : 'Ghi nhận thanh toán'}
+          detail={paymentTargetOrder
+            ? getLedgerOrderDisplayCode(paymentTargetOrder) + ' · Còn nợ ' + formatCurrency(paymentTargetOrder.outstandingAmount || 0) + ' đ'
+            : newPayment.kind === 'receipt' && canCollectTotalDebt ? 'Còn phải thu ' + formatCurrency(ledger.currentDebt) + ' đ' : ''}
+          payment={newPayment} onChange={setNewPayment} onSubmit={handlePaymentSubmit} onClose={resetPaymentDraft}
+          saving={isSavingDebtPayment} ready={sourceFresh} status={debtPaymentStatus}
+          collectorName={employee?.name || employee?.displayName} formatAmount={formatInputCurrency} parseAmount={parseInputCurrency}
+        />
+      )}
+    </div>;
   }
 
-  return (
-    <div className="premium-data-module premium-debt-module space-y-4 animate-in fade-in pb-16" data-hd-essential-data-ready={!preparedDebtSearch.pending&&!preparedDebtSearch.error?'true':undefined}>
-      {!sourceFresh&&<p role="status" className="text-xs text-slate-600">Bản đã đối chiếu · Đang xác minh cập nhật ở nền. Chỉ đọc cho đến khi đối chiếu hoàn tất.</p>}
-      {(canViewAllDebtRecords || accessibleCustomers.length > 0) && (
-        <div className="hd-debt-overview">
-          <dl className="hd-debt-summary">
-            <div><dt>Khách đang nợ</dt><dd>{formatCurrency(debtOverviewSummary.totalDebt)} đ</dd></div>
-            <div><dt>Công ty đang nợ khách</dt><dd>{formatCurrency(debtOverviewSummary.totalCredit)} đ</dd></div>
-          </dl>
-          <SectionSelector label="Loại công nợ"
-            items={[
-              ['debt', `Cần thu ${debtOverviewSummary.debtCustomerCount}`],
-              ['credit', `Nợ khách ${debtOverviewSummary.creditCustomerCount}`],
-              ['all', 'Tất cả']
-            ]}
-            value={debtViewFilter}
-            onChange={type => {
-              setDebtViewFilter(type);
-              setSearchKeyword('');
-              setDebtDateFilterMode('all');
-            }}
-          />
-          <div className="hd-debt-list-filters" aria-label="Bộ lọc danh sách công nợ">
-            <select aria-label="Sắp xếp công nợ"
-              value={debtTransactionSort}
-              onChange={event => setDebtTransactionSort(event.target.value)}
-              className="min-w-0 rounded-xl border border-gray-200 bg-white px-2 py-3 text-[11px] font-black text-gray-700 outline-none"
-            >
-              <option value="latest">Mới nhất</option>
-              <option value="oldest">Giao dịch cũ</option>
-              <option value="debt_desc">Nợ giảm dần</option>
-              <option value="debt_asc">Nợ tăng dần</option>
-            </select>
-            <select aria-label="Lọc theo nhân viên kinh doanh"
-              value={debtSalesEmpId}
-              onChange={event => setDebtSalesEmpId(event.target.value)}
-              className="min-w-0 rounded-xl border border-gray-200 bg-white px-2 py-3 text-[11px] font-black text-gray-700 outline-none"
-            >
-              <option value="all">Tất cả NVKD</option>
-              {debtManagerOptions.map(emp => (
-                <option key={emp.id} value={emp.id}>{emp.name || emp.phone || 'Nhân viên'}</option>
-              ))}
-            </select>
-            <button type="button" onClick={() => setShowFilterPanel(true)} className="hd-template-secondary">Lọc</button>
-          </div>
-        </div>
-      )}
-
-      {showFilterPanel && (
-        <TemplateSheet title="Lọc và sắp xếp" onClose={() => setShowFilterPanel(false)}>
-          <div className="hd-debt-filter-sheet space-y-3">
-            <div className="hd-debt-filter-category grid grid-cols-3 gap-2">
-              <button type="button" onClick={() => setDebtViewFilter('all')} className={`rounded-xl border px-3 py-3 text-xs font-bold transition-colors ${debtViewFilter === 'all' ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50'}`}>Tất cả</button>
-              <button type="button" onClick={() => setDebtViewFilter('debt')} className={`rounded-xl border px-3 py-3 text-xs font-bold transition-colors ${debtViewFilter === 'debt' ? 'border-rose-200 bg-rose-50 text-rose-700' : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50'}`}>Cần thu</button>
-              <button type="button" onClick={() => setDebtViewFilter('credit')} className={`rounded-xl border px-3 py-3 text-xs font-bold transition-colors ${debtViewFilter === 'credit' ? 'border-blue-200 bg-blue-50 text-blue-700' : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50'}`}>Nợ khách</button>
-            </div>
-            <label className="hd-template-field">
-              <span>Sắp xếp</span>
-              <select aria-label="Sắp xếp công nợ"
-                value={debtTransactionSort}
-                onChange={event => setDebtTransactionSort(event.target.value)}
-                className="min-w-0 rounded-xl border border-gray-200 bg-white px-2 py-3 text-[11px] font-black text-gray-700 outline-none"
-              >
-                <option value="latest">Mới nhất</option>
-                <option value="oldest">Giao dịch cũ</option>
-                <option value="debt_desc">Nợ giảm dần</option>
-                <option value="debt_asc">Nợ tăng dần</option>
-              </select>
-            </label>
-            <label className="hd-template-field">
-              <span>Thời gian</span>
-              <select
-                value={debtDateFilterMode}
-                onChange={event => setDebtDateFilterMode(event.target.value)}
-                className="min-w-0 rounded-xl border border-cyan-100 bg-cyan-50 px-2 py-3 text-[11px] font-black text-cyan-700 outline-none"
-                aria-label="Lọc thời gian sổ nợ"
-              >
-                <option value="all">Ngày / tháng</option>
-                <option value="day">Theo ngày</option>
-                <option value="month">Theo tháng</option>
-                <option value="year">Theo năm</option>
-                <option value="custom">Ngày tự do</option>
-              </select>
-            </label>
-            {debtDateFilterMode !== 'all' && (
-              <div className="rounded-2xl border border-cyan-100 bg-cyan-50/50 p-3">
-                {debtDateFilterMode === 'day' && (
-                  <input
-                    type="date"
-                    value={debtFilterDate}
-                    onChange={event => setDebtFilterDate(event.target.value || getTodayString())}
-                    className="w-full rounded-xl border border-cyan-100 bg-white px-3 py-2.5 text-sm font-bold text-slate-700 outline-none"
-                  />
-                )}
-                {debtDateFilterMode === 'month' && (
-                  <input
-                    type="month"
-                    value={debtFilterMonth}
-                    onChange={event => setDebtFilterMonth(event.target.value || getTodayString().slice(0, 7))}
-                    className="w-full rounded-xl border border-cyan-100 bg-white px-3 py-2.5 text-sm font-bold text-slate-700 outline-none"
-                  />
-                )}
-                {debtDateFilterMode === 'year' && (
-                  <select
-                    value={debtFilterYear}
-                    onChange={event => setDebtFilterYear(event.target.value)}
-                    className="w-full rounded-xl border border-cyan-100 bg-white px-3 py-2.5 text-sm font-bold text-slate-700 outline-none"
-                  >
-                    {debtFilterYears.map(year => <option key={year} value={year}>{year}</option>)}
-                  </select>
-                )}
-                {debtDateFilterMode === 'custom' && (
-                  <div className="grid grid-cols-2 gap-2">
-                    <input
-                      type="date"
-                      value={debtCustomStartDate}
-                      onChange={event => setDebtCustomStartDate(event.target.value)}
-                      className="min-w-0 rounded-xl border border-cyan-100 bg-white px-2 py-2.5 text-xs font-bold text-slate-700 outline-none"
-                      aria-label="Từ ngày"
-                    />
-                    <input
-                      type="date"
-                      value={debtCustomEndDate}
-                      onChange={event => setDebtCustomEndDate(event.target.value)}
-                      className="min-w-0 rounded-xl border border-cyan-100 bg-white px-2 py-2.5 text-xs font-bold text-slate-700 outline-none"
-                      aria-label="Đến ngày"
-                    />
-                  </div>
-                )}
-              </div>
-            )}
-            <label className="hd-template-field">
-              <span>Nhân viên kinh doanh</span>
-              <select aria-label="Lọc theo nhân viên kinh doanh"
-                value={debtSalesEmpId}
-                onChange={event => setDebtSalesEmpId(event.target.value)}
-                className="min-w-0 rounded-xl border border-gray-200 bg-white px-2 py-3 text-[11px] font-black text-gray-700 outline-none"
-              >
-                <option value="all">Tất cả NVKD</option>
-                {debtManagerOptions.map(emp => (
-                  <option key={emp.id} value={emp.id}>{emp.name || emp.phone || 'Nhân viên'}</option>
-                ))}
-              </select>
-            </label>
-            <div className="flex items-center justify-between gap-3">
-              <p className="text-[11px] text-gray-500">Đang hiển thị {filteredCustomers.length} khách phù hợp với bộ lọc hiện tại.</p>
-              <button
-                type="button"
-                onClick={resetDebtFilters}
-                className="shrink-0 rounded-full bg-slate-100 px-3 py-2 text-[11px] font-black text-slate-600"
-              >
-                Đặt lại
-              </button>
-            </div>
-          </div>
-          <button type="button" className="hd-sheet-done" onClick={() => setShowFilterPanel(false)}>Xem kết quả</button>
-        </TemplateSheet>
-      )}
-
-      <div className="min-h-5 text-xs text-slate-500" role={preparedDebtSearch.error?'alert':'status'}>
-        {preparedDebtSearch.error?'Không thể tìm kiếm. Hãy mở lại Sổ nợ để thử lại.':preparedDebtSearch.pending?'Đang tìm kiếm…':''}
+  return <div ref={debtPageRef} className="hd-ledger" data-debt-screen="list" data-hd-essential-data-ready={!preparedDebtSearch.pending&&!preparedDebtSearch.error?'true':undefined}>
+    <DebtDirectoryHeader summary={debtOverviewSummary} onBack={onGoBack} filter={debtViewFilter} onFilter={selectDebtViewFilter} />
+    <div className="hd-ledger-body">
+      {debtReadOnly}
+      <div className="hd-ledger-search">
+        <label><Search size={18} /><input type="search" aria-label="Tìm khách hàng" placeholder="Tìm khách hàng..."
+          value={debtSearchQuery} onChange={event => setSearchKeyword(event.target.value)} /></label>
+        <DebtFilterButton onClick={() => setShowFilterPanel(true)} />
       </div>
-      <fieldset disabled={preparedDebtSearch.pending||Boolean(preparedDebtSearch.error)}
-        aria-busy={preparedDebtSearch.pending}
+      <div className="hd-ledger-heading-line hd-ledger-directory-label"><span>
+        {filteredCustomers.length} {debtViewFilter === 'debt' ? 'khách cần thu' : debtViewFilter === 'credit' ? 'khách công ty còn nợ' : 'khách có công nợ'}
+      </span><span>{debtViewFilter === 'credit' ? 'Công ty nợ khách' : 'Số tiền nợ'}</span></div>
+      {(preparedDebtSearch.pending || preparedDebtSearch.error) && <p className="hd-ledger-muted" role={preparedDebtSearch.error?'alert':'status'}>
+        {preparedDebtSearch.error ? 'Không thể tìm khách hàng. Hãy mở lại Sổ nợ.' : 'Đang tìm kiếm…'}
+      </p>}
+      <fieldset disabled={preparedDebtSearch.pending || Boolean(preparedDebtSearch.error)} aria-busy={preparedDebtSearch.pending}
         data-hd-debt-search-query={!preparedDebtSearch.pending&&!preparedDebtSearch.error?debtSearchQuery:undefined}
-        data-hd-search-retained={Boolean(retainedDebtPage)}
-        onClickCapture={event=>{if(preparedDebtSearch.pending||preparedDebtSearch.error){event.preventDefault();event.stopPropagation();}}}
-        className="m-0 min-w-0 space-y-3 border-0 p-0">
-        {displayedDebtPage.items.map(customer => (
-          <div key={customer.id} onClick={() => openDebtCustomerDetail(customer)} className="hd-debt-dashboard-row hd-render-contained bg-white p-4 rounded-xl shadow-sm border border-gray-50 flex justify-between items-center cursor-pointer hover:bg-gray-50 transition">
-            <span className="hd-debt-row-mark" aria-hidden="true" data-credit={customer.ledger.currentDebt <= 0 || undefined}>{getInitials(customer.name)}</span>
-            <div className="hd-debt-row-identity">
-              <h3 className="font-bold text-gray-800 text-sm">{customer.name}</h3>
-              <span className="text-[10px] text-gray-500 flex items-center mt-1"><MapPin size={10} className="mr-1"/> {customer.address || 'Chưa có địa chỉ'}</span>
-              {customer.debtLimitStatus?.exceeded && (
-                <span className="mt-2 inline-flex rounded-full border border-rose-100 bg-rose-50 px-2 py-1 text-[10px] font-black text-rose-700">
-                  Vượt hạn mức {formatCurrency(customer.debtLimitStatus.overAmount)} đ
-                </span>
-              )}
-            </div>
-            <div className="text-right">
-              {customer.ledger.currentDebt > 0 ? (
-                <>
-                  <span className="block font-bold text-red-500">{formatCurrency(customer.ledger.currentDebt)} đ</span>
-                  <span className="text-[10px] text-gray-400">Cần thu</span>
-                </>
-              ) : (
-                <>
-                  <span className="block font-bold text-blue-500">{formatCurrency(customer.ledger.creditBalance)} đ</span>
-                  <span className="text-[10px] text-gray-400">Nợ khách</span>
-                </>
-              )}
-            </div>
-          </div>
-        ))}
-
-        {!preparedDebtSearch.pending&&!preparedDebtSearch.error&&filteredCustomers.length === 0 && (
-          <div className="bg-white rounded-xl border border-gray-100 p-6 text-center text-sm text-gray-400">
-            {isDriver
-              ? 'Bạn chưa được chủ doanh nghiệp cấp quyền xem công nợ cho khách hàng nào, hoặc các khách đã được cấp hiện không còn công nợ.'
-              : 'Không có khách hàng nào đang nợ hoặc nợ khách theo bộ lọc hiện tại.'}
-          </div>
-        )}
+        data-hd-search-retained={Boolean(retainedDebtPage)} className="hd-ledger-directory-list">
+        <div>{displayedDebtPage.items.map(customer => {
+          const credit = customer.ledger.currentDebt <= 0;
+          return <button type="button" className="hd-debt-dashboard-row hd-render-contained" key={customer.id} onClick={() => openDebtCustomerDetail(customer)}>
+            <span>{customer.name}</span>
+            <strong data-credit={credit}>{formatCurrency(credit ? customer.ledger.creditBalance : customer.ledger.currentDebt)} đ</strong>
+          </button>;
+        })}</div>
+        {!preparedDebtSearch.pending && !preparedDebtSearch.error && filteredCustomers.length === 0 &&
+          <p className="hd-ledger-empty">Không có khách hàng theo bộ lọc này.</p>}
         <ListPagination pagination={displayedDebtPage} label="Phân trang công nợ" />
       </fieldset>
     </div>
-  );
+    {filterSheet}
+  </div>;
 }
 
 const deferredCustomerPortalViewModule = createPreloadableModule(() => import('./features/legacy/CustomerPortalView.jsx')
