@@ -49091,7 +49091,7 @@ function DebtManagementView({ currentCompany, onGoBack, onOpenCustomerProfile, o
     <div className="hd-ledger-body">
       {debtReadOnly}
       <div className="hd-ledger-search">
-        <label><Search size={18} /><input type="search" aria-label="Tìm khách hàng" placeholder="Tìm khách hàng..."
+        <label><Search size={18} /><input type="search" data-hd-search-input="true" aria-label="Tìm khách hàng" placeholder="Tìm khách hàng..."
           value={debtSearchQuery} onChange={event => setSearchKeyword(event.target.value)} /></label>
         <DebtFilterButton onClick={() => setShowFilterPanel(true)} />
       </div>
