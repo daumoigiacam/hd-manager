@@ -24,7 +24,7 @@ public class OrderImageSharePlugin extends Plugin {
             Intent send = new Intent(Intent.ACTION_SEND_MULTIPLE);
             send.setType("image/png");
             send.putParcelableArrayListExtra(Intent.EXTRA_STREAM, images);
-            ClipData clips = new ClipData("Đơn đặt", new String[]{"image/png"}, new ClipData.Item(images.get(0)));
+            ClipData clips = new ClipData(call.getString("title", "Đơn đặt"), new String[]{"image/png"}, new ClipData.Item(images.get(0)));
             for (int i = 1; i < images.size(); i++) {
                 clips.addItem(new ClipData.Item(images.get(i)));
             }

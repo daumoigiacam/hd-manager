@@ -9,10 +9,10 @@ import { sortProjection } from "../../services/cooperativeProjection.js";
 import { useCooperativeProjection } from "../../hooks/useCooperativeProjection.js";
 import { DELIVERY_RECONCILIATION_INITIAL_CUSTOMER_LIMIT, buildPendingDeliveryReconciliationGroups, calculateDeliveryActualCollectionTotal, getVisibleDeliveryReconciliationGroups, resolveDeliveryCollectionDraftAmount } from "../../utils/deliveryReconciliationUx.js";
 import { createDeliverySavePlan } from "../../utils/deliverySavePlan.js";
-import { planDeliveryCashflowChange } from "../../utils/deliveryCashflow.js";
+import { assertDeliveryCashflowWrite, DELIVERY_STANDALONE_EXPENSE_SOURCE, DELIVERY_STANDALONE_INCOME_SOURCE, isPendingDeliveryCashflow, planDeliveryCashflowChange } from "../../utils/deliveryCashflow.js";
 import { deliveryCashflowKey, takeDeliveryCashflow } from "../../utils/deliveryCashflowTotals.js";
 import { Check, Lock, MapPin, Phone, Send, Truck, Undo2, Wallet, X } from "lucide-react";
-import { DeliveryExpenseScreen, DeliveryIncomeScreen, DeliveryOption, DeliveryOverview, DeliveryReportScreen, DeliveryScreenHeader } from "../delivery/DeliveryReferenceScreens.jsx";
+import { DeliveryCompletedScreen, DeliveryExpenseScreen, DeliveryIncomeScreen, DeliveryOption, DeliveryOverview, DeliveryReportScreen, DeliveryScreenHeader } from "../delivery/DeliveryReferenceScreens.jsx";
 // Transitional bundle boundary. Only stable local module bindings are injected;
 // all actor/company/business data continues to arrive through current props.
 // Generated binding contract is checked against the real source AST.
@@ -23,7 +23,7 @@ export function createDeliveryReportView(runtime) {
   const [deliveryComposerOpen, setDeliveryComposerOpen] = useState(false);
   const [reportScreen, setReportScreen] = useState('overview');
   const [cashflowReturnScreen, setCashflowReturnScreen] = useState('overview');
-  const [standaloneExpenseOpen, setStandaloneExpenseOpen] = useState(false);
+  const [cashflowEditor, setCashflowEditor] = useState(null);
   const [chargeFeesToCustomer, setChargeFeesToCustomer] = useState(false);
   const [shippingFee, setShippingFee] = useState('');
   const [returnNote, setReturnNote] = useState('');
@@ -53,7 +53,6 @@ export function createDeliveryReportView(runtime) {
   const [deliveryExpenseLiters, setDeliveryExpenseLiters] = useState('');
   const [deliveryExpenseUnitPrice, setDeliveryExpenseUnitPrice] = useState('');
   const [standaloneExpenseNote, setStandaloneExpenseNote] = useState('');
-  const [standaloneExpensePhotoUrl, setStandaloneExpensePhotoUrl] = useState('');
   const [customStandaloneExpenseCategories, setCustomStandaloneExpenseCategories] = useState(() => {
     if (typeof window === 'undefined') return [];
     try {
@@ -81,7 +80,7 @@ export function createDeliveryReportView(runtime) {
   const [isSaving, setIsSaving] = useState(false);
   const deliverySaveInFlightRef = useRef(false);
   const deliveryCommandIdRef = useRef('');
-  const standaloneExpenseCommandIdRef = useRef('');
+  const cashflowCommandIdRef = useRef('');
   const reconciliationExpandedSessionKey = `hd_delivery_reconciliation_expanded:${employee?.id || 'shared'}`;
   const [isReconciliationExpanded, setIsReconciliationExpanded] = useState(() => {
     if (typeof window === 'undefined') return false;
@@ -95,10 +94,9 @@ export function createDeliveryReportView(runtime) {
   const [leavingReconciliationGroups, setLeavingReconciliationGroups] = useState(() => new Map());
   const [isReadingPhoto, setIsReadingPhoto] = useState(false);
   const [isReadingReturnPhoto, setIsReadingReturnPhoto] = useState(false);
-  const [isReadingStandaloneExpensePhoto, setIsReadingStandaloneExpensePhoto] = useState(false);
+  const [isReadingCashflowPhoto, setIsReadingCashflowPhoto] = useState(false);
   const photoInputRef = useRef(null);
   const returnPhotoInputRef = useRef(null);
-  const standaloneExpensePhotoInputRef = useRef(null);
   const deliveryReportFormRef = useRef(null);
   const openPendingReconciliationGroupRef = useRef(null);
   const reconciliationExitTimersRef = useRef(new Set());
@@ -215,12 +213,16 @@ export function createDeliveryReportView(runtime) {
   }, [customerLookup, employee?.id, isCurrentEmployeeDeliveryParticipant, warehouseDispatches, workingDate]);
   const dayReports = useMemo(() => (deliveryReports || [])
     .filter(report => !report?.isArchived && resolveEntityDateKey(report, workingDate) === workingDate), [deliveryReports, workingDate]);
-  const dayStandaloneDeliveryExpenses = useMemo(() => (expenses || [])
-    .filter(expense => !expense?.isArchived
-      && expense?.sourceType === 'driver_delivery_standalone_expense'
-      && resolveEntityDateKey(expense, workingDate) === workingDate
-      && (!expense.createdByEmployeeId || !employee?.id || expense.createdByEmployeeId === employee.id))
-    .sort((a, b) => (getEntityTimestamp(b) || 0) - (getEntityTimestamp(a) || 0)), [employee?.id, expenses, workingDate]);
+  const { standaloneIncome: dayStandaloneDeliveryIncome, standaloneExpenses: dayStandaloneDeliveryExpenses } = useMemo(() => {
+    const forDay = (source, sourceType) => (source || []).filter(record => !record?.isArchived
+      && record?.sourceType === sourceType
+      && record.approvalStatus !== CASHFLOW_APPROVAL_STATUS.rejected
+      && resolveEntityDateKey(record, workingDate) === workingDate
+      && (!record.createdByEmployeeId || !employee?.id || record.createdByEmployeeId === employee.id))
+      .sort((a, b) => (getEntityTimestamp(b) || 0) - (getEntityTimestamp(a) || 0));
+    return { standaloneIncome: forDay(payments, DELIVERY_STANDALONE_INCOME_SOURCE),
+      standaloneExpenses: forDay(expenses, DELIVERY_STANDALONE_EXPENSE_SOURCE) };
+  }, [employee?.id, expenses, payments, workingDate]);
   const latestReportByDispatch = useMemo(() => {
     const reportMap = new Map();
     dayReports.forEach(report => {
@@ -546,25 +548,15 @@ export function createDeliveryReportView(runtime) {
       const customerKey = report.customerId || normalizeLookupText(report.customerNameSnapshot || customer?.name || 'khach-hang');
       const product = productLookup.get(report.productId);
       const productLabel = getCompactProductName(product || { name: report.productNameSnapshot }) || report.productNameSnapshot || 'Hàng hóa';
-      const productKey = report.productId || normalizeLookupText(productLabel || 'hang-hoa');
       const key = customerKey || 'khach-hang';
       if (!grouped.has(key)) {
         grouped.set(key, {
           key,
           customerKey,
-          productKey: '',
           customerId: report.customerId || '',
-          productId: '',
           customerName: customer?.name || report.customerNameSnapshot || 'Khách hàng',
           reports: [],
-          totalWeightKg: 0,
-          totalQuantity: 0,
-          totalPackageCount: 0,
-          quantityUnit: report.actualQuantityUnit || report.expectedQuantityUnit || '',
-          packageUnit: report.actualPackageUnit || 'Bọc',
-          mismatchCount: 0,
-          productLabels: new Set(),
-          productRows: new Map(),
+          reportLines: new Map(),
           collectedAmounts: [],
           cash: 0,
           transfer: 0,
@@ -572,76 +564,26 @@ export function createDeliveryReportView(runtime) {
         });
       }
       const group = grouped.get(key);
-      const status = getDeliveryReportWeightStatus(report);
       const reportWeight = parseLooseQuantityValue(report.actualWeightKg);
       const reportQuantity = parseLooseQuantityValue(report.actualQuantity);
-      const reportPackageCount = parseLooseQuantityValue(report.actualPackageCount);
       group.reports.push(report);
-      group.totalWeightKg += reportWeight;
-      group.totalQuantity += reportQuantity;
-      group.totalPackageCount += reportPackageCount;
-      if (!group.quantityUnit && (report.actualQuantityUnit || report.expectedQuantityUnit)) {
-        group.quantityUnit = report.actualQuantityUnit || report.expectedQuantityUnit;
-      }
-      if (!group.packageUnit && report.actualPackageUnit) {
-        group.packageUnit = report.actualPackageUnit;
-      }
-      const productRowKey = productKey || normalizeLookupText(productLabel || 'hang-hoa');
-      if (!group.productRows.has(productRowKey)) {
-          group.productRows.set(productRowKey, {
-            key: productRowKey,
-            productLabel,
-            weight: 0,
-            quantity: 0,
-            packageCount: 0,
-            quantityUnit: report.actualQuantityUnit || report.expectedQuantityUnit || '',
-            packageUnit: report.actualPackageUnit || ''
-        });
-      }
-      const productRow = group.productRows.get(productRowKey);
-      productRow.weight += reportWeight;
-      productRow.quantity += reportQuantity;
-      productRow.packageCount += reportPackageCount;
-      if (!productRow.quantityUnit && (report.actualQuantityUnit || report.expectedQuantityUnit)) {
-        productRow.quantityUnit = report.actualQuantityUnit || report.expectedQuantityUnit;
-      }
-      if (!productRow.packageUnit && report.actualPackageUnit) {
-        productRow.packageUnit = report.actualPackageUnit;
-      }
       const uniqueCollectedAmount = takeUniqueCustomerCashflow(seenCollectedByCustomer, report, 'income', report.collectedAmount);
       const uniqueExpenseAmount = takeUniqueCustomerCashflow(seenExpenseByCustomer, report, 'expense', report.deliveryExpenseAmount);
+      group.reportLines.set(report.id, { productLabel, reportWeight, reportQuantity,
+        quantityUnit: report.actualQuantityUnit || report.expectedQuantityUnit || '',
+        collected: uniqueCollectedAmount, expense: uniqueExpenseAmount });
       if (uniqueCollectedAmount > 0) {
         group.collectedAmounts.push(uniqueCollectedAmount);
         if (report.collectedMethod === 'Chuyển khoản') group.transfer += uniqueCollectedAmount;
         else group.cash += uniqueCollectedAmount;
       }
       if (uniqueExpenseAmount > 0) group.expenseAmounts.push(uniqueExpenseAmount);
-      if (status.isMismatch) group.mismatchCount += 1;
-      if (productLabel) group.productLabels.add(productLabel);
     });
     return Array.from(grouped.values())
       .map(group => {
-        const productRows = Array.from(group.productRows?.values?.() || [])
-          .sort((a, b) => String(a.productLabel || '').localeCompare(String(b.productLabel || ''), 'vi'));
-        const productSummary = productRows.length > 0
-          ? productRows.slice(0, 5).map((row) => {
-              const weightLabel = row.weight > 0 ? `${formatNumber(row.weight)}kg` : '';
-              const quantityLabel = row.quantity > 0 ? `${formatNumber(row.quantity)} ${row.quantityUnit || ''}`.trim() : '';
-              const packageLabel = row.packageCount > 0 ? `${formatNumber(row.packageCount)} ${row.packageUnit || 'Bọc'}` : '';
-              const metrics = [weightLabel, quantityLabel, packageLabel].filter(Boolean).join(' • ');
-              return metrics ? `${row.productLabel}: ${metrics}` : row.productLabel;
-            }).join(' | ')
-          : Array.from(group.productLabels).slice(0, 4).join(', ');
-        // The shared delivery table has dedicated Kg and Con columns, so keep this column to product codes only.
-        const shortProductSummary = productRows.length > 0
-          ? productRows.slice(0, 5).map((row) => row.productLabel).filter(Boolean).join(' | ')
-          : Array.from(group.productLabels).slice(0, 4).join(', ');
         const sortedReports = group.reports.sort((a, b) => (getEntityTimestamp(b) || 0) - (getEntityTimestamp(a) || 0));
         return {
           ...group,
-          productSummary,
-          shortProductSummary,
-          tableProductRows: productRows,
           totalCollectedAmount: group.collectedAmounts.reduce((sum, amount) => sum + amount, 0),
           totalExpenseAmount: group.expenseAmounts.reduce((sum, amount) => sum + amount, 0),
           latestTimestamp: getEntityTimestamp(sortedReports[0]) || 0,
@@ -890,7 +832,8 @@ export function createDeliveryReportView(runtime) {
   const selectedReportCustomerGroup = reportCustomerGroups.find(group => group.key === selectedReportCustomerKey) || null;
   const groupedDeliveryCollectedTotal = useMemo(() => (
     reportCustomerGroups.reduce((sum, group) => sum + parseInputCurrency(group.totalCollectedAmount), 0)
-  ), [reportCustomerGroups]);
+    + dayStandaloneDeliveryIncome.reduce((sum, record) => sum + parseInputCurrency(record.amount), 0)
+  ), [dayStandaloneDeliveryIncome, reportCustomerGroups]);
   const groupedDeliveryExpenseTotal = useMemo(() => (
     reportCustomerGroups.reduce((sum, group) => sum + parseInputCurrency(group.totalExpenseAmount), 0)
     + dayStandaloneDeliveryExpenses.reduce((sum, expense) => sum + parseInputCurrency(expense.amount), 0)
@@ -931,9 +874,29 @@ export function createDeliveryReportView(runtime) {
   }), [reportCustomerGroups]);
 
   const reportScreenData = useMemo(() => {
+    const incomeRows = [];
     const expenseRows = [];
-    const seenExpenses = new Set();
     const seenReturns = new Set();
+    const indexByReport = records => {
+      const index = new Map();
+      for (const record of records) {
+        if (!record.isArchived && record.relatedDeliveryReportId) {
+          const list = index.get(record.relatedDeliveryReportId) || [];
+          list.push(record);
+          index.set(record.relatedDeliveryReportId, list);
+        }
+      }
+      return index;
+    };
+    const paymentsByReport = indexByReport(payments);
+    const expensesByReport = indexByReport(expenses);
+    const getLinked = (index, reportId, selectedId) => {
+      const linked = index.get(reportId) || [];
+      return selectedId ? linked.find(record => record.id === selectedId) : linked.length === 1 ? linked[0] : null;
+    };
+    const canModify = (record, permitted) => Boolean(record && permitted && isPendingDeliveryCashflow(record));
+    const approvalLabel = record => record?.approvalStatus === CASHFLOW_APPROVAL_STATUS.approved ? 'Đã xác nhận'
+      : isPendingDeliveryCashflow(record) ? 'Chờ xác nhận' : '';
     let returnWeight = 0;
     for (const group of incomeScreenRows) {
       for (const report of group.reports) {
@@ -943,43 +906,62 @@ export function createDeliveryReportView(runtime) {
           seenReturns.add(returnKey);
           returnWeight += weight;
         }
-        const amount = takeDeliveryCashflow(seenExpenses, report, 'expense', parseInputCurrency(report.deliveryExpenseAmount));
+        const line = group.reportLines.get(report.id);
+        if (line.collected > 0) {
+          const record = getLinked(paymentsByReport, report.id, report.paymentId);
+          incomeRows.push({ key: report.id, label: group.customerName, amount: line.collected, report, record, customerKey: group.key,
+            detail: [report.collectedMethod || 'Tiền mặt', approvalLabel(record)].filter(Boolean).join(' · '),
+            editable: canModify(record, canRecordDeliveryIncome && canEditDeliveryReport) });
+        }
+        const amount = line.expense;
         if (amount <= 0) continue;
+        const record = getLinked(expensesByReport, report.id, report.expenseId);
         const key = group.key + ':' + deliveryCashflowKey(report, 'expense');
         const shipping = Math.min(amount, parseInputCurrency(report.deliveryShippingExpenseAmount));
-        const detail = group.customerName + (report.deliveryChargeCustomer ? ' · khách chịu' : '');
-        if (amount > shipping) expenseRows.push({
-          key, amount: amount - shipping, detail, customerKey: group.key,
-          label: report.deliveryExpenseCategory || 'Chi phí giao hàng',
-          type: report.deliveryExpenseCategory === 'Phí vào bãi' ? 'parking' : '',
-        });
-        if (shipping > 0) expenseRows.push({
-          key: key + ':shipping', amount: shipping, detail, customerKey: group.key,
-          label: 'Phí gửi xe khách', type: 'shipping',
+        const detail = [group.customerName, report.deliveryChargeCustomer ? 'Khách chịu' : '',
+          shipping > 0 && shipping < amount ? 'Gửi xe ' + formatCurrency(shipping) : '', approvalLabel(record)].filter(Boolean).join(' · ');
+        expenseRows.push({
+          key, amount, detail, customerKey: group.key, record, report,
+          label: shipping === amount ? 'Phí gửi xe khách' : report.deliveryExpenseCategory || 'Chi phí giao hàng',
+          type: shipping === amount ? 'shipping' : report.deliveryExpenseCategory === 'Phí vào bãi' ? 'parking' : '',
+          editable: canModify(record, canRecordDeliveryExpense && canEditDeliveryReport),
         });
       }
     }
+    for (const record of dayStandaloneDeliveryIncome) {
+      incomeRows.push({ key: record.id, record, amount: parseInputCurrency(record.amount),
+        label: customerLookup.get(record.customerId)?.name || 'Khách hàng',
+        detail: [record.method || 'Tiền mặt', record.note, approvalLabel(record)].filter(Boolean).join(' · '),
+        editable: canModify(record, canRecordDeliveryIncome) });
+    }
     for (const expense of dayStandaloneDeliveryExpenses) {
       expenseRows.push({
-        key: expense.id, amount: parseInputCurrency(expense.amount), label: expense.category || 'Chi phí giao hàng',
-        detail: expense.note && expense.note !== expense.category ? expense.note : [expense.assetName, expense.assetPlate].filter(Boolean).join(' · '),
+        key: expense.id, record: expense, amount: parseInputCurrency(expense.amount), label: expense.category || 'Chi phí giao hàng',
+        detail: [expense.note && expense.note !== expense.category ? expense.note : expense.assetName, expense.assetPlate, approvalLabel(expense)].filter(Boolean).join(' · '),
+        editable: canModify(expense, canRecordDeliveryExpense),
       });
     }
     const pendingKeys = new Set(basePendingReconciliationGroups.map(group => group.key));
-    const completed = incomeScreenRows.filter(group => !pendingKeys.has(group.key)).length;
+    const completedGroups = incomeScreenRows.filter(group => !pendingKeys.has(group.key));
     return {
+      income: incomeRows,
       expenses: expenseRows,
-      completed,
-      total: pendingKeys.size + completed,
-      cash: incomeScreenRows.reduce((total, group) => total + group.cash, 0),
-      transfer: incomeScreenRows.reduce((total, group) => total + group.transfer, 0),
-      cashCustomers: incomeScreenRows.filter(group => group.cash > 0).length,
+      completedGroups,
+      completed: completedGroups.length,
+      total: pendingKeys.size + completedGroups.length,
+      cash: incomeScreenRows.reduce((total, group) => total + group.cash, 0)
+        + dayStandaloneDeliveryIncome.reduce((total, record) => total + (record.method === 'Chuyển khoản' ? 0 : parseInputCurrency(record.amount)), 0),
+      transfer: incomeScreenRows.reduce((total, group) => total + group.transfer, 0)
+        + dayStandaloneDeliveryIncome.reduce((total, record) => total + (record.method === 'Chuyển khoản' ? parseInputCurrency(record.amount) : 0), 0),
+      cashCustomers: new Set([...incomeScreenRows.filter(group => group.cash > 0).map(group => group.key),
+        ...dayStandaloneDeliveryIncome.filter(record => record.method !== 'Chuyển khoản').map(record => record.customerId)]).size,
       newDebt: incomeScreenRows.reduce((total, group) => total + group.newDebt, 0),
       expense: groupedDeliveryExpenseTotal,
       expenseCount: expenseRows.length,
       returnWeightLabel: formatNumber(returnWeight) + ' kg',
     };
-  }, [basePendingReconciliationGroups, dayStandaloneDeliveryExpenses, groupedDeliveryExpenseTotal, incomeScreenRows]);
+  }, [basePendingReconciliationGroups, canEditDeliveryReport, canRecordDeliveryExpense, canRecordDeliveryIncome, customerLookup,
+    dayStandaloneDeliveryExpenses, dayStandaloneDeliveryIncome, expenses, groupedDeliveryExpenseTotal, incomeScreenRows, payments]);
 
   const toDeliveryInputValue = (value) => {
     const parsed = parseLooseQuantityValue(value);
@@ -1274,8 +1256,8 @@ export function createDeliveryReportView(runtime) {
         markAppBackHandled(event);
         return;
       }
-      if (standaloneExpenseOpen) {
-        if (!deliverySaveInFlightRef.current) setStandaloneExpenseOpen(false);
+      if (cashflowEditor) {
+        if (!deliverySaveInFlightRef.current && !isReadingCashflowPhoto) setCashflowEditor(null);
         markAppBackHandled(event);
         return;
       }
@@ -1285,13 +1267,13 @@ export function createDeliveryReportView(runtime) {
         return;
       }
       if (reportScreen !== 'overview') {
-        setReportScreen(reportScreen === 'report' ? 'overview' : cashflowReturnScreen);
+        setReportScreen(reportScreen === 'completed' ? 'report' : reportScreen === 'report' ? 'overview' : cashflowReturnScreen);
         markAppBackHandled(event);
       }
     };
     window.addEventListener(APP_SCREEN_BACK_EVENT, handleScreenBack);
     return () => window.removeEventListener(APP_SCREEN_BACK_EVENT, handleScreenBack);
-  }, [cashflowReturnScreen, closeDeliveryComposer, deliveryComposerOpen, reportScreen, selectedReportCustomerKey, showCustomerList, standaloneExpenseOpen]);
+  }, [cashflowEditor, cashflowReturnScreen, closeDeliveryComposer, deliveryComposerOpen, isReadingCashflowPhoto, reportScreen, selectedReportCustomerKey, showCustomerList]);
 
   const handleSelectCustomer = (customer) => {
     setSelectedCustomerId(customer.id);
@@ -1347,19 +1329,21 @@ export function createDeliveryReportView(runtime) {
     }
   };
 
-  const handleStandaloneExpensePhotoChange = async (file) => {
+  const updateCashflowDraft = (field, value) => setCashflowEditor(current => current
+    ? { ...current, draft: { ...current.draft, [field]: value } } : current);
+
+  const handleCashflowPhotoChange = async (file) => {
     if (!file) return;
-    setIsReadingStandaloneExpensePhoto(true);
+    setIsReadingCashflowPhoto(true);
     setStatusMessage('');
     try {
       const dataUrl = await readImageFileAsDataUrl(file, 900, 0.72);
-      setStandaloneExpensePhotoUrl(dataUrl);
+      updateCashflowDraft('photoUrl', dataUrl);
     } catch (error) {
       setStatusTone('red');
       setStatusMessage(getFriendlyFirebaseErrorMessage(error, 'Không đọc được ảnh chi phí.'));
     } finally {
-      setIsReadingStandaloneExpensePhoto(false);
-      if (standaloneExpensePhotoInputRef.current) standaloneExpensePhotoInputRef.current.value = '';
+      setIsReadingCashflowPhoto(false);
     }
   };
 
@@ -1401,7 +1385,6 @@ export function createDeliveryReportView(runtime) {
 
   const resetReportForm = () => {
     deliveryCommandIdRef.current = '';
-    standaloneExpenseCommandIdRef.current = '';
     setEditingReportId('');
     setActualWeight('');
     setActualQuantity('');
@@ -1419,7 +1402,6 @@ export function createDeliveryReportView(runtime) {
     setDeliveryExpenseLiters('');
     setDeliveryExpenseUnitPrice('');
     setStandaloneExpenseNote('');
-    setStandaloneExpensePhotoUrl('');
     setCollectedMethod('Tiền mặt');
     setChargeFeesToCustomer(false);
     setShippingFee('');
@@ -1587,20 +1569,41 @@ export function createDeliveryReportView(runtime) {
   };
 
   const handleShareDeliveryReportTable = async () => {
-    if (reportCustomerGroups.length === 0 && dayStandaloneDeliveryExpenses.length === 0) {
+    if (!reportCustomerGroups.length && !dayStandaloneDeliveryExpenses.length && !dayStandaloneDeliveryIncome.length) {
       setStatusTone('amber');
       setStatusMessage('Ngày này chưa có báo cáo giao hàng để chia sẻ.');
       return;
     }
-    const tableRows = reportCustomerGroups.map((group, index) => ({
-      stt: `${index + 1}`,
-      customerName: group.customerName || 'Khách hàng',
-      productSummary: group.shortProductSummary || group.productSummary || '-',
-      weightKg: `${formatNumber(group.totalWeightKg || 0)}kg`,
-      quantity: `${formatNumber(group.totalQuantity || 0)} ${group.quantityUnit || ''}`.trim() || '0',
-      collected: `${formatCurrency(group.totalCollectedAmount || 0)} đ`,
-      expense: `${formatCurrency(group.totalExpenseAmount || 0)} đ`
+    const tableRows = reportCustomerGroups.flatMap((group, index) => group.reports.map((report, lineIndex) => {
+      const line = group.reportLines.get(report.id);
+      return {
+        stt: lineIndex === 0 ? String(index + 1) : '',
+        customerName: group.customerName,
+        productSummary: line.productLabel,
+        weightKg: formatNumber(line.reportWeight) + ' kg',
+        quantity: (formatNumber(line.reportQuantity) + ' ' + line.quantityUnit).trim(),
+        collected: line.collected > 0 ? formatCurrency(line.collected) + ' đ' : '—',
+        expense: line.expense > 0 ? formatCurrency(line.expense) + ' đ' : '—',
+      };
     }));
+    const sections = [
+      {
+        title: 'KHOẢN THU RIÊNG', color: '#047857', bg: '#ecfdf5', border: '#a7f3d0',
+        rows: dayStandaloneDeliveryIncome.map(record => ({
+          label: [customerLookup.get(record.customerId)?.name || 'Khách hàng', record.note].filter(Boolean).join(' · '),
+          amount: record.amount,
+        })),
+      },
+      {
+        title: 'CHI PHÍ CHUYẾN GIAO', color: '#9a3412', bg: '#fff7ed', border: '#fed7aa',
+        rows: dayStandaloneDeliveryExpenses.map(record => ({
+          label: [record.category || record.note || 'Chi phí',
+            record.assetName || record.deliveryExpenseAssetNameSnapshot, record.assetPlate || record.deliveryExpenseAssetPlateSnapshot]
+            .filter(Boolean).join(' · '),
+          amount: record.amount,
+        })),
+      },
+    ].filter(section => section.rows.length > 0);
     try {
       if (typeof document === 'undefined') {
         setStatusTone('amber');
@@ -1619,7 +1622,7 @@ export function createDeliveryReportView(runtime) {
         { title: 'Tên khách', key: 'customerName', width: 260, align: 'center' },
         { title: 'Loại hàng', key: 'productSummary', width: 235, align: 'left' },
         { title: 'Kg', key: 'weightKg', width: 125, align: 'center' },
-        { title: 'Con', key: 'quantity', width: 125, align: 'center' },
+        { title: 'Số lượng', key: 'quantity', width: 125, align: 'center' },
         { title: 'Thu', key: 'collected', width: 200, align: 'right', color: '#047857' },
         { title: 'Chi', key: 'expense', width: 161, align: 'right', color: '#c2410c' }
       ];
@@ -1638,16 +1641,17 @@ export function createDeliveryReportView(runtime) {
         );
         return Math.max(74, maxLines * lineHeight + 34);
       });
-      const expenseSectionHeight = dayStandaloneDeliveryExpenses.length > 0
-        ? 78 + dayStandaloneDeliveryExpenses.length * 42
-        : 0;
+      const sectionHeight = section => 62 + section.rows.length * 42;
+      const sectionsHeight = sections.reduce((sum, section) => sum + sectionHeight(section) + 24, 0);
       const tableHeight = headerHeight + rowHeights.reduce((sum, height) => sum + height, 0);
-      const canvasHeight = Math.max(760, 330 + tableHeight + expenseSectionHeight + 132);
+      const canvasHeight = Math.max(600, 344 + tableHeight + sectionsHeight);
+      const imageScale = Math.min(1, 8192 / canvasHeight);
       const canvas = document.createElement('canvas');
-      canvas.width = canvasWidth;
-      canvas.height = canvasHeight;
+      canvas.width = Math.round(canvasWidth * imageScale);
+      canvas.height = Math.round(canvasHeight * imageScale);
       const ctx = canvas.getContext('2d');
       if (!ctx) throw new Error('Không thể tạo ảnh bảng báo cáo.');
+      ctx.scale(imageScale, imageScale);
 
       ctx.fillStyle = '#f8fafc';
       ctx.fillRect(0, 0, canvasWidth, canvasHeight);
@@ -1762,33 +1766,30 @@ export function createDeliveryReportView(runtime) {
         rowY += rowHeight;
       });
 
-      let footerY = tableY + tableHeight + 44;
-      if (dayStandaloneDeliveryExpenses.length > 0) {
-        ctx.fillStyle = '#fff7ed';
-        ctx.strokeStyle = '#fed7aa';
+      let footerY = tableY + tableHeight + 24;
+      for (const section of sections) {
+        const height = sectionHeight(section);
+        ctx.fillStyle = section.bg;
+        ctx.strokeStyle = section.border;
         ctx.lineWidth = 1.6;
-        drawRoundedRect(ctx, tableX, footerY - 14, tableWidth, expenseSectionHeight - 18, 22);
+        drawRoundedRect(ctx, tableX, footerY, tableWidth, height, 22);
         ctx.fill();
         ctx.stroke();
-        ctx.fillStyle = '#9a3412';
+        ctx.fillStyle = section.color;
         ctx.font = "900 24px 'Segoe UI', Arial, sans-serif";
         ctx.textAlign = 'left';
-        ctx.fillText('CHI PHÍ CHUYẾN GIAO', tableX + 24, footerY + 24);
-        footerY += 62;
-        dayStandaloneDeliveryExpenses.forEach((expense, index) => {
-          const expenseAssetLabel = [
-            expense.assetName || expense.deliveryExpenseAssetNameSnapshot,
-            expense.assetPlate || expense.deliveryExpenseAssetPlateSnapshot
-          ].filter(Boolean).join(' - ');
+        ctx.fillText(section.title, tableX + 24, footerY + 36);
+        section.rows.forEach((row, index) => {
+          const y = footerY + 76 + index * 42;
           ctx.fillStyle = '#334155';
           ctx.font = "800 22px 'Segoe UI', Arial, sans-serif";
           ctx.textAlign = 'left';
-          ctx.fillText(`${index + 1}. ${expense.category || expense.note || 'Chi phí'}${expenseAssetLabel ? ` - ${expenseAssetLabel}` : ''}`, tableX + 28, footerY);
-          ctx.fillStyle = '#c2410c';
+          ctx.fillText(String(index + 1) + '. ' + row.label, tableX + 28, y, tableWidth - 245);
+          ctx.fillStyle = section.color;
           ctx.textAlign = 'right';
-          ctx.fillText(`${formatCurrency(expense.amount)} đ`, tableX + tableWidth - 28, footerY);
-          footerY += 42;
+          ctx.fillText(formatCurrency(row.amount) + ' đ', tableX + tableWidth - 28, y);
         });
+        footerY += height + 24;
       }
 
       const blob = await canvasToBlob(canvas, 'image/png');
@@ -1816,103 +1817,148 @@ export function createDeliveryReportView(runtime) {
     }
   };
 
-  const handleSaveStandaloneDeliveryExpense = async () => {
-    if (deliverySaveInFlightRef.current) return;
-    if (!canRecordDeliveryExpense) {
-      setStatusTone('amber');
-      setStatusMessage('Tai khoan chua co quyen tao khoan chi giao hang.');
-      return;
-    }
-    const amountValue = parseInputCurrency(deliveryExpenseAmount);
-    const category = normalizeExpenseCategoryLabel(deliveryExpenseCategory || 'Chi phí giao hàng');
-    const effectiveStandaloneExpenseAssetId = deliveryExpenseAssetId || (!deliveryExpenseAssetTouched ? defaultDeliveryAssetId : '');
-    const selectedExpenseAsset = effectiveStandaloneExpenseAssetId ? assetLookup.get(effectiveStandaloneExpenseAssetId) : null;
-    const selectedExpenseAssetName = selectedExpenseAsset?.name || selectedExpenseAsset?.vehicleName || selectedExpenseAsset?.vehicleModel || selectedExpenseAsset?.vehicleBrand || '';
-    const selectedExpenseAssetPlate = selectedExpenseAsset?.plateNumber || selectedExpenseAsset?.licensePlate || selectedExpenseAsset?.plate || selectedExpenseAsset?.vehiclePlate || '';
-    const noteValue = capitalizeFirst(standaloneExpenseNote || category);
-    if (amountValue <= 0) {
-      setStatusTone('red');
-      setStatusMessage('Nhap so tien chi phi phat sinh.');
-      return;
-    }
+  const openCashflowEditor = (kind, row = null) => {
+    const record = row?.record;
+    cashflowCommandIdRef.current = '';
+    setStatusMessage('');
+    setCashflowEditor({
+      kind, row,
+      draft: {
+        amount: record ? formatInputCurrency(record.amount) : '',
+        customerId: record?.customerId || row?.report?.customerId || '',
+        method: record?.method === 'Chuyển khoản' ? 'Chuyển khoản' : 'Tiền mặt',
+        category: record?.category || '',
+        assetId: record ? record.assetId || record.deliveryExpenseAssetId || '' : defaultDeliveryAssetId || '',
+        note: record?.note || '',
+        photoUrl: record?.receiptImageUrl || record?.photoUrl || '',
+        shipping: row?.report?.deliveryShippingExpenseAmount ? formatInputCurrency(row.report.deliveryShippingExpenseAmount) : '',
+      },
+    });
+  };
+
+  const saveDeliveryCashflow = async ({ kind, row, draft }, deleting = false) => {
+    if (deliverySaveInFlightRef.current || isReadingCashflowPhoto) return;
+    const income = kind === 'income';
+    const label = income ? 'khoản thu' : 'khoản chi';
+    const archive = { isArchived: true, archivedAt: new Date().toISOString(), archivedByEmpId: employee?.id || '' };
     try {
+      if (!(income ? canRecordDeliveryIncome : canRecordDeliveryExpense) || (row && !row.editable)) {
+        throw new Error('Tài khoản chưa có quyền thay đổi chứng từ này.');
+      }
+      let patch = archive;
+      if (!deleting) {
+        const amount = parseInputCurrency(draft.amount);
+        if (!Number.isSafeInteger(amount) || amount <= 0) throw new Error('Nhập số tiền lớn hơn 0.');
+        if (income) {
+          const customerId = row?.report ? row.record.customerId : draft.customerId;
+          if (!customerId || (!row?.report && !customerLookup.has(customerId))) throw new Error('Chọn khách hàng để ghi khoản thu.');
+          patch = { amount, customerId, method: draft.method, note: draft.note.trim(), bankContent: draft.note.trim() };
+        } else {
+          const asset = assetLookup.get(draft.assetId);
+          const assetName = asset?.name || asset?.vehicleName || row?.record?.assetName || '';
+          const assetPlate = asset?.plateNumber || asset?.licensePlate || asset?.plate || row?.record?.assetPlate || '';
+          const category = normalizeExpenseCategoryLabel(draft.category || 'Chi phí giao hàng');
+          if (parseInputCurrency(draft.shipping) > amount) throw new Error('Phí gửi xe phải nhỏ hơn hoặc bằng số tiền chi.');
+          patch = {
+            amount, category, note: draft.note.trim() || category, assetId: draft.assetId,
+            assetName: draft.assetId ? assetName : '', assetPlate: draft.assetId ? assetPlate : '',
+            deliveryExpenseAssetId: draft.assetId, deliveryExpenseAssetNameSnapshot: draft.assetId ? assetName : '',
+            deliveryExpenseAssetPlateSnapshot: draft.assetId ? assetPlate : '',
+            receiptImageUrl: draft.photoUrl, photoUrl: draft.photoUrl,
+          };
+        }
+      }
+
       deliverySaveInFlightRef.current = true;
       setIsSaving(true);
       setStatusMessage('');
-      standaloneExpenseCommandIdRef.current ||= crypto.randomUUID();
-      const plan = createDeliverySavePlan(standaloneExpenseCommandIdRef.current);
-      const onAddExpense = plan.addExpense;
-      const onAddAssetCostLog = plan.addCost;
-      await onAddExpense?.({
-        amount: amountValue,
-        category,
-        note: noteValue,
-        date: workingDate,
-        assetId: effectiveStandaloneExpenseAssetId || '',
-        assetName: selectedExpenseAssetName,
-        assetPlate: selectedExpenseAssetPlate,
-        deliveryExpenseAssetId: effectiveStandaloneExpenseAssetId || '',
-        deliveryExpenseAssetNameSnapshot: selectedExpenseAssetName,
-        deliveryExpenseAssetPlateSnapshot: selectedExpenseAssetPlate,
-        sourceType: 'driver_delivery_standalone_expense',
-        sourceLabel: 'Chi phí chuyến giao',
-        requiresApproval: true,
-        approvalStatus: CASHFLOW_APPROVAL_STATUS.pending,
-        handoverStatus: 'pending',
-        createdByRole: 'driver',
-        createdByEmployeeId: employee?.id || '',
-        createdByName: employee?.name || '',
-        receiptImageUrl: standaloneExpensePhotoUrl || '',
-        photoUrl: standaloneExpensePhotoUrl || ''
-      });
-      if (effectiveStandaloneExpenseAssetId && canCreateAssetCostLog) {
-        const normalizedCategoryKey = normalizeLookupText(category);
-        const isFuelCost = ['xang', 'dau', 'nhien lieu', 'fuel'].some(keyword => normalizedCategoryKey.includes(keyword));
-        await onAddAssetCostLog?.({
-          assetId: effectiveStandaloneExpenseAssetId,
-          driverId: employee?.id || getPrimaryDeliveryAssignmentId(selectedExpenseAsset) || '',
-          type: isFuelCost ? 'fuel' : 'expense',
-          costType: isFuelCost ? 'fuel' : category,
-          category,
-          amount: amountValue,
-          date: workingDate,
-          note: noteValue,
-          sourceType: 'delivery_standalone_expense',
-          sourceLabel: 'Tự động từ chi phí chuyến giao',
-          receiptImageUrl: standaloneExpensePhotoUrl || '',
-          photoUrl: standaloneExpensePhotoUrl || ''
+      if (!deleting) cashflowCommandIdRef.current ||= crypto.randomUUID();
+      const plan = createDeliverySavePlan(deleting ? crypto.randomUUID() : cashflowCommandIdRef.current);
+      if (row) {
+        const records = income ? payments : expenses;
+        const latest = records.find(record => record.id === row.record.id);
+        const originalRevision = assertDeliveryCashflowWrite(row.record, patch);
+        if (JSON.stringify(assertDeliveryCashflowWrite(latest, patch)) !== JSON.stringify(originalRevision)) {
+          throw new Error('Chứng từ vừa thay đổi. Hãy mở lại để kiểm tra.');
+        }
+        if (income) plan.editPayment(latest.id, patch);
+        else plan.editExpense(latest.id, patch);
+
+        if (row.report) {
+          const amountField = income ? 'collectedAmount' : 'deliveryExpenseAmount';
+          const paymentKey = deliveryCashflowKey(row.report, kind);
+          for (const report of dayReports) {
+            if (report.id !== row.report.id && (
+              report.customerId !== row.report.customerId || deliveryCashflowKey(report, kind) !== paymentKey
+              || parseInputCurrency(report[amountField]) <= 0
+            )) continue;
+            const updatedAmount = deleting ? 0 : patch.amount;
+            let reportPatch = { [amountField]: updatedAmount };
+            if (income && !deleting) reportPatch.collectedMethod = patch.method;
+            if (!income) {
+              reportPatch.deliveryShippingExpenseAmount = deleting ? 0 : parseInputCurrency(draft.shipping);
+              reportPatch.deliveryChargeCustomer = !deleting && Boolean(report.deliveryChargeCustomer);
+              if (!deleting) Object.assign(reportPatch, {
+                deliveryExpenseCategory: patch.category,
+                deliveryExpenseNote: patch.note,
+                deliveryExpenseAssetId: patch.assetId,
+                deliveryExpenseAssetNameSnapshot: patch.assetName,
+                deliveryExpenseAssetPlateSnapshot: patch.assetPlate,
+              });
+            }
+            plan.editReport(report.id, reportPatch);
+          }
+        }
+        if (!income && row.report) {
+          const cost = assetCostLogs.find(log => !log.isArchived && (
+            log.expenseId === latest.id || (log.id === row.report.assetCostLogId && log.relatedDeliveryReportId === row.report.id)
+          ));
+          if (cost) {
+            if (!canEditAssetCostLog) throw new Error('Cần quyền sửa chi phí xe để cập nhật khoản chi này.');
+            plan.editCost(cost.id, deleting ? archive : {
+              amount: patch.amount, category: patch.category, note: patch.note,
+              receiptImageUrl: patch.receiptImageUrl, photoUrl: patch.photoUrl,
+            });
+          }
+        }
+      } else {
+        const source = {
+          date: workingDate, requiresApproval: true, approvalStatus: CASHFLOW_APPROVAL_STATUS.pending, handoverStatus: 'pending',
+          createdByRole: 'driver', createdByEmployeeId: employee?.id || '', createdByName: employee?.name || '',
+        };
+        if (income) plan.addPayment({
+          ...patch, ...source, sourceType: DELIVERY_STANDALONE_INCOME_SOURCE, sourceLabel: 'Thu chuyến giao', empId: employee?.id || '',
+        });
+        else plan.addExpense({ ...patch, ...source, sourceType: DELIVERY_STANDALONE_EXPENSE_SOURCE, sourceLabel: 'Chi phí chuyến giao' });
+      }
+
+      if (typeof onSaveDeliveryCommand !== 'function') throw new Error('Chưa kết nối chức năng lưu giao hàng.');
+      const result = await onSaveDeliveryCommand(plan);
+      if (!result?.success) throw new Error(result?.message || 'Không lưu được ' + label + '.');
+      if (!deleting && !income) {
+        setCustomStandaloneExpenseCategories(previous => {
+          const next = [...new Set([...previous, patch.category])].slice(-30);
+          try { window.localStorage.setItem('hd_delivery_standalone_expense_categories', JSON.stringify(next)); } catch {}
+          return next;
         });
       }
-      if (typeof onSaveDeliveryCommand !== 'function') throw new Error('Chưa kết nối chức năng lưu giao hàng.');
-      const result = await onSaveDeliveryCommand({ commandId: plan.commandId, operations: plan.operations });
-      if (!result?.success) throw new Error(result?.message || 'Không lưu được chi phí chuyến giao.');
-      standaloneExpenseCommandIdRef.current = '';
-      setCustomStandaloneExpenseCategories(prev => {
-        const next = Array.from(new Set([...prev, category].filter(Boolean)));
-        if (typeof window !== 'undefined') {
-          try {
-            window.localStorage.setItem('hd_delivery_standalone_expense_categories', JSON.stringify(next.slice(-30)));
-          } catch {}
-        }
-        return next.slice(-30);
-      });
-      setDeliveryExpenseCategory('');
-      setDeliveryExpenseAmount('');
-      setDeliveryExpenseAssetTouched(false);
-      setDeliveryExpenseAssetId(defaultDeliveryAssetId || '');
-      setStandaloneExpenseNote('');
-      setStandaloneExpensePhotoUrl('');
+      cashflowCommandIdRef.current = '';
+      setCashflowEditor(null);
       setStatusTone('emerald');
-      setStatusMessage(result.queued
-        ? 'Đã lưu tạm chi phí chuyến giao, đang đồng bộ.'
-        : 'Đã lưu chi phí chuyến giao, chờ kế toán/chủ doanh nghiệp xác nhận.');
-      return true;
+      setStatusMessage('Đã ' + (deleting ? 'xóa ' : row ? 'cập nhật ' : 'thêm ') + label + (result.queued ? ', đang đồng bộ.' : '.'));
     } catch (error) {
       setStatusTone('red');
-      setStatusMessage(getFriendlyFirebaseErrorMessage(error, 'Không lưu được chi phí phát sinh.'));
+      setStatusMessage(getFriendlyFirebaseErrorMessage(error, 'Không thể cập nhật ' + label + '.'));
     } finally {
       deliverySaveInFlightRef.current = false;
       setIsSaving(false);
+    }
+  };
+
+  const deleteDeliveryCashflow = (kind, row) => {
+    if (!row.editable || deliverySaveInFlightRef.current) return;
+    if (window.confirm(kind === 'income' ? 'Xóa khoản thu này?' : 'Xóa khoản chi này?')) {
+      void saveDeliveryCashflow({ kind, row }, true);
     }
   };
 
@@ -2336,6 +2382,15 @@ export function createDeliveryReportView(runtime) {
   );
   const status = statusMessage && <p className="hd-driver-note" data-tone={statusTone} role={statusTone === 'red' ? 'alert' : 'status'}>{statusMessage}</p>;
   const editCustomer = key => setSelectedReportCustomerKey(key);
+  const cashflowIncome = cashflowEditor?.kind === 'income';
+  const cashflowDraft = cashflowEditor?.draft;
+  const cashflowBusy = isSaving || isReadingCashflowPhoto;
+  const closeCashflowEditor = () => {
+    if (cashflowBusy) return;
+    setCashflowEditor(null);
+    setStatusMessage('');
+  };
+
   const visibleScreen = deliveryComposerOpen ? 'compose' : reportScreen;
   const anyOptionOpen = showShippingReportSection || showReturnReportSection || showExpenseReportSection;
   const returnSummary = [
@@ -2356,18 +2411,21 @@ export function createDeliveryReportView(runtime) {
       title={workingDate === getTodayString() ? 'Báo cáo hôm nay' : 'Báo cáo trong ngày'} format={formatCurrency}
       onBack={() => openScreen('overview')} openScreen={openScreen} onShare={handleShareDeliveryReportTable} />}
 
+    {!deliveryComposerOpen && reportScreen === 'completed' && <DeliveryCompletedScreen
+      rows={reportScreenData.completedGroups} dateLabel={formatCompactDateLabel(workingDate)}
+      onBack={() => openScreen('report')} onOpen={editCustomer} />}
+
     {!deliveryComposerOpen && reportScreen === 'income' && <DeliveryIncomeScreen
-      rows={incomeScreenRows.filter(row => row.totalCollectedAmount > 0)} summary={reportScreenData} format={formatCurrency}
-      onBack={() => openScreen(cashflowReturnScreen)} onOpen={editCustomer} />}
+      rows={reportScreenData.income} summary={reportScreenData} format={formatCurrency}
+      onBack={() => openScreen(cashflowReturnScreen)} onOpen={editCustomer}
+      onAdd={canRecordDeliveryIncome ? () => openCashflowEditor('income') : undefined}
+      onEdit={row => openCashflowEditor('income', row)} onDelete={row => deleteDeliveryCashflow('income', row)} disabled={isSaving} />}
 
     {!deliveryComposerOpen && reportScreen === 'expense' && <DeliveryExpenseScreen
       rows={reportScreenData.expenses} summary={reportScreenData} format={formatCurrency}
       onBack={() => openScreen(cashflowReturnScreen)} onOpen={editCustomer}
-      onAdd={canRecordDeliveryExpense ? () => {
-        resetReportForm();
-        setStatusMessage('');
-        setStandaloneExpenseOpen(true);
-      } : undefined} />}
+      onAdd={canRecordDeliveryExpense ? () => openCashflowEditor('expense') : undefined}
+      onEdit={row => openCashflowEditor('expense', row)} onDelete={row => deleteDeliveryCashflow('expense', row)} disabled={isSaving} />}
 
     {deliveryComposerOpen && <>
       <header className="hd-driver-banner">
@@ -2528,34 +2586,56 @@ export function createDeliveryReportView(runtime) {
       </form>
     </>}
 
-    {!deliveryComposerOpen && !standaloneExpenseOpen && status}
+    {!deliveryComposerOpen && !cashflowEditor && status}
 
-    {standaloneExpenseOpen && <div className="hd-driver-overlay" onClick={() => !isSaving && setStandaloneExpenseOpen(false)}>
-      <form className="hd-driver-expense-dialog" role="dialog" aria-modal="true" aria-labelledby="hd-driver-expense-title"
-        onClick={event => event.stopPropagation()} onSubmit={async event => {
+    {cashflowEditor && <div className="hd-driver-overlay" onClick={closeCashflowEditor}>
+      <form className="hd-driver-expense-dialog" role="dialog" aria-modal="true" aria-labelledby="hd-driver-cashflow-title"
+        onClick={event => event.stopPropagation()} onSubmit={event => {
           event.preventDefault();
-          if (await handleSaveStandaloneDeliveryExpense()) setStandaloneExpenseOpen(false);
+          void saveDeliveryCashflow(cashflowEditor);
         }}>
-        <div className="flex justify-between items-center gap-2"><h2 id="hd-driver-expense-title">Thêm khoản chi</h2>
-          <button type="button" aria-label="Đóng" disabled={isSaving} onClick={() => setStandaloneExpenseOpen(false)}><X size={22} /></button>
+        <div className="flex justify-between items-center gap-2">
+          <h2 id="hd-driver-cashflow-title">{cashflowEditor.row ? 'Sửa khoản ' : 'Thêm khoản '}{cashflowIncome ? 'thu' : 'chi'}</h2>
+          <button type="button" aria-label="Đóng" disabled={cashflowBusy} onClick={closeCashflowEditor}><X size={22} /></button>
         </div>
-        <datalist id="hd-driver-expense-categories">
-          {deliveryStandaloneExpenseOptions.map(option => <option key={option} value={option} />)}
-        </datalist>
-        <div className="hd-driver-fields">
-          {amountField('Số tiền', deliveryExpenseAmount, setDeliveryExpenseAmount)}
-          <label>Loại chi<input className="hd-driver-input" list="hd-driver-expense-categories" value={deliveryExpenseCategory}
-            onChange={event => setDeliveryExpenseCategory(event.target.value)} placeholder="Ví dụ Xăng dầu" /></label>
-          {deliveryAssetOptions.length > 0 && <label>Xe / tài sản<select className="hd-driver-input" value={deliveryExpenseAssetId}
-            onChange={event => { setDeliveryExpenseAssetTouched(true); setDeliveryExpenseAssetId(event.target.value); }}>
-            <option value="">Không gắn xe / tài sản</option>
-            {deliveryAssetOptions.map(asset => <option value={asset.id} key={asset.id}>{formatDeliveryAssetOptionLabel(asset)}</option>)}
-          </select></label>}
-          <label>Ghi chú<input className="hd-driver-input" value={standaloneExpenseNote} onChange={event => setStandaloneExpenseNote(event.target.value)} /></label>
-          {attachPhoto('Ảnh chứng từ', standaloneExpensePhotoUrl, isReadingStandaloneExpensePhoto, handleStandaloneExpensePhotoChange)}
-        </div>
+        <fieldset className="hd-driver-fields" disabled={cashflowBusy}>
+          {cashflowIncome && <label>Khách hàng
+            <select required aria-label="Khách hàng" className="hd-driver-input" value={cashflowDraft.customerId}
+              disabled={Boolean(cashflowEditor.row?.report)} onChange={event => updateCashflowDraft('customerId', event.target.value)}>
+              <option value="">Chọn khách hàng</option>
+              {customers.filter(customer => !customer.isArchived || customer.id === cashflowDraft.customerId).map(customer => (
+                <option key={customer.id} value={customer.id}>{customer.name}</option>
+              ))}
+            </select>
+          </label>}
+          {amountField('Số tiền', cashflowDraft.amount, value => updateCashflowDraft('amount', value))}
+          {cashflowIncome ? <label>Hình thức thu
+            <select aria-label="Hình thức thu" className="hd-driver-input" value={cashflowDraft.method} onChange={event => updateCashflowDraft('method', event.target.value)}>
+              <option>Tiền mặt</option><option>Chuyển khoản</option>
+            </select>
+          </label> : <>
+            <datalist id="hd-driver-expense-categories">
+              {deliveryStandaloneExpenseOptions.map(option => <option key={option} value={option} />)}
+            </datalist>
+            <label>Loại chi<input className="hd-driver-input" list="hd-driver-expense-categories" value={cashflowDraft.category}
+              onChange={event => updateCashflowDraft('category', event.target.value)} placeholder="Ví dụ Xăng dầu" /></label>
+            {Boolean(cashflowEditor.row?.report?.deliveryShippingExpenseAmount) && amountField('Phí gửi xe trong khoản chi',
+              cashflowDraft.shipping, value => updateCashflowDraft('shipping', value))}
+            {deliveryAssetOptions.length > 0 && !cashflowEditor.row?.report && <label>Xe / tài sản
+              <select className="hd-driver-input" value={cashflowDraft.assetId}
+                onChange={event => updateCashflowDraft('assetId', event.target.value)}>
+                <option value="">Không gắn xe / tài sản</option>
+                {deliveryAssetOptions.map(asset => <option value={asset.id} key={asset.id}>{formatDeliveryAssetOptionLabel(asset)}</option>)}
+              </select>
+            </label>}
+          </>}
+          <label>Ghi chú<input className="hd-driver-input" value={cashflowDraft.note} onChange={event => updateCashflowDraft('note', event.target.value)} /></label>
+          {!cashflowIncome && attachPhoto('Ảnh chứng từ', cashflowDraft.photoUrl, isReadingCashflowPhoto, handleCashflowPhotoChange)}
+        </fieldset>
         {status}
-        <button type="submit" className="hd-driver-primary" disabled={isSaving}>{isSaving ? 'Đang lưu…' : 'Lưu chi phí riêng'}</button>
+        <button type="submit" className="hd-driver-primary" disabled={cashflowBusy}>
+          {isSaving ? 'Đang lưu…' : cashflowEditor.row ? 'Cập nhật' : 'Lưu khoản ' + (cashflowIncome ? 'thu' : 'chi')}
+        </button>
       </form>
     </div>}
 

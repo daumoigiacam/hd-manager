@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { planDeliveryCashflowChange, deliveryCashflowRevision, isDeliveryCashflowRevision, assertDeliveryCashflowWrite } from '../src/utils/deliveryCashflow.js';
+import { planDeliveryCashflowChange, deliveryCashflowRevision, isDeliveryCashflowRevision, assertDeliveryCashflowWrite,
+  DELIVERY_STANDALONE_INCOME_SOURCE, DELIVERY_STANDALONE_EXPENSE_SOURCE } from '../src/utils/deliveryCashflow.js';
 import { createDeliverySavePlan } from '../src/utils/deliverySavePlan.js';
 import { commitAtomicWrites, mergeAtomicWrites, validateAtomicWrites } from '../src/utils/atomicSave.js';
 
@@ -105,6 +106,35 @@ const initial = () => ({
   'deliveryReports/r': { companyId: 'qa', collectedAmount: receipt.amount, note: 'Original' },
   [`payments/${receipt.id}`]: receipt,
   'expenses/exp': expense,
+});
+
+test('standalone driver receipts can be corrected or archived only from their current pending revision', async () => {
+  for (const [collectionName, sourceType] of [
+    ['payments', DELIVERY_STANDALONE_INCOME_SOURCE],
+    ['expenses', DELIVERY_STANDALONE_EXPENSE_SOURCE],
+  ]) {
+    const record = { ...receipt, id: 'standalone', relatedDeliveryReportId: '', sourceType, updatedAt: '2026-12-03T12:00:00Z' };
+    const path = collectionName + '/' + record.id;
+    const payload = { companyId: 'qa', amount: 450000, note: 'Đã sửa', updatedAt: '2026-12-03T12:10:00Z' };
+    const write = { collectionName, documentId: record.id, payload, options: { merge: true },
+      expectedDeliveryCashflow: assertDeliveryCashflowWrite(record, payload) };
+    const db = store({ [path]: record });
+    await db.commit([write]);
+    assert.equal(db.rows.get(path).amount, 450000);
+    const archive = { isArchived: true };
+    await db.commit([{ ...write, payload: { companyId: 'qa', ...archive },
+      expectedDeliveryCashflow: assertDeliveryCashflowWrite(db.rows.get(path), archive) }]);
+    assert.equal(db.rows.get(path).isArchived, true);
+    for (const changed of [
+      { ...record, updatedAt: '2026-12-03T12:05:00Z' },
+      { ...record, approvalStatus: 'approved', handoverStatus: 'confirmed' },
+      { ...record, isArchived: true },
+    ]) {
+      const raced = store({ [path]: changed });
+      await assert.rejects(raced.commit([write]), error => error.code === 'firestore/delivery-cashflow-conflict');
+      assert.equal(raced.sets.length, 0);
+    }
+  }
 });
 
 test('unchanged cashflow is a no-op for pending and finalized records, even without money permission', () => {
