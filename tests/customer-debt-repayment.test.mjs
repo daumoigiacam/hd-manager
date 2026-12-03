@@ -44,7 +44,7 @@ test('customer overpayments can be repaid; archived, pending and unrelated expen
 
 test('repayment submission uses expenses, blocks overpayment and leaves receipt flow separate', async () => {
   const debt = source.slice(source.indexOf('function DebtManagementView('));
-  const body = debt.slice(debt.indexOf('const handlePaymentSubmit ='), debt.indexOf('const resolveDebtShareStatusMessage ='));
+  const body = debt.slice(debt.indexOf('const handlePaymentSubmit ='), debt.indexOf('const portalUrl ='));
   let expense = null;
   let status = '';
   const state = {
@@ -71,5 +71,5 @@ test('repayment submission uses expenses, blocks overpayment and leaves receipt 
   await submit({ preventDefault() {} });
   assert.equal(expense, null);
   assert.match(status, /không được vượt/);
-  assert.match(debt, /setDebtViewFilter\('credit'\); setSearchKeyword\(''\); setDebtDateFilterMode\('all'\)/);
+  assert.match(debt, /\[ 'credit', 'Nợ khách ' \+ debtOverviewSummary\.creditCustomerCount \]/);
 });

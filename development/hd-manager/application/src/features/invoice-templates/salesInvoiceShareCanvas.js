@@ -2,6 +2,7 @@ import { drawRoundedRect, wrapCanvasText } from '../../utils/canvasDrawing.js';
 
 const cardWidth = 880;
 const cardRadius = 52;
+const frameInset = Math.round(2 * 96 / 25.4);
 const exportWidth = 1080;
 const bodyX = 46;
 const bodyWidth = 788;
@@ -100,10 +101,14 @@ export function drawSalesInvoiceShareCanvas(invoice) {
   const footerY = bankY + bankHeight + 74;
   const cardHeight = footerY + 95;
 
-  const scale = Math.min(exportWidth / cardWidth, 8192 / cardHeight);
-  canvas.width = Math.round(cardWidth * scale);
-  canvas.height = Math.round(cardHeight * scale);
-  ctx.scale(canvas.width / cardWidth, canvas.height / cardHeight);
+  const frameWidth = cardWidth + frameInset * 2;
+  const frameHeight = cardHeight + frameInset * 2;
+  const scale = Math.min(exportWidth / frameWidth, 8192 / frameHeight);
+  canvas.width = Math.round(frameWidth * scale);
+  canvas.height = Math.round(frameHeight * scale);
+  ctx.scale(canvas.width / frameWidth, canvas.height / frameHeight);
+  roundedBox(0, 0, frameWidth, frameHeight, cardRadius + frameInset, '#eff3ef');
+  ctx.translate(frameInset, frameInset);
 
   ctx.save();
   drawRoundedRect(ctx, 0, 0, cardWidth, cardHeight, cardRadius);

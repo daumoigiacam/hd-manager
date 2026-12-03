@@ -26,12 +26,16 @@ export function createCustomerCRMView(bindings){
   },[props.localCustomerSource]);
   const openCustomer=useCallback(id=>open('detail',id),[open]);
   const openAction=useCallback(kind=>{void open(kind);},[open]);
+  const onQuickActionHandled=useCallback(nextStep=>{
+   setRequest(current=>current?.intent?.type==='open_customer_detail'?{...current,intent:null}:current);
+   props.onQuickActionHandled?.(nextStep);
+  },[props.onQuickActionHandled]);
   useEffect(()=>{
    if(!local||!props.quickActionIntent)return;
    const intent=props.quickActionIntent,key=JSON.stringify([intent.id,intent.requestedAt,intent.type]);
    if(handledIntent.current===key)return;
    const isImport = intent.type === 'import_customer' || intent.type === 'import_customers';
-   if(intent.type==='create_customer'||isImport||intent.type==='edit_customer_zalo_link'){
+   if(intent.type==='create_customer'||isImport||intent.type==='edit_customer_zalo_link'||intent.type==='open_customer_detail'){
     handledIntent.current=key;void open(intent.type==='create_customer'?'create':isImport?'import':'detail',intent.customerId||null,intent);
    }
   },[local,props.quickActionIntent,open]);
@@ -47,7 +51,7 @@ export function createCustomerCRMView(bindings){
   return <>
    {error&&<p role="alert">{error}</p>}
    <React.Activity mode={request?'hidden':'visible'}><Directory {...props} onOpenCustomer={openCustomer} onRequestAction={openAction}/></React.Activity>
-   {visited&&<React.Activity mode={request?'visible':'hidden'}><PreloadedWorkspace module={controller} label="thao tác khách hàng" viewProps={{...props,navigationRequest:request,initialCustomerId:request?.customerId||null,initialAction:request?.kind||null,onReturnToDirectory:returnToDirectory,quickActionIntent:request?.intent||null}}/></React.Activity>}
+   {visited&&<React.Activity mode={request?'visible':'hidden'}><PreloadedWorkspace module={controller} label="thao tác khách hàng" viewProps={{...props,navigationRequest:request,initialCustomerId:request?.customerId||null,initialAction:request?.kind||null,onReturnToDirectory:returnToDirectory,quickActionIntent:request?.intent||null,onQuickActionHandled}}/></React.Activity>}
   </>;
  };
 }

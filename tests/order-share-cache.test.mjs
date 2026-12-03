@@ -67,8 +67,8 @@ assert.match(
 );
 assert.match(
   appSource,
-  /SALES_INVOICE_SHARE_LAYOUT_VERSION\s*=\s*'green-receipt-v3'/,
-  'The tightly cropped invoice must not reuse the older padded PNG.'
+  /SALES_INVOICE_SHARE_LAYOUT_VERSION\s*=\s*'green-receipt-v4'/,
+  'The invoice with the rounded frame must not reuse the previous PNG.'
 );
 assert.match(
   appSource,

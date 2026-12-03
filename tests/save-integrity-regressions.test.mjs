@@ -695,8 +695,7 @@ test('warehouse submit does not await secondary company settings and debt errors
   const warehouse = source.slice(source.indexOf('function WarehouseImportView('), source.indexOf('function WarehouseDispatchView('));
   assert.equal(warehouse.includes('await ensureWarehouseInventoryGroupExists(groupName)'), false);
   assert.ok(warehouse.includes('if (importSubmitRef.current) return;'));
-  const debt = source.slice(source.indexOf('function DebtManagementView('));
-  const submit = debt.slice(debt.indexOf('const handlePaymentSubmit ='), debt.indexOf('const resolveDebtShareStatusMessage'));
+  const submit = appFunction('handlePaymentSubmit', {}, { scope: 'DebtManagementView' }).toString();
   const catchBlock = submit.slice(submit.indexOf('} catch'));
   assert.equal(catchBlock.includes('resetPaymentDraft'), false);
   assert.ok(submit.includes('if (debtPaymentSubmitRef.current) return;'));
