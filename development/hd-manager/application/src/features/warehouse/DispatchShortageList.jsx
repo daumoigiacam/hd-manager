@@ -20,7 +20,11 @@ export default function DispatchShortageList({groups, expanded, onToggle, onSele
       {(expanded ? groups : groups.slice(0, previewLimit)).map(group => <button type="button" key={group.key}
         title={group.requestDateLabels.join(', ')} className="hd-dispatch-shortage-customer" onClick={() => onSelect(group)}>
         <strong>{group.customerName}</strong>
-        <span className="hd-dispatch-shortage-products">Thiếu {group.productLabels.join(', ')}</span>
+        <span className="hd-dispatch-shortage-products">
+          {group.productLabels.map((label, index) => <span key={label}>
+            {label}{index < group.productLabels.length - 1 ? ', ' : ''}
+          </span>)}
+        </span>
       </button>)}
       {remaining > 0 && <button type="button" className="hd-dispatch-shortage-toggle" onClick={onToggle}
         aria-expanded={expanded} aria-label={expanded ? 'Thu gọn danh sách thiếu' : `Xem thêm ${remaining} khách còn thiếu`}>

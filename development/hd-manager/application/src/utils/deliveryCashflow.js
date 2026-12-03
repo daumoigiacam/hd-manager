@@ -1,6 +1,10 @@
 import { isReplayableJson } from './localFirstSave.js';
 
 const guardedFields = ['amount', 'customerId', 'method', 'date', 'approvalStatus', 'requiresApproval', 'handoverStatus', 'isArchived', 'relatedDeliveryReportId'];
+const standaloneFields = [...guardedFields, 'sourceType', 'updatedAt'];
+export const DELIVERY_STANDALONE_INCOME_SOURCE = 'driver_delivery_standalone_income';
+export const DELIVERY_STANDALONE_EXPENSE_SOURCE = 'driver_delivery_standalone_expense';
+const standaloneSources = [DELIVERY_STANDALONE_INCOME_SOURCE, DELIVERY_STANDALONE_EXPENSE_SOURCE];
 const pendingStatuses = ['pending', 'pending_handover', 'pending_approval'];
 const identifier = value => typeof value === 'string' && /^[A-Za-z0-9_-]+$/.test(value);
 const nonemptyString = value => typeof value === 'string' && value.trim().length > 0;
@@ -12,8 +16,11 @@ const plainRecord = value => value !== null && typeof value === 'object'
   && [Object.prototype, null].includes(Object.getPrototypeOf(value));
 
 export function isDeliveryCashflowRevision(value) {
-  return plainRecord(value) && Reflect.ownKeys(value).length === guardedFields.length
-    && guardedFields.every(field => Object.hasOwn(value, field)
+  if (!plainRecord(value)) return false;
+  const standalone = standaloneSources.includes(value.sourceType);
+  const fields = standalone ? standaloneFields : guardedFields;
+  return Reflect.ownKeys(value).length === fields.length
+    && fields.every(field => Object.hasOwn(value, field)
       && Object.getOwnPropertyDescriptor(value, field).enumerable
       && Object.hasOwn(Object.getOwnPropertyDescriptor(value, field), 'value'))
     && money(value.amount)
@@ -24,11 +31,16 @@ export function isDeliveryCashflowRevision(value) {
     && typeof value.requiresApproval === 'boolean'
     && (value.handoverStatus === null || ['pending', 'handed_over', 'confirmed', 'rejected'].includes(value.handoverStatus))
     && (value.isArchived === null || typeof value.isArchived === 'boolean')
-    && identifier(value.relatedDeliveryReportId);
+    && (standalone
+      ? value.relatedDeliveryReportId === null && (value.updatedAt === null || nonemptyString(value.updatedAt))
+      : identifier(value.relatedDeliveryReportId));
 }
 
 export function deliveryCashflowRevision(record) {
-  const revision = Object.fromEntries(guardedFields.map(field => [field, record?.[field] ?? null]));
+  const standalone = standaloneSources.includes(record?.sourceType);
+  const fields = standalone ? standaloneFields : guardedFields;
+  const revision = Object.fromEntries(fields.map(field => [field, record?.[field] ?? null]));
+  if (standalone && revision.relatedDeliveryReportId === '') revision.relatedDeliveryReportId = null;
   if (!isDeliveryCashflowRevision(revision)) throw new Error('Invalid delivery cashflow revision');
   return revision;
 }
@@ -58,11 +70,13 @@ export function planDeliveryCashflowChange({ records = [], reportId, recordId = 
 }
 
 export function assertDeliveryCashflowWrite(previous, patch) {
-  if (!previous?.relatedDeliveryReportId || !isPendingDeliveryCashflow(previous)
+  const standalone = standaloneSources.includes(previous?.sourceType);
+  if ((!previous?.relatedDeliveryReportId && !standalone) || (standalone && previous.isArchived) || !isPendingDeliveryCashflow(previous)
     || !plainRecord(patch) || !isReplayableJson(patch)
     || ['relatedDeliveryReportId', 'approvalStatus', 'requiresApproval', 'handoverStatus', 'companyId'].some(field => (
       Object.hasOwn(patch, field) && patch[field] !== previous[field]
     ))
+    || (standalone && Object.hasOwn(patch, 'sourceType') && patch.sourceType !== previous.sourceType)
     || (Object.hasOwn(patch, 'amount') && !money(patch.amount))
     || (Object.hasOwn(patch, 'customerId') && !identifier(patch.customerId))
     || (Object.hasOwn(patch, 'method') && !nonemptyString(patch.method))

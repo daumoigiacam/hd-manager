@@ -39,8 +39,8 @@
 }
 
 .hd-dispatch-shortage-customer strong { font-size: 14px; line-height: 18px; font-weight: 700; overflow-wrap: anywhere; }
-.hd-dispatch-shortage-products { display: flex; align-items: baseline; gap: 5px; font-size: 12px; font-weight: 500; color: #904900; }
-.hd-dispatch-shortage-products::before { content: ''; flex: 0 0 6px; height: 6px; align-self: center; border-radius: 50%; background: #df8b12; }
+.hd-dispatch-shortage-products { display: flex; max-width: 100%; flex-wrap: wrap; gap: 2px 4px; font-size: 12px; font-weight: 500; color: #904900; }
+.hd-dispatch-shortage-products > span { max-width: 100%; overflow-wrap: anywhere; }
 
 .hd-dispatch-shortage-toggle {
   grid-column: 1 / -1;

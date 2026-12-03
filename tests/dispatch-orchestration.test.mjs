@@ -44,9 +44,7 @@ test('share frees canvas on blob failure, reports error and unlocks; repeated ta
   let renders=0;
   const ports={lock,canShare:true,setDispatchActionError:e=>errors.push(e),setIsDispatchExporting:v=>busy.push(v),
     splitDispatchSharePages:rows=>[rows],renderDispatchSheetCanvas:async()=>{renders++;return canvas;},canvasToBlob:()=>pending,
-    buildDispatchSheetFilename:()=> 'dispatch',shareBlobFile:async()=>({status:'shared'}),
-    Capacitor:{getPlatform:()=> 'web'},CapacitorShare:{canShare:async()=>({value:false})},
-    writeBlobToShareCache:async()=>({uri:''}),saveBlobFile:async()=>({status:'saved'}),
+    shareBlobFile:async()=>({status:'shared'}),
     isShareCancelled:()=>false,getFriendlyFirebaseErrorMessage:e=>e.message};
   const first=shareDispatchSheet([{}],'2026-10-06',ports);
   await shareDispatchSheet([{}],'2026-10-06',ports);

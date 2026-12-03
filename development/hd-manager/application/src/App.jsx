@@ -216,7 +216,7 @@ import { submitDispatchForm } from './features/warehouse/submitDispatchForm.js';
 import { buildDispatchEditPayload } from './features/warehouse/dispatchEditPayload.js';
 import { buildDispatchEditorDraft, canEditDispatchField, getDispatchEditorConfig } from './features/warehouse/dispatchEditorModel.js';
 import { runDispatchEditorCommand } from './features/warehouse/runDispatchEditorCommand.js';
-import { shareDispatchSheet } from './features/warehouse/shareDispatchSheet.js';
+import { prepareDispatchSheetEntries, shareDispatchSheet } from './features/warehouse/shareDispatchSheet.js';
 import { formatDispatchNumberInput } from './features/warehouse/dispatchNumberInput.js';
 import { renderDispatchSheetCanvas as renderTypedDispatchSheetCanvas } from './features/warehouse/renderDispatchSheetCanvas.js';
 import { buildDispatchShortageGroups } from './features/warehouse/dispatchShortageGroups.js';
@@ -281,7 +281,7 @@ import { canSaveLocallyFirst, coalescePendingWrite } from './utils/localFirstSav
 import { ATOMIC_SAVE_COLLECTION, validateAtomicWrites, mergeAtomicWrites, expandPendingWrites, commitAtomicWrites } from './utils/atomicSave.js';
 import { commitIdempotentWarehouseDispatchCreate } from './features/warehouse/warehouseDispatchCreateRepository.js';
 import { createDeliverySavePlan } from './utils/deliverySavePlan.js';
-import { assertDeliveryCashflowWrite } from './utils/deliveryCashflow.js';
+import { assertDeliveryCashflowWrite, DELIVERY_STANDALONE_INCOME_SOURCE } from './utils/deliveryCashflow.js';
 import { createRecordedShareCanvas } from './utils/shareCanvas.js';
 import { createPreloadableModule } from './utils/preloadableModule.js';
 import { createDraftRevision } from './utils/draftRevision.js';
@@ -5292,7 +5292,7 @@ const writePersistentShareImageAsset = async ({
   });
 };
 
-const SALES_INVOICE_SHARE_LAYOUT_VERSION = 'green-receipt-v2';
+const SALES_INVOICE_SHARE_LAYOUT_VERSION = 'green-receipt-v3';
 const ORDER_SHARE_ASSET_CACHE_LIMIT = 32;
 const ORDER_SHARE_ASSET_CACHE_TTL_MS = SHARE_IMAGE_CACHE_TTL_MS;
 const orderShareAssetCache = new Map();
@@ -16536,7 +16536,8 @@ function ApplicationView({offlineWorkspace,initialWorkspaceTab,initialWorkspaceI
     }
     if (!firebaseUser || !myCompanyId) throw new Error('Phiên làm việc không hợp lệ.');
     const id = paymentData.clientMutationId || `p_${crypto.randomUUID()}`;
-    const matchedOrder = resolveMatchedOrderFromTransfer({ paymentData, orders, company: currentCompany });
+    const matchedOrder = paymentData.sourceType === DELIVERY_STANDALONE_INCOME_SOURCE
+      ? null : resolveMatchedOrderFromTransfer({ paymentData, orders, company: currentCompany });
     const resolvedCustomerId = matchedOrder?.customerId || paymentData.customerId || '';
     const normalizedNote = capitalizeFirst(paymentData.note || paymentData.bankContent || '');
     const needsApproval = Boolean(paymentData.requiresApproval || paymentData.approvalStatus === CASHFLOW_APPROVAL_STATUS.pending);
@@ -16709,7 +16710,9 @@ function ApplicationView({offlineWorkspace,initialWorkspaceTab,initialWorkspaceI
     const patch = { ...paymentData, updatedAt: new Date().toISOString(), updatedByEmpId: currentUser?.id || '' };
     if (paymentData.amount !== undefined) patch.amount = parseLooseMoneyValue(paymentData.amount);
     if (paymentData.note !== undefined) patch.note = capitalizeFirst(paymentData.note || '');
-    if (paymentData.customerId || paymentData.bankContent || paymentData.note || paymentData.referenceCode) {
+    const deliveryCorrection = writePlan && (previousPayment.relatedDeliveryReportId
+      || previousPayment.sourceType === DELIVERY_STANDALONE_INCOME_SOURCE);
+    if (!deliveryCorrection && (paymentData.customerId || paymentData.bankContent || paymentData.note || paymentData.referenceCode)) {
       const matchedOrder = resolveMatchedOrderFromTransfer({ paymentData: { ...paymentData, note: patch.note }, orders, company: currentCompany });
       if (matchedOrder) {
         patch.customerId = matchedOrder.customerId;
@@ -45385,17 +45388,37 @@ function WarehouseDispatchView({ onGoBack, sourceReady = true, isVpsMode = false
     });
   };
 
-  const buildDispatchSheetFilename = (targetDate = workingDate) => `phieu-xuat-kho-${targetDate}`;
-
-  const renderDispatchSheetCanvas = (sourceRows = editableDispatchRows, targetDate = workingDate) => renderTypedDispatchSheetCanvas(sourceRows, targetDate, {
+  const renderDispatchSheetCanvas = useCallback((sourceRows, targetDate) => renderTypedDispatchSheetCanvas(sourceRows, targetDate, {
     companyName: currentCompany?.name, formatDateLabel, formatNumber,
     compactProductName: name => getCompactProductName(null, name)
-  });
+  }), [currentCompany?.name]);
 
-  const handleShareDispatchSheet = (sourceRows = editableDispatchRows, targetDate = workingDate) => shareDispatchSheet(sourceRows, targetDate, {
+  const selectedDispatchPanel = dispatchPanel === 'entry' && !canCreate ? 'list' : dispatchPanel;
+  const [preparedDispatchShare, setPreparedDispatchShare] = useState(null);
+  const currentDispatchShare = preparedDispatchShare?.rows === editableDispatchRows
+    && preparedDispatchShare.date === workingDate && preparedDispatchShare.render === renderDispatchSheetCanvas
+    ? preparedDispatchShare : null;
+  const shouldPrepareDispatchShare = selectedDispatchPanel === 'list' && sourceReady && canShare && editableDispatchRows.length > 0
+    && Capacitor.getPlatform() === 'web' && typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+  const isPreparingDispatchShare = shouldPrepareDispatchShare && !currentDispatchShare;
+  useEffect(() => {
+    if (!isPreparingDispatchShare) return;
+    const controller = new AbortController();
+    const remember = entries => {
+      if (!controller.signal.aborted) {
+        setPreparedDispatchShare({ rows: editableDispatchRows, date: workingDate, render: renderDispatchSheetCanvas, entries });
+      }
+    };
+    prepareDispatchSheetEntries(editableDispatchRows, workingDate, {
+      splitDispatchSharePages, renderDispatchSheetCanvas, canvasToBlob,
+    }, controller.signal).then(remember, () => remember(undefined));
+    return () => controller.abort();
+  }, [isPreparingDispatchShare, editableDispatchRows, workingDate, renderDispatchSheetCanvas]);
+
+  const handleShareDispatchSheet = (sourceRows, targetDate, direct = false) => shareDispatchSheet(sourceRows, targetDate, {
     lock: dispatchShareLockRef, canShare, setDispatchActionError, setIsDispatchExporting,
-    splitDispatchSharePages, renderDispatchSheetCanvas, canvasToBlob, buildDispatchSheetFilename,
-    shareBlobFile, Capacitor, CapacitorShare, writeBlobToShareCache, saveBlobFile,
+    splitDispatchSharePages, renderDispatchSheetCanvas, canvasToBlob,
+    shareBlobFile, direct, preparedEntries: direct ? currentDispatchShare?.entries : undefined,
     isShareCancelled, getFriendlyFirebaseErrorMessage
   });
 
@@ -45406,8 +45429,6 @@ function WarehouseDispatchView({ onGoBack, sourceReady = true, isVpsMode = false
     ['list', 'Danh sách'],
     ['history', 'Lịch sử']
   ];
-  const selectedDispatchPanel = dispatchPanel === 'entry' && !canCreate ? 'list' : dispatchPanel;
-
   if (!canAccess) {
     return <div className="p-4 text-center text-sm text-gray-500">Ban khong co quyen xem phieu xuat kho.</div>;
   }
@@ -45652,9 +45673,10 @@ function WarehouseDispatchView({ onGoBack, sourceReady = true, isVpsMode = false
                   </button>}
                 </label>
               {canShare && (
-                <button type="button" onClick={() => handleShareDispatchSheet()} disabled={isDispatchExporting}
-                  className="hd-dispatch-share" aria-label="Chia sẻ phiếu xuất kho" aria-busy={isDispatchExporting}>
-                  {isDispatchExporting ? <Loader2 size={22} className="animate-spin" /> : <Upload size={22} />}
+                <button type="button" onClick={() => handleShareDispatchSheet(editableDispatchRows, workingDate, true)}
+                  disabled={!sourceReady || isPreparingDispatchShare || isDispatchExporting}
+                  className="hd-dispatch-share" aria-label="Chia sẻ phiếu xuất kho" aria-busy={isPreparingDispatchShare || isDispatchExporting}>
+                  {isPreparingDispatchShare || isDispatchExporting ? <Loader2 size={22} className="animate-spin" /> : <Upload size={22} />}
                 </button>
               )}
           </div>

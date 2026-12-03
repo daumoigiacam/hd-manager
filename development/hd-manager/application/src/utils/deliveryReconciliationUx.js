@@ -1,6 +1,6 @@
 import { calculateBillableAmount } from '../services/customerProductBilling.js';
 
-export const DELIVERY_RECONCILIATION_INITIAL_CUSTOMER_LIMIT = 3;
+export const DELIVERY_RECONCILIATION_INITIAL_CUSTOMER_LIMIT = 6;
 
 const toFiniteNumber = (value) => {
   const parsed = Number(value);

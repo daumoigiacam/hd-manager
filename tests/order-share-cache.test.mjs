@@ -67,8 +67,8 @@ assert.match(
 );
 assert.match(
   appSource,
-  /SALES_INVOICE_SHARE_LAYOUT_VERSION\s*=\s*'green-receipt-v2'/,
-  'The green invoice design must use a distinct persistent-cache version.'
+  /SALES_INVOICE_SHARE_LAYOUT_VERSION\s*=\s*'green-receipt-v3'/,
+  'The tightly cropped invoice must not reuse the older padded PNG.'
 );
 assert.match(
   appSource,

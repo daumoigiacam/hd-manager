@@ -128,14 +128,14 @@ test('keeps collection amount live until the user intentionally enters a partial
   }), 1_000_000);
 });
 
-test('shows three customers by default and all customers when expanded', () => {
+test('shows six customers by default and all customers when expanded', () => {
   const groups = Array.from({ length: 8 }, (_, index) => (
     createGroup(index + 1, [createRow(`dispatch-${index + 1}`)])
   ));
   const pending = buildPendingDeliveryReconciliationGroups(groups);
 
-  assert.equal(DELIVERY_RECONCILIATION_INITIAL_CUSTOMER_LIMIT, 3);
-  assert.equal(getVisibleDeliveryReconciliationGroups(pending, false).length, 3);
+  assert.equal(DELIVERY_RECONCILIATION_INITIAL_CUSTOMER_LIMIT, 6);
+  assert.equal(getVisibleDeliveryReconciliationGroups(pending, false).length, 6);
   assert.equal(getVisibleDeliveryReconciliationGroups(pending, true).length, 8);
   assert.equal(countPendingDeliveryReconciliationDispatches(pending), 8);
 });
@@ -149,7 +149,7 @@ test('pending list preparation stays well below one frame for a large workday', 
   const visible = getVisibleDeliveryReconciliationGroups(pending, false);
   const elapsedMs = performance.now() - startedAt;
 
-  assert.equal(visible.length, 3);
+  assert.equal(visible.length, 6);
   assert.ok(elapsedMs < 16, `List preparation took ${elapsedMs.toFixed(2)} ms`);
   console.log(`INFO 1000 groups prepared in ${elapsedMs.toFixed(2)} ms; initial cards 1000 -> ${visible.length}`);
 });
@@ -180,17 +180,18 @@ test('delivery actual rows show the frozen dispatched-order selling price instea
   assert.match(deliveryReportSource, /b\.requestDateMs - a\.requestDateMs/);
 });
 
-test('shared delivery report keeps product codes separate from Kg and Con, without a package column', () => {
+test('shared delivery report keeps each product on its own row with its original quantity unit', () => {
   const shareTableStart = appSource.indexOf('const handleShareDeliveryReportTable = async () => {');
   const shareTableSource = appSource.slice(
     shareTableStart,
-    appSource.indexOf('const handleSaveStandaloneDeliveryExpense = async () => {', shareTableStart),
+    appSource.indexOf('const openCashflowEditor = ', shareTableStart),
   );
 
-  assert.match(appSource, /const shortProductSummary = productRows\.length > 0/);
-  assert.match(shareTableSource, /productSummary: group\.shortProductSummary \|\| group\.productSummary \|\| '-'/);
+  assert.match(shareTableSource, /reportCustomerGroups\.flatMap\(\(group, index\) => group\.reports\.map/);
+  assert.match(shareTableSource, /productSummary: line\.productLabel/);
+  assert.match(shareTableSource, /formatNumber\(line\.reportQuantity\) \+ ' ' \+ line\.quantityUnit/);
   assert.match(shareTableSource, /\{ title: 'Kg', key: 'weightKg'/);
-  assert.match(shareTableSource, /\{ title: 'Con', key: 'quantity'/);
+  assert.match(shareTableSource, /\{ title: 'Số lượng', key: 'quantity'/);
   assert.doesNotMatch(shareTableSource, /title: 'Bọc'/);
   assert.doesNotMatch(shareTableSource, /packageCount:/);
 });

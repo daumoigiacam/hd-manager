@@ -173,7 +173,26 @@
 .hd-driver-metric { min-width: 0; display: grid; gap: 2px; justify-items: center; padding: 13px 4px; border-radius: 18px; background: white; }
 .hd-driver-metric span { font-size: 13px; color: var(--driver-muted); }
 .hd-driver-metric strong { font-size: clamp(13px, 4.3vw, 18px); font-weight: 800; white-space: nowrap; }
+.hd-driver-report-metrics > button.hd-driver-metric { border: 1px solid #a7ccb0; color: var(--driver-deep); }
 .hd-driver-metric[data-tone=amber] strong { color: var(--driver-amber); }
+.hd-driver-report-hero[data-compact=true] { position: relative; border-radius: 0 0 18px 18px; }
+.hd-driver-report-hero[data-compact=true] .hd-driver-title { position: absolute; inset: 4px auto auto 4px; min-height: 0; padding: 0; }
+.hd-driver-report-hero[data-compact=true] .hd-driver-hero-value { gap: 2px; padding: 10px 48px 14px; }
+.hd-driver-report-hero[data-compact=true] .hd-driver-hero-value strong { font-size: clamp(26px, 8vw, 40px); overflow-wrap: anywhere; }
+.hd-driver-report-hero[data-compact=true] .hd-driver-hero-value small { font-size: 12px; }
+.hd-driver-report-hero[data-compact=true] + .hd-driver-report-body { gap: 8px; margin: 8px 12px 12px; }
+.hd-driver-report-hero[data-compact=true] + .hd-driver-report-body .hd-driver-report-card { padding-inline: 10px; border-radius: 16px; }
+.hd-driver-cashflow-row { display: flex; align-items: center; gap: 2px; }
+.hd-driver-cashflow-row + .hd-driver-cashflow-row { border-top: 1px solid #e8eeea; }
+.hd-driver-cashflow-row .hd-driver-report-row { min-width: 0; flex: 1; min-height: 56px; gap: 8px; padding-block: 8px; }
+.hd-driver-cashflow-row .hd-driver-avatar { width: 32px; height: 32px; }
+.hd-driver-cashflow-row .hd-driver-labels strong { font-size: 14px; }
+.hd-driver-cashflow-row .hd-driver-report-value { font-size: 15px; }
+.hd-driver-cashflow-actions { display: flex; align-items: center; flex-shrink: 0; }
+.hd-driver-cashflow-actions > button { width: 38px; height: 44px; display: grid; place-items: center; color: var(--driver-deep); }
+.hd-driver-cashflow-actions > button:last-child { color: var(--driver-red); }
+.hd-driver-completed-date { margin: -4px 16px 18px 68px; color: #e4efe7; }
+.hd-driver-completed-list { margin-top: 8px; }
 .hd-driver-instruction { margin-top: -9px; min-height: initial; }
 .hd-driver-report-footer { margin-top: auto; padding: 16px 20px calc(18px + env(safe-area-inset-bottom)); }
 .hd-driver-primary,.hd-driver-add-expense {

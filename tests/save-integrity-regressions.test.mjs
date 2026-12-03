@@ -9,6 +9,7 @@ import { canAutomaticallyRetryWrite, pendingWriteFailure, isRetryableWriteError 
 import { isSamePendingWriteRevision } from '../src/utils/pendingWriteRevision.js';
 import { readApplicationSource } from '../scripts/helpers/application-source.cjs';
 import { createDeliverySavePlan } from '../src/utils/deliverySavePlan.js';
+import { DELIVERY_STANDALONE_INCOME_SOURCE } from '../src/utils/deliveryCashflow.js';
 import { mergeAtomicWrites } from '../src/utils/atomicSave.js';
 import { replayShareCanvas } from '../src/utils/shareCanvasCommands.js';
 import { createDraftRevision } from '../src/utils/draftRevision.js';
@@ -761,6 +762,7 @@ test('payment command rejects invalid form or storage failure without an optimis
   const commands = [];
   const bindings = {
     isVpsStagingMode: false, firebaseUser: { uid: 'u' }, myCompanyId: 'a', orders: [], currentCompany: {}, currentUser: { id: 'e' },
+    DELIVERY_STANDALONE_INCOME_SOURCE,
     resolveMatchedOrderFromTransfer: () => null, capitalizeFirst: value => value,
     parseLooseMoneyValue: Number, CASHFLOW_APPROVAL_STATUS: { approved: 'approved', pending: 'pending' },
     isOrderCodeAutoMatchEnabled: () => false,

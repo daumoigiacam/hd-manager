@@ -1,9 +1,9 @@
 import { drawRoundedRect, wrapCanvasText } from '../../utils/canvasDrawing.js';
 
-const canvasWidth = 964;
+const cardWidth = 880;
+const cardRadius = 52;
 const exportWidth = 1080;
-const card = { x: 42, y: 36, width: 880, radius: 52 };
-const bodyX = 88;
+const bodyX = 46;
 const bodyWidth = 788;
 const bodyRight = bodyX + bodyWidth;
 const headerHeight = 174;
@@ -73,7 +73,7 @@ export function drawSalesInvoiceShareCanvas(invoice) {
   const statusColor = outstanding === 0 ? green : red;
   font(28, 700);
   const statusWidth = Math.ceil(ctx.measureText(status).width) + 80;
-  const customerY = card.y + headerHeight + 41;
+  const customerY = headerHeight + 41;
   const customerWidth = bodyWidth - statusWidth - 20;
   const nameLines = wrap(customerName, customerWidth, 39, 700);
   const contactLines = wrap(contact, bodyWidth, 28, 400);
@@ -98,46 +98,39 @@ export function drawSalesInvoiceShareCanvas(invoice) {
   const memoHeight = 104 + Math.max(0, memoLines.length - 1) * 38;
   const bankHeight = memoY - bankY + memoHeight + 34;
   const footerY = bankY + bankHeight + 74;
-  const cardBottom = footerY + 95;
-  const canvasHeight = cardBottom + 220;
+  const cardHeight = footerY + 95;
 
-  const scale = Math.min(exportWidth / canvasWidth, 8192 / canvasHeight);
-  canvas.width = Math.round(canvasWidth * scale);
-  canvas.height = Math.ceil(canvasHeight * scale);
-  ctx.scale(scale, scale);
-  ctx.fillStyle = '#e8eeea';
-  ctx.fillRect(0, 0, canvasWidth + 1, canvasHeight + 1);
+  const scale = Math.min(exportWidth / cardWidth, 8192 / cardHeight);
+  canvas.width = Math.round(cardWidth * scale);
+  canvas.height = Math.round(cardHeight * scale);
+  ctx.scale(canvas.width / cardWidth, canvas.height / cardHeight);
 
   ctx.save();
-  ctx.shadowColor = '#153b2520';
-  ctx.shadowBlur = 58;
-  ctx.shadowOffsetY = 19;
-  roundedBox(card.x, card.y, card.width, cardBottom - card.y, card.radius, '#fff');
-  ctx.restore();
-  ctx.save();
-  drawRoundedRect(ctx, card.x, card.y, card.width, cardBottom - card.y, card.radius);
+  drawRoundedRect(ctx, 0, 0, cardWidth, cardHeight, cardRadius);
+  ctx.fillStyle = '#fff';
+  ctx.fill();
   ctx.clip();
-  const header = ctx.createLinearGradient(card.x, card.y, card.x + card.width, card.y + headerHeight);
+  const header = ctx.createLinearGradient(0, 0, cardWidth, headerHeight);
   header.addColorStop(0, '#0b3321');
   header.addColorStop(.55, '#115531');
   header.addColorStop(1, '#19783e');
   ctx.fillStyle = header;
-  ctx.fillRect(card.x, card.y, card.width, headerHeight);
+  ctx.fillRect(0, 0, cardWidth, headerHeight);
   ctx.beginPath();
-  ctx.rect(card.x, card.y, card.width, headerHeight);
+  ctx.rect(0, 0, cardWidth, headerHeight);
   ctx.clip();
   ctx.fillStyle = '#ffffff12';
   ctx.beginPath();
-  ctx.arc(card.x + card.width - 26, card.y - 50, 272, 0, 2 * Math.PI);
+  ctx.arc(cardWidth - 26, -50, 272, 0, 2 * Math.PI);
   ctx.fill();
   ctx.restore();
 
-  roundedBox(bodyX, card.y + 41, 92, 92, 28, '#fff');
-  text(monogram, bodyX + 46, card.y + 98, { size: 32, weight: 800, align: 'center', color: green, width: 74 });
-  text(companyName, bodyX + 114, card.y + 83, { size: 36, weight: 800, color: '#fff', width: 380 });
-  text('Hóa đơn bán hàng', bodyX + 114, card.y + 123, { size: 28, color: '#d6e6dc' });
-  text(`#${orderCode}`, bodyRight, card.y + 81, { weight: 800, align: 'right', color: '#fff', width: 278 });
-  text(orderDate, bodyRight, card.y + 120, { size: 27, align: 'right', color: '#d6e6dc', width: 278 });
+  roundedBox(bodyX, 41, 92, 92, 28, '#fff');
+  text(monogram, bodyX + 46, 98, { size: 32, weight: 800, align: 'center', color: green, width: 74 });
+  text(companyName, bodyX + 114, 83, { size: 36, weight: 800, color: '#fff', width: 380 });
+  text('Hóa đơn bán hàng', bodyX + 114, 123, { size: 28, color: '#d6e6dc' });
+  text(`#${orderCode}`, bodyRight, 81, { weight: 800, align: 'right', color: '#fff', width: 278 });
+  text(orderDate, bodyRight, 120, { size: 27, align: 'right', color: '#d6e6dc', width: 278 });
 
   const statusX = bodyRight - statusWidth;
   roundedBox(statusX, customerY, statusWidth, 64, 32, outstanding === 0 ? paleGreen : paleRed);
@@ -222,7 +215,7 @@ export function drawSalesInvoiceShareCanvas(invoice) {
   text('Nội dung chuyển khoản', bankX + 22, memoY + 40, { size: 25, weight: 500, color: muted });
   paragraph(memoLines, bankX + 22, memoY + 80, 38, { size: 31, weight: 700, color: green, width: (memoLines.length > 1 ? bankWidth : memoWidth) - 44 });
 
-  text('Cảm ơn quý khách!', canvasWidth / 2, footerY, { weight: 700, align: 'center' });
-  text(`${companyName} · Hẹn gặp lại`, canvasWidth / 2, footerY + 44, { size: 27, align: 'center', color: muted, width: bodyWidth });
+  text('Cảm ơn quý khách!', cardWidth / 2, footerY, { weight: 700, align: 'center' });
+  text(`${companyName} · Hẹn gặp lại`, cardWidth / 2, footerY + 44, { size: 27, align: 'center', color: muted, width: bodyWidth });
   return canvas;
 }
