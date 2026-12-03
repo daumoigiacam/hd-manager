@@ -5,6 +5,7 @@ import {parse} from '@babel/parser';
 import {getWarehouseDispatchIds,findDuplicateWarehouseDispatchIds,resolveOrderCreationDateKey} from '../src/utils/warehouseDispatchOrders.js';
 import {getProductPrimaryPricingUnit} from '../src/services/productPricingUnits.js';
 import {resolveTransactionBillingSnapshot} from '../src/services/customerProductBilling.js';
+import { DELIVERY_STANDALONE_INCOME_SOURCE } from '../src/utils/deliveryCashflow.js';
 
 function actual(file,name,bindings={}) {
   const source=fs.readFileSync(new URL(file,import.meta.url),'utf8');let selected;
@@ -50,9 +51,9 @@ test('return retry reuses the record and discount after an uncertain atomic edit
 test('direct order receipt waits for confirmation and retries the same payment id',async()=>{
   let release,settled=false,calls=[];const confirmation=new Promise(resolve=>{release=resolve;});
   const bindings={isVpsStagingMode:false,firebaseUser:{uid:'qa'},myCompanyId:'qa-only',currentUser:{id:'qa'},resolveMatchedOrderFromTransfer:()=>null,orders:[],currentCompany:{},capitalizeFirst:String,CASHFLOW_APPROVAL_STATUS:{approved:'approved',pending:'pending'},parseLooseMoneyValue:Number,buildPaymentConfirmationWrites:()=>[],ATOMIC_SAVE_COLLECTION:'__atomic__',saveAtomicDocuments:(id,writes)=>{calls.push({id,writes});return{queued:true};},requireSharedWriteConfirmation:()=>confirmation};
-  const save=actual(app,'handleAddPayment',bindings),data={clientMutationId:'p_qa_stable',sourceType:'order_direct_payment',customerId:'qa-customer',amount:100000};
+  const save=actual(app,'handleAddPayment',{...bindings,DELIVERY_STANDALONE_INCOME_SOURCE}),data={clientMutationId:'p_qa_stable',sourceType:'order_direct_payment',customerId:'qa-customer',amount:100000};
   const first=save(data).then(value=>{settled=true;return value;});await Promise.resolve();assert.equal(settled,false);assert.equal(calls[0].id,'payment_p_qa_stable');release();assert.equal((await first).queued,false);
   const denied=Object.assign(new Error('permission denied'),{code:'permission-denied'});
-  await assert.rejects(actual(app,'handleAddPayment',{...bindings,requireSharedWriteConfirmation:async()=>{throw denied;}})(data),error=>error===denied);
+  await assert.rejects(actual(app,'handleAddPayment',{...bindings,DELIVERY_STANDALONE_INCOME_SOURCE,requireSharedWriteConfirmation:async()=>{throw denied;}})(data),error=>error===denied);
   assert.equal(calls[1].writes[0].documentId,'p_qa_stable');
 });
