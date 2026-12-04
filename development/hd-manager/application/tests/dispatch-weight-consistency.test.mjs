@@ -124,12 +124,19 @@ export function saveBindings(rows, onEdit) {
   const editor = { rowId: second.id, sourceBaseWeightKg: second.weightKg, sourceWeightEntries: entries,
     sourceUpdatedAt: second.updatedAt, sourceDate: second.date };
   const errors = [];
-  return { dispatchListWeightEditor: editor, canEdit: true, employee: { id: 'qa-employee' }, dispatchListWeightSaveLockRef: { current: false },
+  return { dispatchListWeightEditor: editor, canEdit: true, sourceReady: true, employee: { id: 'qa-employee' }, dispatchListWeightSaveLockRef: { current: false },
     normalizeWarehouseWeightEntries, getWarehouseWeightEntryTotal, editableDispatchRows: rows,
     getDispatchRowWeight: read.weight, formatDispatchNumberInput, workingDate: '2026-11-16',
     setIsSavingDispatchListWeight() {}, setDispatchError: error => errors.push(error), setDispatchListWeightEditor() {},
     getFriendlyFirebaseErrorMessage: error => error.message, onEditWarehouseDispatch: onEdit, errors };
 }
+test('actual parent save callback waits for the dispatch data to be ready', async () => {
+  let writes = 0;
+  const bindings = saveBindings([first, second], async () => { writes++; });
+  await saveHandler({ ...bindings, sourceReady: false })({ entries });
+  assert.equal(writes, 0);
+  assert.equal(bindings.dispatchListWeightSaveLockRef.current, false);
+});
 test('actual parent save callback prevents overwrite when realtime changes during editing', async () => {
   let writes = 0;
   const b = saveBindings([first, { ...second, weightKg: 144 }], async () => { writes++; });
