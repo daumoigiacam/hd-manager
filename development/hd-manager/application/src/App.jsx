@@ -577,6 +577,7 @@ import PricingSectionShell from './features/pricing/PricingSectionShell.jsx';
 import OrderRequestTableRows from './features/orders/OrderRequestTableRows.jsx';
 import { useCurrentCallback } from './hooks/useCurrentCallback.js';
 import DispatchTableBody from './features/warehouse/DispatchTableBody.jsx';
+import DispatchDeleteDialog from './features/warehouse/DispatchDeleteDialog.jsx';
 import { buildDispatchListSearchFields } from './features/warehouse/dispatchListSearchFields.js';
 import { ListPagination } from './design-system/ListPagination.jsx';
 import { planForegroundRealtimeActivation } from './services/realtimeListenerPlanner.js';
@@ -44238,6 +44239,7 @@ function WarehouseDispatchView({ onGoBack, sourceReady = true, isVpsMode = false
   const [isSavingDispatchListWeight, setIsSavingDispatchListWeight] = useState(false);
   const [inlineEditingDispatchDraft, setInlineEditingDispatchDraft] = useState(() => createEmptyDispatchDraft());
   const [dispatchCellEditor, setDispatchCellEditor] = useState(null);
+  const [dispatchDeleteRow, setDispatchDeleteRow] = useState(null);
   const [isSavingDispatchCell, setIsSavingDispatchCell] = useState(false);
   const [selectedShortageLine, setSelectedShortageLine] = useState(null);
   const [isClosingShortageLine, setIsClosingShortageLine] = useState(false);
@@ -44259,11 +44261,15 @@ function WarehouseDispatchView({ onGoBack, sourceReady = true, isVpsMode = false
       return true;
     }
     if (dispatchListWeightEditor) {
-      setDispatchListWeightEditor(null);
+      if (!dispatchListWeightSaveLockRef.current) setDispatchListWeightEditor(null);
       return true;
     }
     if (dispatchCellEditor) {
-      setDispatchCellEditor(null);
+      if (!dispatchCellCommandLockRef.current) resetInlineDispatchEdit();
+      return true;
+    }
+    if (dispatchDeleteRow) {
+      closeDispatchDelete();
       return true;
     }
     if (selectedShortageLine) {
@@ -45049,7 +45055,7 @@ function WarehouseDispatchView({ onGoBack, sourceReady = true, isVpsMode = false
 
   const openDispatchListWeightEditor = useCurrentCallback((row, event) => {
     event?.stopPropagation?.();
-    if (!row || !canEdit) return;
+    if (!row || !canEdit || !sourceReady || row.__pendingFirebaseSync) return;
     let sourceRow;
     try { sourceRow = requireSingleDispatchSource(row); }
     catch (error) { setDispatchError(error.message); return; }
@@ -45079,7 +45085,7 @@ function WarehouseDispatchView({ onGoBack, sourceReady = true, isVpsMode = false
   });
 
   const saveDispatchListWeightEntries = async ({ entries = [] } = {}) => {
-    if (!dispatchListWeightEditor?.rowId || !canEdit || !employee?.id || dispatchListWeightSaveLockRef.current) return;
+    if (!dispatchListWeightEditor?.rowId || !canEdit || !employee?.id || !sourceReady || dispatchListWeightSaveLockRef.current) return;
     const normalizedEntries = normalizeWarehouseWeightEntries(entries);
     const nextSourceWeight = getWarehouseWeightEntryTotal(normalizedEntries);
     if (nextSourceWeight <= 0) {
@@ -45090,7 +45096,7 @@ function WarehouseDispatchView({ onGoBack, sourceReady = true, isVpsMode = false
     setIsSavingDispatchListWeight(true);
     try {
       const latest = editableDispatchRows.find(row => row.id === dispatchListWeightEditor.rowId);
-      if (!latest || getDispatchRowWeight(latest) !== dispatchListWeightEditor.sourceBaseWeightKg
+      if (!latest || latest.__pendingFirebaseSync || getDispatchRowWeight(latest) !== dispatchListWeightEditor.sourceBaseWeightKg
         || JSON.stringify(normalizeWarehouseWeightEntries(latest.weightEntries || [])) !== JSON.stringify(dispatchListWeightEditor.sourceWeightEntries)
         || (latest.updatedAt || latest.createdAt || '') !== dispatchListWeightEditor.sourceUpdatedAt) {
         throw new Error('Phiếu xuất đã thay đổi trong lúc nhập. Đóng và mở lại các lần cân để đối chiếu; chưa ghi đè dữ liệu mới.');
@@ -45206,9 +45212,6 @@ function WarehouseDispatchView({ onGoBack, sourceReady = true, isVpsMode = false
           ...buildDispatchDefaultsFromOrderRow(),
           productId,
           productSearch: product?.name || '',
-          pieceCount: '',
-          quantityUnit: resolveCustomerProductActualUnit(configuration, product),
-          weightKg: '',
           configurationId: configuration.configurationId || '',
           billingUnit: configuration.billingUnit || '',
           billingQuantity: 0,
@@ -45222,6 +45225,9 @@ function WarehouseDispatchView({ onGoBack, sourceReady = true, isVpsMode = false
       ...defaults,
       productId,
       productSearch: product?.name || defaults.productSearch || '',
+      pieceCount: prev.pieceCount,
+      quantityUnit: prev.quantityUnit,
+      weightKg: prev.weightKg,
       assignedDriverId: prev.assignedDriverId || '',
       note: prev.note || '',
     }));
@@ -45231,16 +45237,30 @@ function WarehouseDispatchView({ onGoBack, sourceReady = true, isVpsMode = false
   const resetInlineDispatchEdit = () => {
     setInlineEditingDispatchDraft(createEmptyDispatchDraft());
     setDispatchCellEditor(null);
+    setDispatchError('');
   };
 
   const startInlineDispatchEdit = (row) => {
-    if (!row || (!canEdit && !canDelete)) return;
-    setInlineEditingDispatchDraft(buildDispatchEditorDraft(row));
+    if (!row || !canEdit) return;
+    setInlineEditingDispatchDraft(buildDispatchEditorDraft({
+      ...row, pieceCount: getDispatchRowQuantity(row), quantityUnit: getDispatchRowQuantityUnit(row), weightKg: getDispatchRowWeight(row)
+    }));
     setDispatchError('');
+  };
+
+  const requireCurrentDispatchRow = row => {
+    if (!sourceReady) throw new Error('Đang đối chiếu dữ liệu xuất kho. Vui lòng chờ rồi thử lại.');
+    const latest = editableDispatchRows.find(item => item.id === row.id);
+    if (!latest || latest.__pendingFirebaseSync
+      || parseEntityTimestampValue(latest.updatedAt) !== parseEntityTimestampValue(row.updatedAt)) {
+      throw new Error('Phiếu xuất đã thay đổi hoặc đang chờ đồng bộ. Hãy đóng và mở lại phiếu để kiểm tra.');
+    }
+    return latest;
   };
 
   const saveInlineDispatchRow = async (row) => {
     if (!row?.id || !employee?.id || !canEdit) return false;
+    requireCurrentDispatchRow(row);
     const customer = customerLookup.get(inlineEditingDispatchDraft.customerId);
     const product = productLookup.get(inlineEditingDispatchDraft.productId);
     const weightKg = parseFloat(`${inlineEditingDispatchDraft.weightKg || ''}`.replace(',', '.')) || 0;
@@ -45248,7 +45268,7 @@ function WarehouseDispatchView({ onGoBack, sourceReady = true, isVpsMode = false
     const quantityUnit = normalizeDispatchQuantityUnit(inlineEditingDispatchDraft.quantityUnit || 'Con');
 
     if (!customer || !product || (weightKg <= 0 && pieceCount <= 0)) {
-      setDispatchError('Vui long chon dung khach hang, loai hang va nhap so kg hop le truoc khi luu.');
+      setDispatchError('Vui lòng chọn khách hàng, loại hàng và nhập số lượng hoặc số kg hợp lệ.');
       return false;
     }
 
@@ -45306,17 +45326,6 @@ function WarehouseDispatchView({ onGoBack, sourceReady = true, isVpsMode = false
       capitalizeFirst, buildWarehouseDispatchSourceType
     }), employee.id);
 
-    setDispatchError('');
-    resetInlineDispatchEdit();
-    return true;
-  };
-
-  const deleteInlineDispatchRow = async (row) => {
-    if (!row?.id || !canDelete) return false;
-    const customerName = row.customerName || row.customerNameSnapshot || 'khach hang nay';
-    if (!window.confirm(`Xoa dong xuat kho cua ${customerName}?`)) return false;
-    await onDeleteWarehouseDispatch(row.id);
-    setDispatchError('');
     resetInlineDispatchEdit();
     return true;
   };
@@ -45327,7 +45336,7 @@ function WarehouseDispatchView({ onGoBack, sourceReady = true, isVpsMode = false
 
   const openDispatchCellEditor = useCurrentCallback((displayRow, field, event) => {
     event?.stopPropagation?.();
-    if (!displayRow || (!canEditDispatchCellField(field) && !canDelete)) return;
+    if (!displayRow || !sourceReady || displayRow.__pendingFirebaseSync || !canEditDispatchCellField(field)) return;
     let sourceRow;
     try { sourceRow = requireSingleDispatchSource(displayRow); }
     catch (error) { setDispatchError(error.message); return; }
@@ -45369,10 +45378,33 @@ function WarehouseDispatchView({ onGoBack, sourceReady = true, isVpsMode = false
     errorMessage: error => getFriendlyFirebaseErrorMessage(error, 'Không thể cập nhật phiếu xuất kho. Vui lòng thử lại.')
   });
 
-  const deleteDispatchCellEditorRow = () => runDispatchEditorCommand({
-    allowed: Boolean(dispatchCellEditor?.row && canDelete),
+  const openDispatchDelete = useCurrentCallback((displayRow) => {
+    if (!sourceReady || !canDelete || displayRow.__pendingFirebaseSync) return;
+    try {
+      const row = requireCurrentDispatchRow(requireSingleDispatchSource(displayRow));
+      setDispatchError('');
+      setDispatchDeleteRow(row);
+    } catch (error) {
+      setDispatchError(error.message);
+    }
+  });
+
+  const closeDispatchDelete = () => {
+    if (dispatchCellCommandLockRef.current) return;
+    setDispatchDeleteRow(null);
+    setDispatchError('');
+  };
+
+  const confirmDispatchDelete = () => runDispatchEditorCommand({
+    allowed: Boolean(dispatchDeleteRow && canDelete),
     lock: dispatchCellCommandLockRef, setBusy: setIsSavingDispatchCell,
-    execute: () => deleteInlineDispatchRow(dispatchCellEditor.row), setError: setDispatchError,
+    execute: async () => {
+      const row = requireCurrentDispatchRow(dispatchDeleteRow);
+      setDispatchError('');
+      await onDeleteWarehouseDispatch(row.id);
+      setDispatchDeleteRow(null);
+    },
+    setError: setDispatchError,
     errorMessage: error => getFriendlyFirebaseErrorMessage(error, 'Không thể xóa phiếu xuất kho. Vui lòng thử lại.')
   });
 
@@ -45436,6 +45468,7 @@ function WarehouseDispatchView({ onGoBack, sourceReady = true, isVpsMode = false
 
 
   const dispatchCellEditorConfig = getDispatchCellEditorConfig();
+  const showDispatchDelete = sourceReady && canDelete;
   const dispatchPanels = [
     ...(canCreate ? [['entry', 'Nhập phiếu']] : []),
     ['list', 'Danh sách'],
@@ -45484,6 +45517,7 @@ function WarehouseDispatchView({ onGoBack, sourceReady = true, isVpsMode = false
           documentId={dispatchListWeightEditor.rowId}
           previousWeightKg={dispatchListWeightEditor.displayBaseWeightKg}
           isSaving={isSavingDispatchListWeight}
+          error={dispatchError}
           onCancel={() => {
             if (!isSavingDispatchListWeight) setDispatchListWeightEditor(null);
           }}
@@ -45657,6 +45691,9 @@ function WarehouseDispatchView({ onGoBack, sourceReady = true, isVpsMode = false
 
       {todayDispatchRows.length > 0 ? (
         <div hidden={selectedDispatchPanel !== 'list'} ref={dispatchListRef} className="hd-dispatch-list">
+          {dispatchError && !dispatchCellEditor && !dispatchDeleteRow && !dispatchListWeightEditor && (
+            <p role="alert" className="mb-3 text-sm font-semibold text-red-700">{dispatchError}</p>
+          )}
           <div className="hd-dispatch-list-toolbar">
                 <label className="hd-dispatch-search-field">
                   <Search size={18} aria-hidden="true" />
@@ -45701,6 +45738,7 @@ function WarehouseDispatchView({ onGoBack, sourceReady = true, isVpsMode = false
                 <col className="w-[22%]" />
                 <col className="w-[18%]" />
                 <col className="w-[16%]" />
+                {showDispatchDelete && <col />}
               </colgroup>
               <thead>
                 <tr className="bg-slate-50">
@@ -45709,12 +45747,14 @@ function WarehouseDispatchView({ onGoBack, sourceReady = true, isVpsMode = false
                   <th className="border border-slate-800 px-1.5 py-2 font-semibold leading-tight">Loại</th>
                   <th className="border border-slate-800 px-1.5 py-2 font-semibold leading-tight">Số lượng</th>
                   <th className="border border-slate-800 px-1.5 py-2 font-semibold leading-tight">Kg</th>
+                  {showDispatchDelete && <th scope="col">Xóa</th>}
                 </tr>
               </thead>
               <DispatchTableBody visibleDispatchGroups={visibleDispatchGroups} empty={filteredEditableDispatchRows.length === 0}
                 searchState={preparedDispatchSearch.pending ? 'searching' : preparedDispatchSearch.error ? 'error' : 'ready'}
                 selectedDisplayRowId={dispatchCellEditor?.displayRow?.id} selectedSourceRowId={dispatchCellEditor?.row?.id}
-                canDelete={canDelete} canEditDispatchCellField={canEditDispatchCellField}
+                showDeleteAction={showDispatchDelete} onRequestDelete={openDispatchDelete}
+                canEditDispatchCellField={canEditDispatchCellField}
                 openDispatchCellEditor={openDispatchCellEditor} openDispatchListWeightEditor={openDispatchListWeightEditor}
                 getDispatchRowQuantity={readDispatchQuantity} getDispatchRowQuantityUnit={readDispatchQuantityUnit}
                 getCompactProductName={getCompactProductName} formatNumber={formatNumber} />
@@ -45726,6 +45766,17 @@ function WarehouseDispatchView({ onGoBack, sourceReady = true, isVpsMode = false
         <div hidden={selectedDispatchPanel !== 'list'} className="hd-dispatch-list hd-dispatch-empty">
           {sourceReady ? 'Chưa có dòng xuất kho nào trong ngày.' : 'Đang mở phiếu xuất kho…'}
         </div>
+      )}
+
+      {dispatchDeleteRow && (
+        <DispatchDeleteDialog
+          context={`${dispatchDeleteRow.customerName} · ${dispatchDeleteRow.productName} · Phiếu ${dispatchDeleteRow.id.slice(-8)}`}
+          canDelete={canDelete}
+          error={dispatchError}
+          busy={isSavingDispatchCell}
+          onDelete={confirmDispatchDelete}
+          onClose={closeDispatchDelete}
+        />
       )}
 
       {dispatchCellEditor && dispatchCellEditorConfig && (
@@ -45741,13 +45792,13 @@ function WarehouseDispatchView({ onGoBack, sourceReady = true, isVpsMode = false
           suffix={dispatchCellEditorConfig.suffix || ''}
           placeholder={dispatchCellEditorConfig.placeholder || ''}
           canSave={canEditDispatchCellField(dispatchCellEditor.field)}
-          canDelete={canDelete}
           isBusy={isSavingDispatchCell}
           onValueChange={handleDispatchCellValueChange}
           onCancel={closeDispatchCellEditor}
           onSave={saveDispatchCellEditor}
-          onDelete={deleteDispatchCellEditorRow}
-        />
+        >
+          {dispatchError && <p role="alert" className="mt-2 text-sm font-semibold text-red-700">{dispatchError}</p>}
+        </HDSingleCellEditDialog>
       )}
 
       {selectedDispatchPanel === 'history' && sourceReady && !historyProjection.pending && !historyProjection.error && historyDispatchGroups.length === 0 && (

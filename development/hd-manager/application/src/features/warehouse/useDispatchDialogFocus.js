@@ -31,7 +31,9 @@ export function useDispatchDialogFocus(onClose) {
     root.addEventListener('keydown', handleKey);
     return () => {
       root.removeEventListener('keydown', handleKey);
-      if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
+      const active = document.activeElement;
+      if (previous instanceof HTMLElement && previous.isConnected
+        && (!active || active === document.body || root.contains(active))) previous.focus();
     };
   }, []);
   return rootRef;
