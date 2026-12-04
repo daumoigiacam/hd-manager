@@ -18,6 +18,7 @@ import {
  * @property {number} [previousWeightKg]
  * @property {boolean} [appendEmptyRowWhenFull]
  * @property {boolean} [isSaving]
+ * @property {string} [error]
  * @property {() => void} onCancel
  * @property {(result: {entries: number[], totalWeight: number}) => void} onSave
  * @property {(value: number) => string} formatNumber
@@ -33,6 +34,7 @@ function WarehouseWeightEntriesModal({
   previousWeightKg = 0,
   appendEmptyRowWhenFull = false,
   isSaving = false,
+  error = '',
   onCancel,
   onSave,
   formatNumber
@@ -150,6 +152,7 @@ function WarehouseWeightEntriesModal({
             </button>
           </div>
           {inputs}
+          {error && <p role="alert" className="mb-3 text-sm font-semibold text-red-700">{error}</p>}
           <div className="hd-dispatch-weight__summary">
             <div className="hd-dispatch-weight__summary-row">
               <span>Trước đó</span>

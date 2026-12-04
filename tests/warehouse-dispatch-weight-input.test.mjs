@@ -159,7 +159,9 @@ test('danh sách phiếu xuất mở đúng editor theo từng ô', () => {
   assert.match(warehouseModuleSource, /openDispatchCellEditor\(row, 'productId', event\)/);
   assert.match(warehouseModuleSource, /openDispatchCellEditor\(row, 'pieceCount', event\)/);
   assert.match(warehouseModuleSource, /openDispatchListWeightEditor\(row, event\)/);
-  assert.match(warehouseModuleSource, /onDelete=\{deleteDispatchCellEditorRow\}/);
+  assert.match(tableSource, /onClick=\{\(\) => onRequestDelete\(row\)\}/);
+  assert.match(warehouseViewSource, /onRequestDelete=\{openDispatchDelete\}/);
+  assert.match(warehouseViewSource, /onDelete=\{confirmDispatchDelete\}/);
 });
 
 test('ô người giao thuộc đúng từng dòng phiếu xuất của khách hàng', () => {
