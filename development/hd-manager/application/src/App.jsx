@@ -233,7 +233,6 @@ import { startTransition } from 'react';
 import { createPortal } from 'react-dom';
 import { splitDispatchSharePages } from './utils/dispatchSharePages';
 import AccountGreeting from './layout/AccountGreeting.jsx';
-import './features/employees/employee-profile.css';
 import EmployeeBankQr from './features/employees/EmployeeBankQr.jsx';
 import CompanyBankAccounts from './features/settings/CompanyBankAccounts.jsx';
 import './features/settings/settings-controls.css';
@@ -17736,6 +17735,13 @@ function ApplicationView({offlineWorkspace,initialWorkspaceTab,initialWorkspaceI
     return { success: true, message: 'Đã tạo tài khoản. Nhân sự có thể đăng nhập bằng số điện thoại vừa nhập.' };
   };
 
+  const loadEmployeePrivateDetails = async empId => {
+    if (!firebaseUser || isVpsStagingMode) throw new Error('Hồ sơ riêng tư chưa sẵn sàng.');
+    const ref = doc(db, 'artifacts', appId, 'employeePrivateProfiles', empId);
+    const snapshot = await firebaseGetDocFromServer(ref);
+    return snapshot.exists() ? snapshot.data() : { revision: 0, details: {}, attachments: [] };
+  };
+
   const handleEditEmployee = async (empId, updatedData) => {
     if (isVpsStagingMode) {
       const currentEmployee = rawEmployees.find(emp => emp.id === empId);
@@ -17790,6 +17796,7 @@ function ApplicationView({offlineWorkspace,initialWorkspaceTab,initialWorkspaceI
       createLogin: _createLogin,
       loginPassword: _loginPassword,
       loginPasswordConfirm: _loginPasswordConfirm,
+      privateProfilePatch,
       ...employeePayload
     } = updatedData || {};
     if (updatedData?.phone !== undefined) {
@@ -17804,11 +17811,22 @@ function ApplicationView({offlineWorkspace,initialWorkspaceTab,initialWorkspaceI
     }
     delete employeePayload.commissionExpectedPolicyVersion;
     const employeeRef=doc(db, 'artifacts', appId, 'public', 'data', 'employees', empId);
-    if(Object.hasOwn(updatedData||{},'commissionExpectedPolicyVersion')) {
+    const checksPayroll = Object.hasOwn(updatedData || {}, 'commissionExpectedPolicyVersion');
+    if (checksPayroll || privateProfilePatch) {
       await runTransaction(db,async transaction=>{
         const current=await transaction.get(employeeRef);
         if(!current.exists()||current.data().companyId!==(myCompanyId||currentCompany?.id))throw Error('Hồ sơ không thuộc công ty hiện tại.');
-        if((current.data().salaryPolicyVersion||'')!==updatedData.commissionExpectedPolicyVersion)throw Error('Chính sách lương đã được người khác cập nhật. Mở lại hồ sơ trước khi lưu; nội dung đang nhập được giữ nguyên.');
+        if(checksPayroll && (current.data().salaryPolicyVersion||'')!==updatedData.commissionExpectedPolicyVersion)throw Error('Chính sách lương đã được người khác cập nhật. Mở lại hồ sơ trước khi lưu; nội dung đang nhập được giữ nguyên.');
+        if (privateProfilePatch) {
+          const profileRef = doc(db, 'artifacts', appId, 'employeePrivateProfiles', empId);
+          const snapshot = await transaction.get(profileRef);
+          const revision = snapshot.exists() ? snapshot.data().revision : 0;
+          if (revision !== privateProfilePatch.revision) throw Error('Hồ sơ riêng tư đã thay đổi. Mở lại hồ sơ để đối chiếu trước khi lưu.');
+          transaction.set(profileRef, {
+            companyId: current.data().companyId, employeeId: empId, revision: revision + 1,
+            details: privateProfilePatch.details, attachments: privateProfilePatch.attachments,
+          });
+        }
         transaction.set(employeeRef,employeePayload,{merge:true});
       });
     }else await setDoc(employeeRef, employeePayload, { merge: true });
@@ -22091,7 +22109,7 @@ function ApplicationView({offlineWorkspace,initialWorkspaceTab,initialWorkspaceI
         onAddFinancial={addFinancialRecord} onEditFinancial={handleEditFinancialRecord} onDeleteFinancial={handleDeleteFinancialRecord} onUpdatePerformance={updatePerformance}
         onApproveAdvance={handleApproveAdvance} onRejectAdvance={handleRejectAdvance} onDeleteAdvance={handleDeleteAdvance}
         onCompletePayrollPolicy={handleCompletePayrollPolicy} onLockPayrollPeriod={handleLockPayrollPeriod} onAdjustLockedPayroll={handleAdjustLockedPayroll} onPreparePayrollAutoLockPlan={handlePreparePayrollAutoLockPlan} onLoadPayrollPeriodSnapshots={handleLoadPayrollPeriodSnapshots}
-        onAddEmployee={handleAddEmployee} onEditEmployee={handleEditEmployee} onDeleteEmployee={handleDeleteEmployee} onAddEmployeeReview={handleAddEmployeeReview}
+        onAddEmployee={handleAddEmployee} onEditEmployee={handleEditEmployee} onLoadEmployeePrivateDetails={loadEmployeePrivateDetails} onDeleteEmployee={handleDeleteEmployee} onAddEmployeeReview={handleAddEmployeeReview}
         onOverrideCheckIn={handleCheckIn} onOverrideCheckOut={handleCheckOut}
         onAddProduct={handleAddProduct} onEditProduct={handleEditProduct} onDeleteProduct={handleDeleteProduct}
         onAddPricingInput={handleAddPricingInput} onEditPricingInput={handleEditPricingInput} onDeletePricingInput={handleDeletePricingInput} onSavePricingRules={handleSavePricingRules} onSavePricingScenario={handleSavePricingScenario}
@@ -22631,7 +22649,7 @@ function MainAppView({
   assetExpenses = [],
   onChangeDate,
   autoWifiCheckInStatus = '', onAutoWifiStatus, onAutoWifiAttendanceRecorded,
-  onCheckIn, onCheckOut, onLeave, onLogout, onGetIdentityToken, onResetEmployeePassword, onApproveOwnerResetRequest, onSwitchToCustomerLogin, onAddCustomer, onEditCustomer, onDeleteCustomer, onDeductCustomerPoints, onAddCustomerLoan, onEditCustomerLoan, onDeleteCustomerLoan, onAddOrder, onEditOrder, onUpdateOrderInvoiceTemplate, onDeleteOrder, onApproveOrderZaloSend, onUpdateOrderZaloMessage, onSyncPayosPaymentStatus, onEnsureOrderPayosPayment, onAddOrderRequest, onEditOrderRequest, onDeleteOrderRequest, onGetCustomerProductPreference, onSaveCustomerProductPreference, onSyncCustomerFixedProductDefaults, onAddWarehouseImport, onEditWarehouseImport, onDeleteWarehouseImport, onAddWarehouseStockCount, onPostInventoryOpeningBalance, onEditWarehouseStockCount, onDeleteWarehouseStockCount, onAddWarehouseDispatch, onEditWarehouseDispatch, onDeleteWarehouseDispatch, onAddAsset, onEditAsset, onDeleteAsset, onAddAssetCostLog, onEditAssetCostLog, onDeleteAssetCostLog, onAddDeliveryReport, onUpdateDeliveryReport, onSaveDeliveryCommand, onResolveDeliveryReportIssue, onAddPayment, onEditPayment, onDeletePayment, onAddExpense, onEditExpense, onDeleteExpense, onAddAdvanceRequest, onEditAttendance, onAddFinancial, onEditFinancial, onDeleteFinancial, onUpdatePerformance, onApproveAdvance, onRejectAdvance, onDeleteAdvance, onAddEmployee, onEditEmployee, onDeleteEmployee, onAddEmployeeReview, onOverrideCheckIn, onOverrideCheckOut, onAddProduct, onEditProduct, onDeleteProduct, onAddHoliday, onDeleteHoliday,
+  onCheckIn, onCheckOut, onLeave, onLogout, onGetIdentityToken, onResetEmployeePassword, onApproveOwnerResetRequest, onSwitchToCustomerLogin, onAddCustomer, onEditCustomer, onDeleteCustomer, onDeductCustomerPoints, onAddCustomerLoan, onEditCustomerLoan, onDeleteCustomerLoan, onAddOrder, onEditOrder, onUpdateOrderInvoiceTemplate, onDeleteOrder, onApproveOrderZaloSend, onUpdateOrderZaloMessage, onSyncPayosPaymentStatus, onEnsureOrderPayosPayment, onAddOrderRequest, onEditOrderRequest, onDeleteOrderRequest, onGetCustomerProductPreference, onSaveCustomerProductPreference, onSyncCustomerFixedProductDefaults, onAddWarehouseImport, onEditWarehouseImport, onDeleteWarehouseImport, onAddWarehouseStockCount, onPostInventoryOpeningBalance, onEditWarehouseStockCount, onDeleteWarehouseStockCount, onAddWarehouseDispatch, onEditWarehouseDispatch, onDeleteWarehouseDispatch, onAddAsset, onEditAsset, onDeleteAsset, onAddAssetCostLog, onEditAssetCostLog, onDeleteAssetCostLog, onAddDeliveryReport, onUpdateDeliveryReport, onSaveDeliveryCommand, onResolveDeliveryReportIssue, onAddPayment, onEditPayment, onDeletePayment, onAddExpense, onEditExpense, onDeleteExpense, onAddAdvanceRequest, onEditAttendance, onAddFinancial, onEditFinancial, onDeleteFinancial, onUpdatePerformance, onApproveAdvance, onRejectAdvance, onDeleteAdvance, onAddEmployee, onEditEmployee, onLoadEmployeePrivateDetails, onDeleteEmployee, onAddEmployeeReview, onOverrideCheckIn, onOverrideCheckOut, onAddProduct, onEditProduct, onDeleteProduct, onAddHoliday, onDeleteHoliday,
   onUpdateCompanySettings, onCompletePayrollPolicy, onLockPayrollPeriod, onAdjustLockedPayroll, onPreparePayrollAutoLockPlan, onLoadPayrollPeriodSnapshots, onResetCompanyDemoData, onCreateCompanyBackup, onRestoreCompanyBackup,
   onAddPricingInput, onEditPricingInput, onDeletePricingInput, onSavePricingRules, onSavePricingScenario,
   onAddMessage, onMarkVpsNotificationsRead, onCreateZaloCampaign, onCancelZaloCampaign, onRetryZaloCampaignQueueItem, onProcessZaloInboxMessage, onSendAiZaloReply, onIgnoreZaloInboxMessage, onMarkNeedHumanZaloInboxMessage, onToggleCustomerAiReply, onSaveAiReplyRule, onArchiveAiReplyRule,
@@ -24290,7 +24308,7 @@ function MainAppView({
     const inlineHeaderSearchPlaceholder = activeTab === 'finance'
       ? 'Tìm thu chi...'
       : activeTab === 'orders'
-        ? 'Tìm đơn hàng...'
+        ? 'Tìm hóa đơn mọi ngày…'
         : activeTab === 'debt'
           ? 'Tìm sổ nợ...'
           : activeTab === 'customers'
@@ -24687,6 +24705,8 @@ return <AttendanceView currentEmployee={employee} isCompanyAccount={isCompanyAcc
           holidays={holidays}
           onAddEmployee={onAddEmployee}
           onEditEmployee={onEditEmployee}
+          onLoadEmployeePrivateDetails={onLoadEmployeePrivateDetails}
+          calculateAttendanceTiming={calculateAttendanceTiming}
           onDeleteEmployee={onDeleteEmployee}
           onAddEmployeeReview={onAddEmployeeReview}
           onAddHoliday={onAddHoliday}
@@ -47884,7 +47904,7 @@ function HolidayConfigCard({
 }
 
 const deferredEmployeeViewModule = createPreloadableModule(() => import('./features/legacy/EmployeeView.jsx')
-  .then(({createEmployeeView}) => ({default:createEmployeeView(Object.freeze({AccessDeniedView,BANK_ID_OPTIONS,DEFAULT_ATTENDANCE_LOCATION_RADIUS_METERS,DEFAULT_LATE_PENALTY_TIERS,DEPARTMENT_ACCOUNT_OPTIONS,EMPLOYEE_DOCUMENT_MAX_BYTES,EMPLOYEE_DOCUMENT_TOTAL_MAX_BYTES,EMPLOYEE_PEER_REVIEW_CRITERIA,HolidayConfigCard,buildCustomerLocationFromPosition,buildDefaultEmployeeReviewCriteriaScores,buildLocalPaymentQrDataUrl,buildVietQrEmvPayload,capitalizeFirst,clampEmployeeReviewStar,createEmployeeFormState,employeeRevenueProjectionCache,formatCommissionPercentInput,formatInputCurrency,formatShiftRangeLabel,getEmployeeAttendanceLocationSettings,getEmployeeAvatarUrl,getEmployeeDocumentTypeLabel,getEmployeeLatePenaltyTiers,getEmployeePositionLabel,getEmployeePositionSummary,getEmployeeReviewCriteriaAverage,getEntityTimestamp,getFriendlyFirebaseErrorMessage,getPositionShiftDefaults,getSalesLeaderId,getTodayString,isEmployeeSalesPosition,isOvernightShiftRange,isOwnerPosition,isSalesCollaboratorPosition,isSalesPosition,isSameLoginPhone,normalizeAttendanceFixedLocation,normalizeEmployeeDocuments,normalizeEmployeePosition,normalizeEmployeePositionList,normalizeEmployeeRoleSalaryComponents,normalizeLatePenaltyTiers,normalizeTimeInputValue,parseCommissionPercentInput,parseCustomerLocationInput,parseInputCurrency,parseLooseMoneyValue,parseMinutesInput,readFileAsDataUrl,readImageFileAsDataUrl,requestPreciseAttendanceLocation,resolveEmployeeShiftPolicy,shareBlobFile,toTitleCase}))})));
+  .then(({createEmployeeView}) => ({default:createEmployeeView(Object.freeze({AccessDeniedView,BANK_ID_OPTIONS,DEFAULT_ATTENDANCE_LOCATION_RADIUS_METERS,DEFAULT_LATE_PENALTY_TIERS,DEPARTMENT_ACCOUNT_OPTIONS,EMPLOYEE_DOCUMENT_MAX_BYTES,EMPLOYEE_DOCUMENT_TOTAL_MAX_BYTES,EMPLOYEE_PEER_REVIEW_CRITERIA,HolidayConfigCard,buildCustomerLocationFromPosition,buildDefaultEmployeeReviewCriteriaScores,buildLocalPaymentQrDataUrl,buildVietQrEmvPayload,capitalizeFirst,clampEmployeeReviewStar,createEmployeeFormState,employeeRevenueProjectionCache,formatCommissionPercentInput,formatInputCurrency,formatShiftRangeLabel,getEmployeeAttendanceLocationSettings,getEmployeeAvatarUrl,getEmployeeDocumentTypeLabel,getEmployeeLatePenaltyTiers,getEmployeePositionLabel,getEmployeePositionSummary,getEmployeeReviewCriteriaAverage,getEntityTimestamp,getFriendlyFirebaseErrorMessage,getPositionShiftDefaults,getSalesLeaderId,getTodayString,isEmployeeSalesPosition,isOvernightShiftRange,isOwnerPosition,isSalesCollaboratorPosition,isSalesPosition,isSameLoginPhone,normalizeAttendanceFixedLocation,normalizeEmployeeDocuments,normalizeEmployeePosition,normalizeEmployeePositionList,normalizeEmployeeRoleSalaryComponents,normalizeLatePenaltyTiers,normalizeTimeInputValue,parseCommissionPercentInput,parseCustomerLocationInput,parseInputCurrency,parseLooseMoneyValue,parseMinutesInput,readFileAsDataUrl,readImageFileAsDataUrl,requestPreciseAttendanceLocation,resolveEmployeeShiftPolicy,saveBlobFile,shareBlobFile,toTitleCase}))})));
 function EmployeeView(props) {
   return <PreloadedWorkspace module={deferredEmployeeViewModule} viewProps={props} label={"Nhân sự"} />;
 }

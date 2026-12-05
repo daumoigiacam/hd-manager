@@ -40,6 +40,16 @@ test('new filter/data/customer scope does not return stale or foreign results', 
   assert.deepEqual(next.search('Khách'), []);
   assert.deepEqual(next.counts(), { builds: 1, fieldReads: 1 });
 });
+test('invoice detail search accepts historical dates, delivery addresses, line notes and displayed amounts', async () => {
+  const old = { id: 'old-invoice', invoiceCode: 'HD192025', date: '2025-06-19T07:00:00+07:00',
+    deliveryAddress: 'Kho Tân Định', amount: 3184500, status: 'unpaid',
+    items: [{ description: 'Vịt móc', note: 'Gửi xe Hoàng Long', unitPrice: 91250 }] };
+  const recent = { id: 'recent-invoice', date: '2026-12-05', amount: 912000 };
+  const index = await createSearchRecordIndexAsync([old, recent], getOrderSearchFields);
+  for (const term of ['19/06/2025', 'tan dinh', 'xe hoang long', '3.184.500', '91250', 'con no', 'HD192025']) {
+    assert.deepEqual(index.search(term), [old], term);
+  }
+});
 test('cooperative normalized snapshots keep null filtering and original mapping semantics', () => {
   let calls = 0;
   const iterator = appFunction('buildOrderViewProjectionSteps', {

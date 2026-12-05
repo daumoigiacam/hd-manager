@@ -1,16 +1,23 @@
 import SectionSelector from '../../design-system/SectionSelector.jsx';
-import { useState, useEffect, useMemo, useRef } from "react";
+import { lazy, Suspense, useState, useEffect, useMemo, useRef } from "react";
 import { withSalesRevenueIndex } from "../../utils/salesRevenuePeriod.js";
 import { summarizeEmployeeSalesRevenueForMonth } from "../../utils/salesRevenuePeriod.js";
 import { normalizeCompanyDepartments, removeCompanyDepartment, upsertCompanyDepartment } from "../../utils/companyDepartments.js";
-import { buildEmployeePayrollPolicyUpdate } from "../../utils/payrollPolicyHistory.js";
-import { Plus, X, ChevronRight, ChevronLeft, ChevronDown, Edit3, Trash2, CalendarDays, Building, Percent, Save, Eye, EyeOff } from "lucide-react";
+import { buildEmployeePayrollPolicyUpdate, getEmployeePayrollPolicyHistory } from "../../utils/payrollPolicyHistory.js";
+import { Plus, X, ChevronRight, ChevronLeft, ChevronDown, Edit3, Trash2, CalendarDays, Building, Save, Eye, EyeOff, Copy, Info, LockKeyhole, Check } from "lucide-react";
 import EmployeeBankQr from "../employees/EmployeeBankQr.jsx";
+import { ProfileAccordion, ProfileBonusCards, ProfileDocumentSections, ProfileInput, ProfileInsurance, ProfileLeaveCard, ProfilePersonalFields } from '../employees/EmployeeProfileExtras.jsx';
+import { employeeCommitments, employmentLabels, normalizeEmployeeProfileDetails, profileDate, profileMoney, profileSalary, profileShiftMinutes } from '../employees/employeeProfileDetails.js';
 import CommissionTierEditor from '../employees/CommissionTierEditor.jsx';
 import CommissionPolicyEditor from '../employees/CommissionPolicyEditor.jsx';
 import {commissionPolicyToDraft,commissionPolicySavePatch} from '../../utils/commissionPolicy.js';
 import {commissionTiersToDraft,commissionTiersFromDraft,preserveCommissionPolicyFields} from '../../utils/salesCommissionTiers.js';
 import { createPortal } from "react-dom";
+import { copyTextToClipboard } from '../customers/productCRMShared.jsx';
+import { getWorkRoleMonthEntries, getWorkRoleRecord } from '../../utils/attendanceWorkRoles.js';
+import '../employees/employee-profile.css';
+
+const EmployeeContractDraft = lazy(() => import('../employees/EmployeeContractDraft.jsx'));
 // Transitional bundle boundary. Only stable local module bindings are injected;
 // all actor/company/business data continues to arrive through current props.
 // Generated binding contract is checked against the real source AST.
@@ -36,6 +43,8 @@ export function createEmployeeView(runtime) {
   holidays = [],
   onAddEmployee,
   onEditEmployee,
+  onLoadEmployeePrivateDetails,
+  calculateAttendanceTiming,
   onDeleteEmployee,
   onAddEmployeeReview,
   onAddHoliday,
@@ -93,6 +102,12 @@ export function createEmployeeView(runtime) {
   const [companyDepartmentStatus, setCompanyDepartmentStatus] = useState('');
   const [isSavingCompanyDepartment, setIsSavingCompanyDepartment] = useState(false);
   const [profileSection, setProfileSection] = useState('identity');
+  const [privateProfile, setPrivateProfile] = useState(null);
+  const privateProfileTicket = useRef(0);
+  const privateFileInFlight = useRef(null);
+  const [showContractDraft, setShowContractDraft] = useState(false);
+  const [showSalaryAdjustment, setShowSalaryAdjustment] = useState(false);
+  const [bankCopyFeedback, setBankCopyFeedback] = useState('');
   const [employeeSettingsSection, setEmployeeSettingsSection] = useState('');
   const [reviewMonth, setReviewMonth] = useState(getTodayString().slice(0, 7));
   const salesRevenueMonth = getTodayString().slice(0, 7);
@@ -146,6 +161,7 @@ export function createEmployeeView(runtime) {
   }, [setShowSettings, showSettings]);
   const selectedSecondaryPositions = normalizeEmployeePositionList(empData.secondaryPositions)
     .filter(position => position && position !== normalizeEmployeePosition(empData.position) && !isOwnerPosition(position));
+  const profileIsDriver = normalizeEmployeePosition(empData.position) === 'Tài xế' || selectedSecondaryPositions.includes('Tài xế');
   const draftEmployeeShape = {
     position: empData.position,
     secondaryPositions: selectedSecondaryPositions,
@@ -153,10 +169,15 @@ export function createEmployeeView(runtime) {
   };
   const isSalesAccountDraft = isEmployeeSalesPosition(draftEmployeeShape);
   const isSalesCollaboratorDraft = isSalesCollaboratorPosition(empData.position);
+  const commissionInProfile = isSalesAccountDraft && !isSalesPosition(empData.position) && !isSalesCollaboratorDraft;
+  const canUsePrivateProfile = Boolean(editingEmp && canEditEmployee && canManageEmployeeDocuments && !isVpsMode && onLoadEmployeePrivateDetails);
+  const activePrivateProfile = canUsePrivateProfile && privateProfile?.employeeId === editingEmp.id ? privateProfile : null;
+  const profileDetails = activePrivateProfile?.draft;
   const profileSections = [
     ['identity', 'Hồ sơ'], ['shift', 'Ca làm'],
-    ...(!isSalesCollaboratorDraft ? [['salary', 'Lương'], ['overtime', 'Phạt & tăng ca']] : []),
-    ...(isSalesAccountDraft ? [['commission', 'Hoa hồng']] : []), ['bank', 'Ngân hàng'],
+    ...(!isSalesCollaboratorDraft ? [['salary', 'Lương'], ['overtime', 'Thưởng phạt']] : []),
+    ...(canUsePrivateProfile ? [['insurance', 'BH·Thuế']] : []), ['bank', 'NH'],
+    ...(isSalesAccountDraft && (!commissionInProfile || profileSection === 'commission') ? [['commission', 'Hoa hồng']] : []),
   ];
   const selectedSection = profileSections.some(([key]) => key === profileSection) ? profileSection : 'identity';
   const sectionProps = key => ({'data-editor-section': key, hidden: Boolean(editingEmp) && selectedSection !== key});
@@ -167,6 +188,68 @@ export function createEmployeeView(runtime) {
   const canManageShiftPolicy = canWriteCurrentEmployee && canEditEmployeeShiftPolicy && !isSalesCollaboratorDraft;
   const canManageLatePenaltyPolicy = canWriteCurrentEmployee && canEditEmployeeLatePenaltyPolicy && !isSalesCollaboratorDraft;
   const canManageEarlyOvertimePolicy = canWriteCurrentEmployee && canEditEmployeeEarlyOvertimePolicy && !isSalesCollaboratorDraft;
+  const today = getTodayString();
+  const salaryPreview = editingEmp ? profileSalary(empData, today) : null;
+  const shiftMinutes = profileShiftMinutes(empData.shiftStart, empData.shiftEnd);
+  const salaryMonth = today.slice(0, 7);
+  const salaryMonthDays = Number(empData.salaryMonthDays) || new Date(Number(today.slice(0, 4)), Number(today.slice(5, 7)), 0).getDate();
+  const salaryHistory = useMemo(() => selectedSection === 'salary' && editingEmp
+    ? getEmployeePayrollPolicyHistory(editingEmp).filter(policy => !policy.supersededAt).slice(-5).reverse() : [], [editingEmp, selectedSection]);
+  const daysOfLeave = useMemo(() => {
+    if (!editingEmployeeId || !attendanceLoaded || selectedSection !== 'shift') return null;
+    return Object.entries(attendance || {}).filter(([key, record]) => key.endsWith(`_${editingEmployeeId}`)
+      && key.startsWith(today.slice(0, 4)) && key.slice(0, 10) <= today
+      && getWorkRoleRecord(record, editingEmp.position)?.status === 'leave').length;
+  }, [attendance, attendanceLoaded, editingEmployeeId, editingEmp, selectedSection, today]);
+  const bonusLateMinutes = useMemo(() => {
+    if (!editingEmp || !attendanceLoaded || !calculateAttendanceTiming || selectedSection !== 'overtime') return null;
+    return getWorkRoleMonthEntries(attendance, editingEmp, editingEmp.position, salaryMonth, calculateAttendanceTiming)
+      .filter(entry => entry.checkIn && entry.date <= today).map(entry => entry.lateMinutes);
+  }, [attendance, attendanceLoaded, calculateAttendanceTiming, editingEmp, salaryMonth, selectedSection, today]);
+
+  const loadPrivateProfile = async employeeId => {
+    const ticket = ++privateProfileTicket.current;
+    setPrivateProfile({ employeeId, loading: true });
+    try {
+      const saved = await onLoadEmployeePrivateDetails(employeeId);
+      if (ticket !== privateProfileTicket.current) return;
+      const draft = normalizeEmployeeProfileDetails(saved.details);
+      const attachments = Array.isArray(saved.attachments) ? saved.attachments : [];
+      setPrivateProfile({ employeeId, revision: saved.revision, original: JSON.stringify({ draft, attachments }), draft, attachments });
+    } catch (error) {
+      if (ticket === privateProfileTicket.current) setPrivateProfile({ employeeId, error: getFriendlyFirebaseErrorMessage(error, 'Không thể mở hồ sơ riêng tư.') });
+    }
+  };
+  const changeProfileDetail = (field, value) => {
+    setPrivateProfile(current => current?.draft ? { ...current, draft: { ...current.draft, [field]: value } } : current);
+  };
+  const addPrivateAttachment = async (type, file) => {
+    if (!profileDetails || privateFileInFlight.current || employeeSaveInFlightRef.current) return;
+    const allowed = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
+    if (!allowed.includes(file.type) || (type.startsWith('citizen-') && file.type === 'application/pdf')) {
+      setEmployeeStatus('Chọn tệp PDF hoặc ảnh JPG, PNG, WebP phù hợp với mục giấy tờ.');
+      return;
+    }
+    const remaining = activePrivateProfile.attachments.filter(item => item.type !== type).reduce((total, item) => total + item.size, 0);
+    if (file.size > EMPLOYEE_DOCUMENT_MAX_BYTES || remaining + file.size > 550 * 1024) {
+      setEmployeeStatus('Mỗi tệp tối đa 450 KB. Tổng dung lượng giấy tờ tối đa 550 KB.');
+      return;
+    }
+    const ticket = privateProfileTicket.current;
+    const pending = {};
+    privateFileInFlight.current = pending;
+    try {
+      const dataUrl = await readFileAsDataUrl(file);
+      if (ticket !== privateProfileTicket.current) return;
+      const attachment = { type, size: file.size, dataUrl, fileName: file.name.slice(0, 160) };
+      setPrivateProfile(current => ({ ...current, attachments: [...current.attachments.filter(item => item.type !== type), attachment] }));
+      setEmployeeStatus('Đã thêm tệp. Bấm Lưu thay đổi để lưu cùng hồ sơ.');
+    } catch (error) {
+      if (ticket === privateProfileTicket.current) setEmployeeStatus(getFriendlyFirebaseErrorMessage(error, 'Không thể đọc tệp giấy tờ.'));
+    } finally {
+      if (privateFileInFlight.current === pending) privateFileInFlight.current = null;
+    }
+  };
   const canUseEmployeeReviews = Boolean(canViewEmployeeReviews || canCreateEmployeeReview || canViewAllEmployeeReviews);
   const canOpenEmployeeModule = Boolean(
     isSuperAdmin ||
@@ -518,6 +601,10 @@ export function createEmployeeView(runtime) {
     if (!canEditEmployee) return;
     setProfileSection('identity');
     setEditingEmp(emp);
+    setShowContractDraft(false);
+    setShowSalaryAdjustment(false);
+    setBankCopyFeedback('');
+    if (canManageDocuments && !isVpsMode && onLoadEmployeePrivateDetails) void loadPrivateProfile(emp.id);
     setEmployeeStatus('');
     const shiftPolicy = resolveEmployeeShiftPolicy(emp);
     const attendanceLocationSettings = getEmployeeAttendanceLocationSettings(emp);
@@ -570,6 +657,11 @@ export function createEmployeeView(runtime) {
   };
 
   const closeEmployeeEditor = () => {
+    if (employeeSaveInFlightRef.current) return;
+    privateProfileTicket.current++;
+    privateFileInFlight.current = null;
+    setPrivateProfile(null);
+    setShowContractDraft(false);
     setShowForm(false);
     setEditingEmp(null);
   };
@@ -578,6 +670,17 @@ export function createEmployeeView(runtime) {
     e.preventDefault();
     if (editingEmp && !canEditEmployee) return;
     if (!editingEmp && !canCreateEmployee) return;
+    if (editingEmp && privateFileInFlight.current) {
+      setEmployeeStatus('Tệp giấy tờ đang được đọc. Vui lòng chờ rồi lưu lại.');
+      return;
+    }
+    const normalizedDetails = profileDetails && normalizeEmployeeProfileDetails(profileDetails);
+    if (normalizedDetails && ((normalizedDetails.citizenId && normalizedDetails.citizenId.length !== 12)
+      || (normalizedDetails.contractType !== 'indefinite' && normalizedDetails.contractSignedAt && normalizedDetails.contractEndsAt && normalizedDetails.contractSignedAt > normalizedDetails.contractEndsAt))) {
+      setProfileSection('identity');
+      setEmployeeStatus('Kiểm tra lại CCCD đủ 12 số và ngày hết hạn hợp đồng không sớm hơn ngày ký.');
+      return;
+    }
     const normalizedPosition = normalizeEmployeePosition(empData.position);
     const secondaryPositions = normalizeEmployeePositionList(empData.secondaryPositions)
       .filter(position => position && position !== normalizedPosition && !isOwnerPosition(position));
@@ -679,6 +782,12 @@ export function createEmployeeView(runtime) {
       employeeDocuments: normalizeEmployeeDocuments(empData.employeeDocuments)
     };
     delete pData.commissionPolicyForm;
+    if (normalizedDetails) {
+      const profile = { draft: normalizedDetails, attachments: activePrivateProfile.attachments };
+      if (JSON.stringify(profile) !== activePrivateProfile.original) {
+        pData.privateProfilePatch = { revision: activePrivateProfile.revision, details: profile.draft, attachments: profile.attachments };
+      }
+    }
     Object.assign(pData,commissionPolicyPatch);
     if (editingEmp && canEditEmployeeSalaryPolicy) pData.commissionExpectedPolicyVersion=editingEmp.salaryPolicyVersion||'';
     if (isVpsMode && empData.createLogin) {
@@ -771,6 +880,9 @@ export function createEmployeeView(runtime) {
         return;
       }
       setEmployeeStatus(result?.message || (editingEmp ? 'Đã lưu thay đổi tài khoản.' : 'Đã tạo tài khoản mới.'));
+      privateProfileTicket.current++;
+      setPrivateProfile(null);
+      setShowContractDraft(false);
       setShowForm(false);
     } catch (error) {
       setEmployeeStatus(getFriendlyFirebaseErrorMessage(error, 'Không thể lưu tài khoản nhân sự.'));
@@ -971,6 +1083,28 @@ export function createEmployeeView(runtime) {
   const visibleEmployeeDocuments = normalizeEmployeeDocuments(
     empData.employeeDocuments || editingEmp?.employeeDocuments || editingEmp?.documents
   );
+  const attachmentProps = profileDetails ? {
+    attachments: activePrivateProfile.attachments,
+    addAttachment: addPrivateAttachment,
+    removeAttachment: type => setPrivateProfile(current => ({ ...current, attachments: current.attachments.filter(item => item.type !== type) })),
+    download: file => {
+      if (/^data:(?:image\/(?:jpeg|png|webp)|application\/pdf);base64,/i.test(file.dataUrl)) handleDownloadEmployeeDocument(file);
+      else setEmployeeStatus('Không thể mở định dạng tệp giấy tờ này.');
+    },
+  } : null;
+  const profilePhoneField = <ProfileInput label="Số điện thoại" required type="tel" placeholder="Số điện thoại" value={empData.phone} onChange={event => setEmpData({ ...empData, phone: event.target.value })} />;
+  const profilePhoneSummary = String(editingEmp?.phone || '').replace(/^(\d{4})(\d{3})(\d{3})$/, '$1 $2 $3');
+  const employmentStatus = employmentLabels[profileDetails?.employmentStatus];
+  const savedBank = [
+    editingEmp?.salaryBankId || editingEmp?.payrollBankId || editingEmp?.bankId || '',
+    editingEmp?.salaryBankAccountNumber || editingEmp?.payrollBankAccountNumber || editingEmp?.bankAccountNumber || editingEmp?.accountNumber || '',
+    editingEmp?.salaryBankAccountName || editingEmp?.payrollBankAccountName || editingEmp?.bankAccountName || editingEmp?.accountName || '',
+  ];
+  const bankNumber = String(empData.salaryBankAccountNumber || '').replace(/\s/g, '');
+  const bankQrPayload = editingEmp && selectedSection === 'bank' && buildVietQrEmvPayload({
+    bankCode: empData.salaryBankId, accountNumber: bankNumber, accountName: empData.salaryBankAccountName,
+  });
+  const isBankSaved = Boolean(bankNumber && [empData.salaryBankId, bankNumber, empData.salaryBankAccountName].every((value, index) => value === savedBank[index]));
 
   return (
     <div data-hd-employee-directory className="space-y-4 animate-in fade-in pb-16">
@@ -1311,7 +1445,7 @@ export function createEmployeeView(runtime) {
       {showForm && createPortal(
         <div
           className={editingEmp
-            ? 'hd-modal-layer fixed inset-0 z-[80] flex flex-col bg-slate-50 pt-[env(safe-area-inset-top)]'
+            ? 'hd-modal-layer personnel-layer fixed inset-0 z-[80] flex flex-col pt-[env(safe-area-inset-top)]'
             : 'fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/60 p-4'}
           data-hd-modal-root="true"
         >
@@ -1319,34 +1453,39 @@ export function createEmployeeView(runtime) {
             role={editingEmp ? 'dialog' : undefined}
             aria-modal={editingEmp ? 'true' : undefined}
             aria-label={editingEmp ? `Hồ sơ nhân sự ${editingEmp.name || ''}` : undefined}
+            onKeyDown={event => {
+              if (event.key !== 'Escape' || !editingEmp) return;
+              event.stopPropagation();
+              if (showContractDraft) setShowContractDraft(false);
+              else closeEmployeeEditor();
+            }}
             className={editingEmp
-              ? 'employee-profile hd-modal-surface flex min-h-0 w-full flex-1 flex-col bg-slate-50'
+              ? 'personnel-profile hd-modal-surface flex min-h-0 w-full flex-1 flex-col'
               : 'my-auto w-full max-w-md animate-in zoom-in-95 rounded-2xl bg-white p-5'}
           >
-            <div className={`mb-4 flex shrink-0 justify-between gap-3 ${editingEmp ? 'hd-pdf-employee-header items-center border-b border-blue-800 bg-blue-700 px-4 py-3 text-white' : 'items-start'}`}>
+            {editingEmp && showContractDraft && profileDetails ? <Suspense fallback={<p role="status" className="personnel-soft">Đang mở hợp đồng…</p>}>
+              <EmployeeContractDraft draft={empData} details={{ ...profileDetails, commitments: employeeCommitments(profileDetails.commitments, profileIsDriver) }}
+                company={currentCompany || {}} today={today} isDriver={profileIsDriver} onBack={() => setShowContractDraft(false)} shareFile={shareBlobFile} saveFile={runtime.saveBlobFile} />
+            </Suspense> : <>
+            <header className={editingEmp ? 'personnel-header' : 'mb-4 flex shrink-0 items-start justify-between gap-3'}>
               {editingEmp ? (
-                <div className="flex min-w-0 items-center gap-3">
+                <div className="personnel-header-id">
                   <button
                     type="button"
                     onClick={closeEmployeeEditor}
                     aria-label="Quay lại danh sách nhân sự"
                     title="Quay lại danh sách nhân sự"
-                    className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white hover:bg-white/15"
-                  ><ChevronLeft size={23} /></button>
-                  <div className="min-w-0">
-                    <h3 className="text-sm font-bold">Hồ sơ nhân sự</h3>
-                    <div className="hd-pdf-employee-identity">
-                      <span className="hd-pdf-employee-avatar" aria-hidden="true">
+                    className="personnel-icon"
+                  ><ChevronLeft size={20} /></button>
+                      <span className="personnel-avatar" aria-hidden="true">
                         {getEmployeeAvatarUrl(editingEmp)
                           ? <img src={getEmployeeAvatarUrl(editingEmp)} alt="" />
                           : String(editingEmp.name || '?').trim().split(/\s+/u).slice(-2).map(part => part.charAt(0)).join('').toLocaleUpperCase('vi')}
                       </span>
                       <span className="min-w-0">
-                        <p className="truncate text-xs text-blue-100">{editingEmp.name}</p>
-                        {editingEmp.position && <small>{editingEmp.position}<span className="hd-pdf-employee-header-shift"> · {formatShiftRangeLabel(resolveEmployeeShiftPolicy(editingEmp))}</span></small>}
+                        <h3>{editingEmp.name}</h3>
+                        <small>{[editingEmp.position, employmentStatus].filter(Boolean).join(' · ')}</small>
                       </span>
-                    </div>
-                  </div>
                 </div>
               ) : (
                 <h3 className="font-bold text-lg">Tạo tài khoản bộ phận</h3>
@@ -1361,7 +1500,7 @@ export function createEmployeeView(runtime) {
                         closeEmployeeEditor();
                       }
                     }}
-                    className={`inline-flex h-9 w-9 items-center justify-center rounded-full ${editingEmp ? 'bg-white/15 text-white hover:bg-white/25' : 'border border-red-100 bg-red-50 text-red-500 hover:bg-red-100'}`}
+                    className="personnel-icon"
                     aria-label="Xóa nhân sự"
                   >
                     <Trash2 size={16} />
@@ -1373,8 +1512,8 @@ export function createEmployeeView(runtime) {
                   </button>
                 )}
               </div>
-            </div>
-            {editingEmp && <SectionSelector label="Nội dung hồ sơ nhân sự" items={profileSections} value={selectedSection} onChange={setProfileSection} />}
+            </header>
+            {editingEmp && <nav className="personnel-tabs"><SectionSelector label="Nội dung hồ sơ nhân sự" items={profileSections} value={selectedSection} onChange={key => { setProfileSection(key); setBankCopyFeedback(''); }} /></nav>}
             <form onSubmit={handleSubmit} onInvalidCapture={event => {
               if (!editingEmp) return;
               const first = event.currentTarget.querySelector('input:invalid, select:invalid, textarea:invalid');
@@ -1385,14 +1524,31 @@ export function createEmployeeView(runtime) {
               }
             }} className={editingEmp ? 'flex min-h-0 flex-1 flex-col' : ''}>
               <div className={editingEmp
-                ? 'employee-profile-fields min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 pb-4'
+                ? 'personnel-body'
                 : 'max-h-[70vh] space-y-3 overflow-y-auto pr-2'}>
               {employeeStatus && (
-                <div className="rounded-xl border border-amber-100 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-700">
+                <div role="status" className="rounded-xl border border-amber-100 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-700">
                   {employeeStatus}
                 </div>
               )}
               <div {...sectionProps('identity')} className="space-y-3">
+              {editingEmp ? <>
+                <ProfileAccordion title="Thông tin nhân viên" summary={[editingEmp.position, profilePhoneSummary].filter(Boolean).join(' · ')} initiallyOpen>
+                  <div className="personnel-grid">
+                    <ProfileInput label="Họ và tên" type="text" required value={empData.name} onChange={event => setEmpData({ ...empData, name: toTitleCase(event.target.value) })} />
+                    <ProfileInput label="Bộ phận">{isEditingOwner ? <input readOnly value="Chủ doanh nghiệp" /> :
+                      <select aria-label="Bộ phận" value={empData.position} onChange={event => handlePositionChange(event.target.value)}>{employeeDepartmentOptions.map(option => <option key={option} value={option}>{option}</option>)}</select>}
+                    </ProfileInput>
+                  </div>
+                  {profileDetails ? <ProfilePersonalFields details={profileDetails} change={changeProfileDetail} attachmentProps={attachmentProps}>{profilePhoneField}</ProfilePersonalFields> : profilePhoneField}
+                  {activePrivateProfile?.loading && <small role="status">Đang tải hồ sơ riêng tư…</small>}
+                  {activePrivateProfile?.error && <div className="personnel-record" role="alert">{activePrivateProfile.error}<button className="personnel-outline" type="button" onClick={() => void loadPrivateProfile(editingEmp.id)}>Thử lại</button></div>}
+                </ProfileAccordion>
+                {profileDetails && <ProfileDocumentSections details={profileDetails} today={today} department={empData.position} isDriver={profileIsDriver} change={changeProfileDetail} attachmentProps={attachmentProps} saveFile={runtime.saveBlobFile} onContract={() => setShowContractDraft(true)} />}
+                {canManageDocuments && visibleEmployeeDocuments.length > 0 && <ProfileAccordion title="Giấy tờ đã lưu trước đây" summary={`${visibleEmployeeDocuments.length} tệp`}>
+                  {visibleEmployeeDocuments.map(file => <button key={file.id} type="button" className="personnel-outline" onClick={() => handleDownloadEmployeeDocument(file)}>{file.fileName}</button>)}
+                </ProfileAccordion>}
+              </> : <>
               <div className="hd-pdf-employee-identity-fields grid grid-cols-2 gap-3">
                 <label className="min-w-0">
                   <span className="hd-pdf-employee-field-label">Họ và tên</span>
@@ -1414,33 +1570,11 @@ export function createEmployeeView(runtime) {
                   <span className="hd-pdf-employee-field-label">Số điện thoại</span>
                   <input required aria-label="Số điện thoại" type="tel" placeholder="SĐT (Đăng nhập)" value={empData.phone} onChange={e=>setEmpData({...empData, phone: e.target.value})} className="min-w-0 w-full border p-3 rounded-xl text-sm outline-none focus:ring-2 focus:ring-emerald-500"/>
                 </label>
-              {editingEmp && !isEditingOwner && (
-                <label className="min-w-0 block">
-                  <span className="hd-pdf-employee-field-label">Phân bộ phận</span>
-                  <select
-                    value={empData.companyDepartmentId || ''}
-                    onChange={(event) => {
-                      const department = companyDepartmentById.get(event.target.value);
-                      setEmpData((previous) => ({
-                        ...previous,
-                        companyDepartmentId: department?.id || '',
-                        companyDepartmentName: department?.name || '',
-                      }));
-                    }}
-                    aria-label="Bộ phận"
-                    className="min-w-0 w-full rounded-xl border border-slate-200 bg-white p-3 text-sm outline-none focus:border-emerald-400"
-                  >
-                    <option value="">Chưa phân bộ phận</option>
-                    {[...companyDepartmentById.values()].filter(department => !isOwnerPosition(department.name)).map((department) => (
-                      <option key={department.id} value={department.id}>{department.name}</option>
-                    ))}
-                  </select>
-                </label>
-              )}
-                {!editingEmp && (
-                  <input aria-label="Mật khẩu" type="text" value="12345678" readOnly autoComplete="off" className="min-w-0 w-full border border-slate-200 bg-slate-50 p-3 rounded-xl text-sm font-semibold text-slate-700" />
-                )}
               </div>
+              </>}
+                {!editingEmp && <div className="personnel-creation-password">
+                  <input aria-label="Mật khẩu" type="text" value="12345678" readOnly autoComplete="off" className="min-w-0 w-full border border-slate-200 bg-slate-50 p-3 rounded-xl text-sm font-semibold text-slate-700" />
+                </div>}
               {isVpsMode && editingEmp && !isEditingOwner && (
                 <div className="rounded-2xl border border-emerald-100 bg-emerald-50/60 p-3">
                   {editingEmp?.userId ? (
@@ -1480,42 +1614,35 @@ export function createEmployeeView(runtime) {
               )}
               {isEditingOwner && <p className="text-[11px] text-gray-500 leading-relaxed">Tài khoản chủ doanh nghiệp là tài khoản gốc của công ty và không tạo thêm từ màn này.</p>}
               {editingEmp && !isEditingOwner && canResetEmployeePassword && (
-                <div>
-                  <label htmlFor="employee-temporary-password" className="text-xs font-bold text-slate-600">Mật khẩu</label>
+                <ProfileAccordion title="Mật khẩu đăng nhập" summary="Đặt lại khi nhân viên quên" initiallyOpen>
+                  <label htmlFor="employee-temporary-password" className="sr-only">Mật khẩu tạm</label>
                   <div className="mt-1.5 flex items-center gap-3">
-                    <div className="relative min-w-0 flex-1">
-                      <input id="employee-temporary-password" type={showEmployeePassword ? 'text' : 'password'} value={temporaryEmployeePassword} readOnly autoComplete="off" placeholder="Không thể xem mật khẩu hiện tại" className="w-full min-w-0 rounded-xl border bg-white py-3 pl-3 pr-11 text-sm" />
-                      <button type="button" disabled={!temporaryEmployeePassword} onClick={() => setShowEmployeePassword(value => !value)} aria-label={showEmployeePassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'} aria-pressed={showEmployeePassword} title={showEmployeePassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'} className="absolute right-0 top-0 flex h-full w-11 items-center justify-center text-slate-600 disabled:opacity-40">
+                    <div className="personnel-password">
+                      <LockKeyhole size={15} aria-hidden="true" />
+                      <input id="employee-temporary-password" type={showEmployeePassword ? 'text' : 'password'} value={temporaryEmployeePassword} readOnly autoComplete="off" placeholder="••••••••" title="Mật khẩu mới chỉ hiện trong lần đặt lại" />
+                      {temporaryEmployeePassword && <button type="button" onClick={() => setShowEmployeePassword(value => !value)} aria-label={showEmployeePassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'} aria-pressed={showEmployeePassword} title={showEmployeePassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'} className="absolute right-0 top-0 flex h-full w-11 items-center justify-center text-slate-600">
                         {showEmployeePassword ? <EyeOff size={18} /> : <Eye size={18} />}
-                      </button>
+                      </button>}
                     </div>
                   <button
                     type="button"
                     onClick={() => handleResetEmployeePassword(editingEmp)}
                     disabled={resettingEmployeeId === editingEmp.id}
-                    className="shrink-0 rounded-xl bg-amber-500 px-3 py-2 text-[11px] font-black text-white hover:bg-amber-600 disabled:bg-amber-300"
+                    className="personnel-outline shrink-0"
                   >
                     {resettingEmployeeId === editingEmp.id ? 'Đang đặt lại...' : 'Đặt lại'}
                   </button>
                   </div>
                   <p className="mt-1.5 text-xs text-slate-500">Chỉ xem được mật khẩu mới trong lần đặt lại này. Phiên đăng nhập cũ sẽ bị thu hồi.</p>
-                </div>
+                </ProfileAccordion>
               )}
               {!isEditingOwner && (
-                <div className="rounded-2xl border border-emerald-100 bg-emerald-50/60 p-3 space-y-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <h4 className="text-xs font-black uppercase tracking-[0.12em] text-emerald-800">Kiêm nhiệm bộ phận</h4>
-                    </div>
-                    {selectedSecondaryPositions.length > 0 && (
-                      <span className="rounded-full bg-white px-2.5 py-1 text-[10px] font-bold text-emerald-600 border border-emerald-100">
-                        {selectedSecondaryPositions.length} kiêm nhiệm
-                      </span>
-                    )}
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
+                <ProfileAccordion title="Kiêm nhiệm bộ phận" summary={selectedSecondaryPositions.length ? `Đang kiêm: ${selectedSecondaryPositions.join(', ')}` : 'Chưa có bộ phận kiêm nhiệm'} initiallyOpen>
+                  <small>Chạm để thêm bộ phận nhân viên làm thêm.</small>
+                  <div className="personnel-department-chips">
                     {employeeDepartmentOptions
                       .filter(option => normalizeEmployeePosition(option) !== normalizeEmployeePosition(empData.position))
+                      .sort((left, right) => Number(selectedSecondaryPositions.includes(normalizeEmployeePosition(right))) - Number(selectedSecondaryPositions.includes(normalizeEmployeePosition(left))))
                       .map(option => {
                         const normalized = normalizeEmployeePosition(option);
                         const checked = selectedSecondaryPositions.includes(normalized);
@@ -1523,17 +1650,18 @@ export function createEmployeeView(runtime) {
                           <button
                             key={option}
                             type="button"
+                            aria-pressed={checked}
                             onClick={() => toggleSecondaryPosition(option)}
-                            className={`rounded-xl border px-3 py-2 text-left text-xs font-bold transition ${checked ? 'border-emerald-300 bg-white text-emerald-700 shadow-sm' : 'border-emerald-100 bg-emerald-50/50 text-emerald-700/70'}`}
                           >
-                            {checked ? 'Đã chọn - ' : '+ '}{option}
+                            {checked ? <Check size={14} aria-hidden="true" /> : <Plus size={14} aria-hidden="true" />}{option}
                           </button>
                         );
                       })}
                   </div>
                   {selectedSecondaryPositions.length > 0 && (
-                    <div className="space-y-2 rounded-xl border border-emerald-100 bg-white p-2">
-                      <p className="text-[10px] font-black uppercase tracking-[0.12em] text-slate-500">Lương kiêm nhiệm theo bộ phận</p>
+                    <details className="personnel-file-options">
+                      <summary>Lương kiêm nhiệm theo bộ phận</summary>
+                      <div className="personnel-stack">
                       {selectedSecondaryPositions.map(position => (
                         <div key={position} className="grid grid-cols-[1fr_1.15fr] gap-2 items-center">
                           <span className="rounded-lg bg-slate-50 px-2 py-2 text-xs font-bold text-slate-700">{position}</span>
@@ -1550,119 +1678,105 @@ export function createEmployeeView(runtime) {
                       <p className="text-[10px] leading-relaxed text-slate-500">
                         Lương kiêm nhiệm được cộng theo ngày công thực tế trong tháng, phù hợp cho nhân sự vừa sản xuất, vừa giao hàng hoặc kiêm kinh doanh.
                       </p>
-                    </div>
+                      {editingEmp && commissionInProfile && <button type="button" className="personnel-outline" onClick={() => setProfileSection('commission')}>Hoa hồng kinh doanh</button>}
+                      </div>
+                    </details>
                   )}
-                </div>
+                  {editingEmp && companyDepartmentById.size > 0 && <details className="personnel-file-options"><summary>Phân bộ phận</summary>
+                    <ProfileInput label="Bộ phận công ty"><select value={empData.companyDepartmentId || ''} aria-label="Phân bộ phận" onChange={event => {
+                      const department = companyDepartmentById.get(event.target.value);
+                      setEmpData(previous => ({ ...previous, companyDepartmentId:department?.id || '', companyDepartmentName:department?.name || '' }));
+                    }}>
+                      <option value="">Chưa phân bộ phận</option>
+                      {[...companyDepartmentById.values()].filter(department => !isOwnerPosition(department.name)).map(department => <option key={department.id} value={department.id}>{department.name}</option>)}
+                    </select></ProfileInput>
+                  </details>}
+                </ProfileAccordion>
               )}
 
 
               </div>
-              <div {...sectionProps('shift')} className="hd-pdf-employee-shift space-y-3">
-              {!isSalesCollaboratorDraft && (
-              <div className="bg-amber-50 p-3 rounded-xl border border-amber-100 space-y-3">
-                <div>
-                  <label className="block text-[10px] font-bold text-amber-700 uppercase mb-1">Tên ca</label>
-                  <input type="text" value={empData.shiftName} disabled={!canManageShiftPolicy} onChange={e=>setEmpData({...empData, shiftName: capitalizeFirst(e.target.value)})} className="w-full border border-amber-200 p-2.5 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-amber-500 disabled:bg-amber-50/60 disabled:text-gray-500" placeholder="Ví dụ: Ca sản xuất sớm" />
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="block text-[10px] font-bold text-amber-700 uppercase mb-1">Giờ vào chuẩn (24h)</label>
-                    <input type="time" step="60" value={empData.shiftStart} disabled={!canManageShiftPolicy} onChange={e=>setEmpData({...empData, shiftStart: e.target.value})} className="w-full border border-amber-200 p-2.5 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-amber-500 disabled:bg-amber-50/60 disabled:text-gray-500" />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-bold text-amber-700 uppercase mb-1">Giờ ra chuẩn (24h)</label>
-                    <input type="time" step="60" value={empData.shiftEnd} disabled={!canManageShiftPolicy} onChange={e=>setEmpData({...empData, shiftEnd: e.target.value})} className="w-full border border-amber-200 p-2.5 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-amber-500 disabled:bg-amber-50/60 disabled:text-gray-500" />
-                  </div>
-                </div>
-                <p className="rounded-lg bg-white/80 border border-amber-100 px-3 py-2 text-[10px] font-semibold text-amber-700 leading-relaxed">
-                  Nhập giờ theo kiểu 24h. Nếu giờ ra nhỏ hơn giờ vào, ví dụ 22:00 - 11:00, app tự hiểu đây là ca qua ngày và tính đi trễ, về sớm, tăng ca theo sáng hôm sau.
-                </p>
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="block text-[10px] font-bold text-amber-700 uppercase mb-1">Cho phép trễ (phút)</label>
-                    <input type="number" min="0" value={empData.graceMinutes} disabled={!canManageShiftPolicy} onChange={e=>setEmpData({...empData, graceMinutes: e.target.value})} className="w-full border border-amber-200 p-2.5 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-amber-500 disabled:bg-amber-50/60 disabled:text-gray-500" placeholder="Ví dụ: 10" />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-bold text-amber-700 uppercase mb-1">Nhắc quên chấm sau (phút)</label>
-                    <input type="number" min="0" value={empData.missingAlertMinutes} disabled={!canManageShiftPolicy} onChange={e=>setEmpData({...empData, missingAlertMinutes: e.target.value})} className="w-full border border-amber-200 p-2.5 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-amber-500 disabled:bg-amber-50/60 disabled:text-gray-500" placeholder="Ví dụ: 20" />
-                  </div>
-                </div>
-              </div>
-              )}
 
-
-              <div className="bg-blue-50 p-3 rounded-xl border border-blue-100">
-                <label htmlFor="employee-start-date" className="block text-[10px] font-bold text-blue-700 uppercase mb-1">Ngày bắt đầu vào làm (Tính thâm niên)</label>
-                <input id="employee-start-date" required type="date" value={empData.startDate} onChange={e=>setEmpData({...empData, startDate: e.target.value})} className="w-full border border-blue-200 p-2.5 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-blue-500"/>
-              </div>
-              </div>
-              {!isSalesCollaboratorDraft && (
-              <div {...sectionProps('salary')} className="hd-pdf-employee-salary bg-gray-50 p-3 rounded-xl border border-gray-100 space-y-3 mt-2">
-                <div>
-                  <label className="mb-1 block text-[10px] font-bold uppercase text-gray-500">Áp dụng chính sách từ ngày</label>
-                  <input
-                    type="date"
-                    value={empData.salaryPolicyEffectiveFrom || getTodayString()}
-                    disabled={!canManageSalaryPolicy}
-                    onChange={event => setEmpData({ ...empData, salaryPolicyEffectiveFrom: event.target.value })}
-                    className="w-full rounded-lg border p-2.5 text-sm outline-none focus:ring-2 focus:ring-emerald-500 disabled:bg-gray-100 disabled:text-gray-500"
-                  />
-                  <p className="mt-1 text-[10px] text-gray-500">Kỳ đã khóa luôn giữ nguyên chính sách trong snapshot.</p>
-                </div>
-                <h4 className="text-xs font-bold text-gray-700 border-b border-gray-200 pb-1">Chính sách lương & thử việc</h4>
-                <div className="grid grid-cols-2 gap-2">
-                  <input required type="tel" placeholder={"L\u01b0\u01a1ng c\u01a1 b\u1ea3n"} value={formatInputCurrency(empData.basicSalary)} disabled={!canManageSalaryPolicy} onChange={e=>setEmpData({...empData, basicSalary: parseInputCurrency(e.target.value)})} className="w-full border p-2.5 rounded-lg text-sm outline-none placeholder:text-gray-400 focus:ring-2 focus:ring-emerald-500 disabled:bg-gray-100 disabled:text-gray-500"/>
-                  <input type="number" min="1" placeholder={"S\u1ed1 ng\u00e0y l\u00e0m/th\u00e1ng"} value={empData.salaryMonthDays} disabled={!canManageSalaryPolicy} onChange={e=>setEmpData({...empData, salaryMonthDays: e.target.value})} className="w-full border p-2.5 rounded-lg text-sm outline-none placeholder:text-gray-400 focus:ring-2 focus:ring-emerald-500 disabled:bg-gray-100 disabled:text-gray-500"/>
-                </div>
-                
-                <div className="bg-white p-3 rounded-lg border border-gray-200 grid grid-cols-2 gap-2 shadow-sm">
-                  <p className="col-span-2 text-[10px] font-bold uppercase text-gray-500">Thời gian thử việc</p>
-                  <div className="flex min-w-0 overflow-hidden rounded-lg border bg-white focus-within:ring-2 focus-within:ring-emerald-500">
-                    <input type="number" placeholder={"S\u1ed1 ng\u00e0y th\u1eed vi\u1ec7c"} value={empData.probationDuration} disabled={!canManageSalaryPolicy} onChange={e=>setEmpData({...empData, probationDuration: e.target.value})} className="min-w-0 flex-1 border-0 p-2.5 text-sm outline-none placeholder:text-gray-400 disabled:bg-gray-100 disabled:text-gray-500"/>
-                    <select value={empData.probationUnit} disabled={!canManageSalaryPolicy} onChange={e=>setEmpData({...empData, probationUnit: e.target.value})} className="w-20 shrink-0 border-0 border-l border-gray-100 bg-white px-1 text-xs text-gray-600 outline-none disabled:bg-gray-100">
-                      <option value="days">Ngày</option>
-                      <option value="weeks">Tuần</option>
-                      <option value="months">Tháng</option>
-                    </select>
-                  </div>
-                  <div className="relative min-w-0">
-                    <div className="relative">
-                      <input type="number" placeholder={"% h\u01b0\u1edfng l\u01b0\u01a1ng"} value={empData.probationRate} disabled={!canManageSalaryPolicy} onChange={e=>setEmpData({...empData, probationRate: e.target.value})} className="w-full border p-2.5 pl-3 pr-8 rounded-lg text-sm outline-none placeholder:text-gray-400 focus:ring-2 focus:ring-emerald-500 text-right text-emerald-600 bg-emerald-50/50 disabled:bg-gray-100 disabled:text-gray-500"/>
-                      <Percent size={14} className="absolute right-3 top-3 text-emerald-500" />
+              <div {...sectionProps('shift')} className="personnel-stack">
+                {!isSalesCollaboratorDraft && <>
+                  <section className="personnel-card">
+                    <h4>Ca làm việc</h4>
+                    <ProfileInput label="Tên ca" value={empData.shiftName} disabled={!canManageShiftPolicy} onChange={event => setEmpData({ ...empData, shiftName: capitalizeFirst(event.target.value) })} />
+                    <div className="personnel-grid">
+                      {[['Giờ vào', 'shiftStart'], ['Giờ ra', 'shiftEnd']].map(([label, field]) => <ProfileInput key={field} label={label}>
+                        <span className="personnel-time">
+                          <span aria-hidden="true">{empData[field] || '—:—'}</span>
+                          <input type="time" step="60" value={empData[field]} disabled={!canManageShiftPolicy} onChange={event => setEmpData({ ...empData, [field]: event.target.value })}
+                            onClick={event => { const input = event.currentTarget; try { input.showPicker?.(); } catch { /* Keep the browser's native time control usable. */ } }} />
+                        </span>
+                      </ProfileInput>)}
                     </div>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2 pt-2">
-                  <div>
-                    <label className="block text-[10px] font-bold text-gray-500 uppercase mb-1">Phụ cấp cố định</label>
-                    <input type="tel" placeholder="Nhập tiền phụ cấp" value={formatInputCurrency(empData.supportSalary)} disabled={!canManageSalaryPolicy} onChange={e=>setEmpData({...empData, supportSalary: parseInputCurrency(e.target.value)})} className="w-full border p-2.5 rounded-lg text-sm outline-none focus:ring-2 focus:ring-emerald-500 disabled:bg-gray-100 disabled:text-gray-500"/>
-                  </div>
-                  <div className="min-w-0">
-                    <label className="block text-[10px] font-bold text-gray-500 uppercase mb-1">Lương trách nhiệm</label>
-                    <input type="tel" placeholder="Ví dụ: 1.000.000" value={formatInputCurrency(empData.responsibilitySalary)} disabled={!canManageSalaryPolicy} onChange={e=>setEmpData({...empData, responsibilitySalary: parseInputCurrency(e.target.value)})} className="w-full border p-2.5 rounded-lg text-sm outline-none focus:ring-2 focus:ring-emerald-500 disabled:bg-gray-100 disabled:text-gray-500"/>
-                  </div>
-                </div>
-
-                <div className="employee-experience-row grid grid-cols-2 gap-2 pt-2">
-                  <div className="min-w-0 flex flex-col">
-                    <label className="block text-[10px] font-bold text-gray-500 uppercase mb-1">Lương kinh nghiệm / chu kỳ</label>
-                    <input type="tel" placeholder="Ví dụ: 200.000" value={formatInputCurrency(empData.experienceSalary)} disabled={!canManageSalaryPolicy} onChange={e=>setEmpData({...empData, experienceSalary: parseInputCurrency(e.target.value)})} className="w-full border p-2.5 rounded-lg text-sm outline-none focus:ring-2 focus:ring-emerald-500 disabled:bg-gray-100 disabled:text-gray-500"/>
-                  </div>
-                  <div className="min-w-0 flex flex-col">
-                    <label className="block text-[10px] font-bold text-gray-500 uppercase mb-1">Chu kỳ cộng</label>
-                    <select value={empData.experienceSalaryPeriod} disabled={!canManageSalaryPolicy} onChange={e=>setEmpData({...empData, experienceSalaryPeriod: e.target.value})} className="w-full border p-2.5 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-emerald-500 disabled:bg-gray-100 disabled:text-gray-500">
-                      <option value="months">Hằng tháng</option>
-                      <option value="quarters">Hằng quý</option>
-                      <option value="years">Hằng năm</option>
-                    </select>
-                  </div>
-                </div>
+                    {editingEmp && <p className="personnel-between personnel-soft">Thời lượng ca<strong>{shiftMinutes ? [Math.floor(shiftMinutes / 60) + ' giờ', shiftMinutes % 60 ? shiftMinutes % 60 + ' phút' : ''].filter(Boolean).join(' ') : '—'}</strong></p>}
+                    <small className="personnel-hint"><Info size={15} />Nhập giờ dạng 24h. Giờ ra nhỏ hơn giờ vào sẽ tự tính là ca qua đêm.</small>
+                  </section>
+                  <section className="personnel-card"><h4>Chấm công</h4><div className="personnel-grid">
+                    {[['Cho phép trễ', 'graceMinutes'], ['Nhắc quên chấm', 'missingAlertMinutes']].map(([label, field]) => <ProfileInput key={field} label={label} suffix="phút" type="number" min="0" value={empData[field]} disabled={!canManageShiftPolicy} onChange={event => setEmpData({ ...empData, [field]: event.target.value })} />)}
+                  </div></section>
+                </>}
+                {profileDetails && canEditEmployeeShiftPolicy && salaryPreview && <ProfileLeaveCard details={profileDetails} change={changeProfileDetail} today={today} startDate={empData.startDate} tenure={salaryPreview.tenure} used={daysOfLeave} />}
+                {(!editingEmp || isSalesCollaboratorDraft) && <section className="personnel-card">
+                  <ProfileInput label="Ngày vào làm" id="employee-start-date" required type="date" value={empData.startDate} onChange={event => setEmpData({ ...empData, startDate: event.target.value })} />
+                </section>}
               </div>
-              )}
+              {!isSalesCollaboratorDraft && <div {...sectionProps('salary')} className="personnel-stack">
+                {salaryPreview && <section className="personnel-card personnel-salary-total"><small>Thu nhập cố định / tháng</small><strong>{profileMoney(salaryPreview.total)}</strong>
+                  <small>Lương {profileMoney(salaryPreview.components[0])} + phụ cấp {profileMoney(salaryPreview.components[1])} + trách nhiệm {profileMoney(salaryPreview.components[2])} + kinh nghiệm {profileMoney(salaryPreview.experience)}</small>
+                </section>}
+                <section className="personnel-card">
+                  <h4>Lương cơ bản</h4>
+                  {editingEmp && <div className="personnel-grid">
+                    <ProfileInput label="Ngày vào làm" id="employee-start-date" required type="date" value={empData.startDate} onChange={event => setEmpData({ ...empData, startDate: event.target.value })} />
+                    <div className="personnel-field"><span>Thâm niên</span><strong className="personnel-soft">{salaryPreview.tenure.months} tháng {salaryPreview.tenure.days} ngày</strong></div>
+                  </div>}
+                  <div className="personnel-grid">
+                    <ProfileInput label="Mức lương" required suffix="đ" type="tel" placeholder="Lương cơ bản" value={formatInputCurrency(empData.basicSalary)} disabled={!canManageSalaryPolicy} onChange={event => setEmpData({ ...empData, basicSalary: parseInputCurrency(event.target.value) })} />
+                    <ProfileInput label="Công chuẩn (ngày)"><input type="number" min="1" placeholder="Lịch tháng" value={empData.salaryMonthDays} disabled={!canManageSalaryPolicy} onChange={event => setEmpData({ ...empData, salaryMonthDays: event.target.value })} /></ProfileInput>
+                  </div>
+                  {editingEmp && <>
+                    <table className="personnel-table"><thead><tr><th>Tháng</th><th>Công</th><th>1 công</th></tr></thead><tbody>
+                      {[-1, 0, 1].map(offset => {
+                        const month = new Date(Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 1 + offset, 1);
+                        const days = Number(empData.salaryMonthDays) || new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
+                        return <tr key={offset} data-current={offset === 0}><td>Tháng {month.getMonth() + 1}/{month.getFullYear()}</td><td>{days}</td><td>{profileMoney(Number(empData.basicSalary) / days)}</td></tr>;
+                      })}
+                    </tbody></table>
+                    <p className="personnel-soft"><strong>Đủ công nhận đủ lương</strong><small className="block">Đơn giá một công tính theo mức lương và công chuẩn của tháng.</small></p>
+                    <div className="personnel-between"><h5>Lịch sử lương</h5>
+                      {canManageSalaryPolicy && <button className="personnel-outline" type="button" aria-expanded={showSalaryAdjustment} onClick={() => setShowSalaryAdjustment(value => !value)}><Plus size={15} />Điều chỉnh lương</button>}
+                    </div>
+                    {salaryHistory.map(policy => (
+                      <div className="personnel-between personnel-soft" key={policy.id}><small>{profileDate(policy.effectiveFrom)} · {policy.version === 'UNVERSIONED_LIVE_PREVIEW' ? 'Lương hiện có' : 'Mức lương'}</small><strong>{profileMoney(policy.values?.basicSalary)}</strong></div>
+                    ))}
+                  </>}
+                  {(!editingEmp || showSalaryAdjustment) && <ProfileInput label="Áp dụng chính sách từ ngày" type="date" value={empData.salaryPolicyEffectiveFrom || today} disabled={!canManageSalaryPolicy} onChange={event => setEmpData({ ...empData, salaryPolicyEffectiveFrom: event.target.value })} />}
+                  <small>Kỳ đã khóa giữ mức lương đã chốt.</small>
+                </section>
+                <section className="personnel-card"><h4>Thử việc</h4><div className="personnel-grid">
+                  <ProfileInput label="Thời gian"><span className="personnel-unit-pair">
+                    <input aria-label="Thời gian thử việc" type="number" min="0" value={empData.probationDuration} disabled={!canManageSalaryPolicy} onChange={event => setEmpData({ ...empData, probationDuration: event.target.value })} />
+                    <select aria-label="Đơn vị thời gian thử việc" value={empData.probationUnit} disabled={!canManageSalaryPolicy} onChange={event => setEmpData({ ...empData, probationUnit: event.target.value })}><option value="days">Ngày</option><option value="weeks">Tuần</option><option value="months">Tháng</option></select>
+                  </span></ProfileInput>
+                  <ProfileInput label="Hưởng lương" type="number" min="0" max="100" suffix="%" value={empData.probationRate} disabled={!canManageSalaryPolicy} onChange={event => setEmpData({ ...empData, probationRate: event.target.value })} />
+                </div></section>
+                <section className="personnel-card"><h4>Phụ cấp &amp; kinh nghiệm</h4><div className="personnel-grid">
+                  {[['Phụ cấp cố định', 'supportSalary'], ['Lương trách nhiệm', 'responsibilitySalary'], ['Kinh nghiệm / chu kỳ', 'experienceSalary']].map(([label, field]) => <ProfileInput key={field} label={label} type="tel" suffix="đ" value={formatInputCurrency(empData[field])} disabled={!canManageSalaryPolicy} onChange={event => setEmpData({ ...empData, [field]: parseInputCurrency(event.target.value) })} />)}
+                  <ProfileInput label="Cộng mỗi"><select value={empData.experienceSalaryPeriod} disabled={!canManageSalaryPolicy} onChange={event => setEmpData({ ...empData, experienceSalaryPeriod: event.target.value })}><option value="months">Tháng</option><option value="quarters">Quý</option><option value="years">Năm</option></select></ProfileInput>
+                </div>{salaryPreview && <dl className="personnel-summary-lines personnel-soft">
+                  <div><dt>Thâm niên</dt><dd>{salaryPreview.tenure.months} tháng</dd></div>
+                  <div><dt>Cách tính</dt><dd>{salaryPreview.cycles} × {profileMoney(empData.experienceSalary)}</dd></div>
+                  <div><dt>Lương kinh nghiệm hiện tại</dt><dd>{profileMoney(salaryPreview.experience)}</dd></div>
+                </dl>}</section>
+              </div>}
 
               {!isSalesCollaboratorDraft && (
-                <div {...sectionProps('overtime')} className="hd-pdf-employee-overtime rounded-2xl border border-amber-100 bg-amber-50/50 p-3 space-y-3">
+                <div {...sectionProps('overtime')} className="personnel-stack">
+                  {profileDetails && <ProfileBonusCards details={profileDetails} change={changeProfileDetail} disabled={!canManageLatePenaltyPolicy} lateMinutes={bonusLateMinutes} />}
+                  <ProfileAccordion title="Mốc xử lý chấm công" summary="Chính sách đang dùng khi tính công" initiallyOpen={!editingEmp}>
                   <div className="flex items-center justify-between gap-3">
                     <p className="min-w-0 text-[10px] font-black uppercase text-amber-700">Mốc phạt</p>
                     <button type="button" onClick={addLatePenaltyTier} disabled={!canManageLatePenaltyPolicy} className="shrink-0 whitespace-nowrap px-3 py-2 rounded-xl bg-white border border-amber-200 text-amber-700 text-xs font-bold disabled:opacity-50">
@@ -1692,22 +1806,26 @@ export function createEmployeeView(runtime) {
                       </div>
                     ))}
                   </div>
-                  <label className="employee-overtime-toggle flex items-center justify-between gap-3 py-3">
+                  </ProfileAccordion>
+                  <section className="personnel-card">
+                  <label className="personnel-switch">
                     <span>
-                      <span className="block text-sm font-bold text-gray-800">Tính đi sớm thành tăng ca</span>
+                      <strong>Đi sớm tính tăng ca</strong><small>Vào trước giờ ca được cộng giờ</small>
                     </span>
-                    <input type="checkbox" checked={empData.autoEarlyOvertimeEnabled !== false} disabled={!canManageEarlyOvertimePolicy} onChange={e => setEmpData(prev => ({ ...prev, autoEarlyOvertimeEnabled: e.target.checked }))} className="h-5 w-5 accent-emerald-600 disabled:opacity-40" />
+                    <input type="checkbox" role="switch" checked={empData.autoEarlyOvertimeEnabled !== false} disabled={!canManageEarlyOvertimePolicy} onChange={e => setEmpData(prev => ({ ...prev, autoEarlyOvertimeEnabled: e.target.checked }))} />
                   </label>
-                  <label className="employee-overtime-toggle flex items-center justify-between gap-3 py-3">
+                  <label className="personnel-switch">
                     <span>
-                      <span className="block text-sm font-bold text-gray-800">Tính ra sau ca thành tăng ca</span>
+                      <strong>Về muộn tính tăng ca</strong><small>Ra sau giờ ca được cộng giờ</small>
                     </span>
-                    <input type="checkbox" checked={empData.autoLateCheckoutOvertimeEnabled !== false} disabled={!canManageEarlyOvertimePolicy} onChange={e => setEmpData(prev => ({ ...prev, autoLateCheckoutOvertimeEnabled: e.target.checked }))} className="h-5 w-5 accent-blue-600 disabled:opacity-40" />
+                    <input type="checkbox" role="switch" checked={empData.autoLateCheckoutOvertimeEnabled !== false} disabled={!canManageEarlyOvertimePolicy} onChange={e => setEmpData(prev => ({ ...prev, autoLateCheckoutOvertimeEnabled: e.target.checked }))} />
                   </label>
+                  {editingEmp && <div className="personnel-between personnel-soft"><span>Lương cơ bản 1 giờ<small className="block">Tháng {Number(salaryMonth.slice(5))} · {salaryMonthDays} công</small></span><strong>{shiftMinutes ? profileMoney(Number(empData.basicSalary) * 60 / (salaryMonthDays * shiftMinutes)) : '—'}</strong></div>}
                   <div>
                     <label htmlFor="employee-overtime-rate" className="block text-[10px] font-bold text-gray-500 uppercase mb-1">Lương tăng ca / giờ</label>
                     <input id="employee-overtime-rate" type="text" inputMode="numeric" placeholder="Ví dụ: 50.000" value={formatInputCurrency(empData.overtimeRate)} disabled={!canManageSalaryPolicy} onChange={e=>setEmpData({...empData, overtimeRate: parseInputCurrency(e.target.value)})} className="w-full border p-2.5 rounded-lg text-sm outline-none focus:ring-2 focus:ring-emerald-500 disabled:bg-gray-100 disabled:text-gray-500"/>
                   </div>
+                  </section>
                 </div>
               )}
 
@@ -1762,72 +1880,52 @@ export function createEmployeeView(runtime) {
                 </div>
               )}
               
-              <div {...sectionProps('bank')} className="hd-pdf-employee-bank bg-sky-50 p-3 rounded-xl border border-sky-100 space-y-3 mt-2">
-                <h4 className="text-xs font-bold text-sky-800 border-b border-sky-200 pb-1">Tài khoản ngân hàng nhận lương</h4>
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="block text-[10px] font-bold text-sky-700 uppercase mb-1">Ngân hàng</label>
-                    <select
-                      value={empData.salaryBankId || ''}
-                      onChange={(event) => {
-                        const selectedBank = BANK_ID_OPTIONS.find(option => option.value === event.target.value);
-                        setEmpData({
-                          ...empData,
-                          salaryBankId: event.target.value,
-                          salaryBankName: selectedBank?.label || empData.salaryBankName
-                        });
-                      }}
-                      className="w-full border border-sky-200 p-2.5 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-sky-500"
-                    >
+
+              {canUsePrivateProfile && <div {...sectionProps('insurance')} className="personnel-stack">
+                {profileDetails && salaryPreview ? <ProfileInsurance details={profileDetails} change={changeProfileDetail} salary={salaryPreview} today={today} citizenId={profileDetails.citizenId} disabled={!canEditEmployeeSalaryPolicy} />
+                  : <p className="personnel-soft" role="status">{activePrivateProfile?.error || 'Đang tải hồ sơ bảo hiểm và thuế…'}</p>}
+              </div>}
+              <div {...sectionProps('bank')} className="personnel-stack">
+                {editingEmp && <>
+                  <section className="personnel-bank-card" aria-label="Tài khoản nhận lương">
+                    <div><strong>{empData.salaryBankId || 'Ngân hàng'}</strong><small>Tài khoản nhận lương</small></div><span className="personnel-bank-chip" aria-hidden="true" />
+                    <p>{bankNumber ? bankNumber.match(/.{1,4}/g).join(' ') : 'Chưa có số tài khoản'}</p>
+                    <div className="personnel-between"><div><small>CHỦ TÀI KHOẢN</small><b>{empData.salaryBankAccountName || '—'}</b></div>
+                      {bankNumber && <span className="personnel-badge">{isBankSaved ? '✓ Đã lưu' : 'Đang chỉnh sửa'}</span>}</div>
+                  </section>
+                  <div className="personnel-grid personnel-bank-actions">
+                    <button className="personnel-outline" disabled={!bankNumber} type="button" onClick={async () => {
+                      try { setBankCopyFeedback(await copyTextToClipboard(bankNumber) ? 'Đã sao chép số tài khoản.' : 'Không sao chép được số tài khoản.'); }
+                      catch { setBankCopyFeedback('Không sao chép được số tài khoản.'); }
+                    }}><Copy size={16} />Sao chép số TK</button>
+                    <EmployeeBankQr triggerLabel="Mã QR" payload={bankQrPayload} name={editingEmp.name} bankName={empData.salaryBankName || empData.salaryBankId} accountNumber={bankNumber} accountName={empData.salaryBankAccountName} generateImage={buildLocalPaymentQrDataUrl} shareFile={shareBlobFile} />
+                  </div>
+                  {bankCopyFeedback && <p className="personnel-soft" role="status">{bankCopyFeedback}</p>}
+                </>}
+                <ProfileAccordion title={editingEmp ? 'Sửa thông tin tài khoản' : 'Tài khoản ngân hàng nhận lương'} initiallyOpen>
+                  <ProfileInput label="Ngân hàng">
+                    <select value={empData.salaryBankId || ''} onChange={event => {
+                      const selectedBank = BANK_ID_OPTIONS.find(option => option.value === event.target.value);
+                      setEmpData({ ...empData, salaryBankId: event.target.value, salaryBankName: selectedBank?.label || '' });
+                    }}>
                       <option value="">Chọn ngân hàng</option>
-                      {BANK_ID_OPTIONS.map(option => (
-                        <option key={option.value} value={option.value}>{option.label}</option>
-                      ))}
+                      {empData.salaryBankId && !BANK_ID_OPTIONS.some(option => option.value === empData.salaryBankId) && <option value={empData.salaryBankId}>{empData.salaryBankName || empData.salaryBankId}</option>}
+                      {BANK_ID_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
                     </select>
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-bold text-sky-700 uppercase mb-1">Số TK</label>
-                    <input
-                      type="text"
-                      value={empData.salaryBankAccountNumber || ''}
-                      onChange={event => setEmpData({ ...empData, salaryBankAccountNumber: event.target.value.replace(/\s+/g, '') })}
-                      className="w-full border border-sky-200 p-2.5 rounded-lg text-sm outline-none focus:ring-2 focus:ring-sky-500"
-                      placeholder="Số tài khoản"
-                    />
-                  </div>
-                </div>
-                <div>
-                  <label className="block text-[10px] font-bold text-sky-700 uppercase mb-1">Chủ tài khoản</label>
-                  <input
-                    type="text"
-                    value={empData.salaryBankAccountName || ''}
-                    onChange={event => setEmpData({ ...empData, salaryBankAccountName: event.target.value.toUpperCase() })}
-                    className="w-full border border-sky-200 p-2.5 rounded-lg text-sm outline-none focus:ring-2 focus:ring-sky-500"
-                    placeholder="Tên chủ tài khoản nhận lương"
-                  />
-                </div>
-                {(empData.salaryBankName || empData.salaryBankAccountNumber || empData.salaryBankAccountName) && (
-                  <div className="hd-pdf-employee-bank-preview grid grid-cols-[1fr_auto] gap-3 rounded-xl border border-sky-100 bg-white px-3 py-2 text-[11px] font-semibold text-sky-700">
-                    <span className="hd-pdf-employee-bank-icon" aria-hidden="true"><Building size={18} /></span>
-                    <div className="min-w-0">
-                      <p className="truncate">
-                        {"\u0110ang l\u01b0u: "}
-                        {empData.salaryBankName || empData.salaryBankId || 'Ch\u01b0a ch\u1ecdn ng\u00e2n h\u00e0ng'}
-                        {" \u2022 "}
-                        {empData.salaryBankAccountNumber || 'Ch\u01b0a nh\u1eadp s\u1ed1 TK'}
-                      </p>
-                      <p className="mt-1 truncate text-sky-600">{empData.salaryBankAccountName || 'Ch\u01b0a nh\u1eadp ch\u1ee7 TK'}</p>
-                    </div>
-                  </div>
-                )}
+                  </ProfileInput>
+                  <ProfileInput label="Số tài khoản" type="text" inputMode="numeric" placeholder="Số tài khoản" value={empData.salaryBankAccountNumber || ''} onChange={event => setEmpData({ ...empData, salaryBankAccountNumber: event.target.value.replace(/\s+/g, '') })} />
+                  <ProfileInput label="Chủ tài khoản" type="text" placeholder="Tên chủ tài khoản nhận lương" value={empData.salaryBankAccountName || ''} onChange={event => setEmpData({ ...empData, salaryBankAccountName: event.target.value.toLocaleUpperCase('vi') })} />
+                  <small>Tự viết hoa, ghi đúng như trên thẻ.</small>
+                </ProfileAccordion>
               </div>
 
               </div>
-              <div className={`hd-pdf-employee-footer mt-4 flex shrink-0 gap-2 pt-2 ${editingEmp ? 'border-t border-slate-200 bg-white px-4 pb-[calc(12px+env(safe-area-inset-bottom))]' : ''}`}>
-                <button type="button" onClick={closeEmployeeEditor} className="flex-1 rounded-xl bg-gray-100 py-3 font-bold text-gray-700">Hủy</button>
-                <button type="submit" disabled={isSavingEmployee} className="flex-1 rounded-xl bg-emerald-500 py-3 font-bold text-white disabled:opacity-60">{isSavingEmployee ? 'Đang xác nhận...' : 'Lưu'}</button>
+              <div className={editingEmp ? 'personnel-footer' : 'mt-4 flex gap-2 pt-2'}>
+                <button type="button" onClick={closeEmployeeEditor} disabled={isSavingEmployee} className="personnel-cancel">Hủy</button>
+                <button type="submit" disabled={isSavingEmployee} className="personnel-primary">{isSavingEmployee ? 'Đang xác nhận...' : editingEmp ? 'Lưu thay đổi' : 'Lưu'}</button>
               </div>
             </form>
+            </>}
           </div>
         </div>,
         document.body

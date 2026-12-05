@@ -64,7 +64,8 @@ test('the actual form submit persists canonical tiers and policy history, reject
  const body=declaration.replace(/^\s*const handleSubmit = /,'').trim().replace(/;$/,'');
  const submit=async(rows,allowed=true)=>{
   let saved=null;const messages=[];
-  const dependencies={editingEmp:employee,canEditEmployee:true,canCreateEmployee:true,
+  const dependencies={editingEmp:employee,canEditEmployee:true,canCreateEmployee:true,profileDetails:null,
+   privateFileInFlight:{current:null},privateProfileTicket:{current:0},setPrivateProfile:()=>{},setShowContractDraft:()=>{},
    empData:{...employee,name:'Commission configuration test',commissionRate:'1.5',commissionTiers:rows,salaryPolicyEffectiveFrom:'2026-11-01',secondaryPositions:[]},
    normalizeEmployeePosition:value=>value,normalizeEmployeePositionList:value=>value||[],isOwnerPosition:()=>false,
    isSalesPosition:value=>value==='Kinh doanh',isSalesCollaboratorPosition:()=>false,canEditEmployeeSalaryPolicy:allowed,
