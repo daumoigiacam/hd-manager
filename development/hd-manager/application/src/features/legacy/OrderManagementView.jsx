@@ -5,7 +5,7 @@ import {createBusinessMutationId} from '../../utils/businessMutationIds.js';
 import { useAppScreenBack } from "../../hooks/useAppScreenBack.js";
 import { useCallback, useSyncExternalStore } from "react";
 import { createOrderSearchState } from "../../services/orderSearchState.js";
-import { hasSearchQuery as hasTokenSearchQuery, getOrderSearchFields, searchCustomers as searchCustomerRecords } from "../../services/searchEngine.js";
+import { hasSearchQuery as hasTokenSearchQuery, getInvoiceSearchFields, searchCustomers as searchCustomerRecords } from "../../services/searchEngine.js";
 import { collectUsedWarehouseDispatchIds, findDuplicateWarehouseDispatchIds, getWarehouseDispatchIds, isWarehouseDispatchAlreadyLinked, selectWarehouseDispatchOrderPriceCandidate, resolveOrderCreationDateKey } from "../../utils/warehouseDispatchOrders.js";
 import { useCooperativeProjection } from "../../hooks/useCooperativeProjection.js";
 import {useRetainedReadProjection} from '../../hooks/useRetainedReadProjection.js';
@@ -385,7 +385,7 @@ export function createOrderManagementView(runtime) {
         return true;
     });
   }, [ordersInPeriod, activeProductLookup, customerLookup, orderPaymentFilter, orderProductFilter, orderSalesEmpFilter]);
-  const getPreparedOrderSearchFields = useCallback(order => getOrderSearchFields(order, {
+  const getPreparedOrderSearchFields = useCallback(order => getInvoiceSearchFields(order, {
         getItemText: (order) => (order.items || [])
           .map(item => buildLineItemProductSearchText(item, products, item?.productId ? orderSearchProductLookup.get(item.productId) : undefined))
           .join(' '),
