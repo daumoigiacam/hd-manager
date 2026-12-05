@@ -90,7 +90,7 @@ export async function runInteractionActionCases({ page, navigate, measure, failu
         .sort((a, b) => b.id.localeCompare(a.id)).slice(0, 50).map(row => db.customers[row.customerId].name);
     });
     await page.getByRole('button', { name: 'Tìm kiếm', exact: true }).first().click();
-    const input = '[placeholder="Tìm đơn hàng..."]';
+    const input = '[placeholder="Tìm hóa đơn mọi ngày…"]';
     await page.locator(input).waitFor();
     for (let iteration = 1; iteration <= 3; iteration++) {
       await page.locator(input).fill('zzzznomatch');
@@ -251,7 +251,7 @@ export async function runInteractionActionCases({ page, navigate, measure, failu
       const target = (await cards.filter({ hasText: 'HDIEW01' }).textContent()).trim();
       const other = (await cards.filter({ hasText: 'HDIEW02' }).textContent()).trim();
       await page.locator('.hd-app-header').getByRole('button', { name: 'Tìm kiếm', exact: true }).last().click();
-      const input = 'input[placeholder="Tìm đơn hàng..."]';
+      const input = 'input[placeholder="Tìm hóa đơn mọi ngày…"]';
       await measureSearchReadiness({ page, measure, module: 'orders', action: 'search_cold', input,
         query: 'HDIEW02', selector, values: [other], iteration: 1 });
       for (let i = 1; i <= 5; i++) {

@@ -5,7 +5,7 @@ import {createBusinessMutationId} from '../../utils/businessMutationIds.js';
 import { useAppScreenBack } from "../../hooks/useAppScreenBack.js";
 import { useCallback, useSyncExternalStore } from "react";
 import { createOrderSearchState } from "../../services/orderSearchState.js";
-import { hasSearchQuery as hasTokenSearchQuery, getOrderSearchFields, searchCustomers as searchCustomerRecords } from "../../services/searchEngine.js";
+import { hasSearchQuery as hasTokenSearchQuery, getInvoiceSearchFields, searchCustomers as searchCustomerRecords } from "../../services/searchEngine.js";
 import { collectUsedWarehouseDispatchIds, findDuplicateWarehouseDispatchIds, getWarehouseDispatchIds, isWarehouseDispatchAlreadyLinked, selectWarehouseDispatchOrderPriceCandidate, resolveOrderCreationDateKey } from "../../utils/warehouseDispatchOrders.js";
 import { useCooperativeProjection } from "../../hooks/useCooperativeProjection.js";
 import {useRetainedReadProjection} from '../../hooks/useRetainedReadProjection.js';
@@ -55,7 +55,6 @@ export function createOrderManagementView(runtime) {
   const [orderSort, setOrderSort] = useState('newest');
   const today = getTodayString();
   const orderRange = getOrderPeriodRange(orderPeriod, orderDateFilter, today);
-  const {from: orderFrom, through: orderThrough} = orderRange;
   const selectOrderDate = date => {
     setOrderDateFilter(date);
     setOrderPeriod(date === today ? 'today' : date === shiftOrderDay(today, -1) ? 'yesterday' : 'date');
@@ -343,6 +342,10 @@ export function createOrderManagementView(runtime) {
     const order=activeOrderById.get(String(id));return order?buildOrderViewModel(order,orderViewContext):null;
   },[activeOrderById,orderViewContext]);
   const deferredOrderSearchKeyword = orderSearchKeyword;
+  const isSearchingOrders = hasTokenSearchQuery(deferredOrderSearchKeyword);
+  const {from: orderFrom, through: orderThrough} = isSearchingOrders
+    ? getOrderPeriodRange('all', '', today)
+    : orderRange;
   const ordersInPeriod = useMemo(() => {
     if (!orderFrom) return normalizedOrderSnapshots;
     return normalizedOrderSnapshots.filter(order => {
@@ -382,7 +385,7 @@ export function createOrderManagementView(runtime) {
         return true;
     });
   }, [ordersInPeriod, activeProductLookup, customerLookup, orderPaymentFilter, orderProductFilter, orderSalesEmpFilter]);
-  const getPreparedOrderSearchFields = useCallback(order => getOrderSearchFields(order, {
+  const getPreparedOrderSearchFields = useCallback(order => getInvoiceSearchFields(order, {
         getItemText: (order) => (order.items || [])
           .map(item => buildLineItemProductSearchText(item, products, item?.productId ? orderSearchProductLookup.get(item.productId) : undefined))
           .join(' '),
@@ -396,7 +399,7 @@ export function createOrderManagementView(runtime) {
     {...orderProjectionScope,periodKey:JSON.stringify([orderFrom,orderThrough,orderSalesEmpFilter,orderPaymentFilter,orderProductFilter])});
   const orderedFilteredOrders = useMemo(() => readCompletedModuleProjection(sortedOrderEntry,()=>sortOrdersByNewest(filteredOrderSnapshots)), [filteredOrderSnapshots,sortedOrderEntry]);
   const tiedOrderRanks = useMemo(() => {
-    if (!hasTokenSearchQuery(deferredOrderSearchKeyword)) return undefined;
+    if (!isSearchingOrders) return undefined;
     let rank = 0;
     let tied = false;
     const ranks = new Map();
@@ -406,7 +409,7 @@ export function createOrderManagementView(runtime) {
       ranks.set(order, rank);
     });
     return tied ? ranks : undefined;
-  }, [orderedFilteredOrders, deferredOrderSearchKeyword]);
+  }, [orderedFilteredOrders, isSearchingOrders]);
   const preparedOrderSearch = usePreparedSearch(normalizedOrderSnapshots, getPreparedOrderSearchFields,
     deferredOrderSearchKeyword, orderedFilteredOrders, filteredOrderMembership, tiedOrderRanks);
   const displayOrderRenderKey = [
@@ -418,7 +421,7 @@ export function createOrderManagementView(runtime) {
     normalizeLookupText(deferredOrderSearchKeyword)
   ].join('|');
   const searchPresentation=useRetainedReadProjection({...preparedOrderSearch,value:preparedOrderSearch.results},JSON.stringify([presentationIdentity,displayOrderRenderKey]),{enabled:orderViewPresentation.available});
-  const matchingOrders = hasTokenSearchQuery(deferredOrderSearchKeyword) ? searchPresentation.value || [] : orderedFilteredOrders;
+  const matchingOrders = isSearchingOrders ? searchPresentation.value || [] : orderedFilteredOrders;
   const displayOrders = useMemo(() => orderSort === 'amount'
     ? [...matchingOrders].sort((left, right) => parseLooseMoneyValue(right.amount) - parseLooseMoneyValue(left.amount) || compareOrdersByNewest(left, right))
     : matchingOrders, [matchingOrders, orderSort]);
@@ -2506,7 +2509,7 @@ export function createOrderManagementView(runtime) {
     getLiveOrderViewModel
   ]);
 
-  const dateNavigator = <OrderDateNavigator period={orderPeriod} range={orderRange} today={today}
+  const dateNavigator = isSearchingOrders ? null : <OrderDateNavigator period={orderPeriod} range={orderRange} today={today}
     onDate={selectOrderDate} onOpenFilter={() => setShowFilterPanel(true)} />;
   const summaryMetrics = <OrderSummaryMetrics summary={periodRevenueSummary} available={orderViewPresentation.available}
     payment={orderPaymentFilter} onPayment={setOrderPaymentFilter} formatCurrency={formatCurrency} />;
@@ -2522,12 +2525,14 @@ export function createOrderManagementView(runtime) {
       {orderOpenError && <p role="alert" className="p-3 text-sm text-red-700">{orderOpenError}</p>}
       {showFilterPanel && (
         <OrderFilterPanel count={displayOrders.length} pending={orderViewProjection.pending || preparedOrderSearch.pending}
-          period={orderPeriod} onPeriod={setOrderPeriod} day={orderFrom === orderThrough ? orderFrom : ''} today={today} onDate={selectOrderDate}
+          period={orderPeriod} onPeriod={setOrderPeriod} day={orderFrom === orderThrough ? orderFrom : ''} today={today} onDate={selectOrderDate} allTimeSearch={isSearchingOrders}
           product={orderProductFilter} commonProducts={orderProductChoices.common} otherProducts={orderProductChoices.other} onProduct={setOrderProductFilter}
           employee={orderSalesEmpFilter} employees={salesEmployees.map(person => ({value: person.id, label: person.name}))} onEmployee={setOrderSalesEmpFilter}
           sort={orderSort} onSort={setOrderSort} onReset={resetOrderListFilters} onClose={() => setShowFilterPanel(false)} />
       )}
-      {orderViewPresentation.available && <p className="hd-order-result-count">{displayOrders.length} đơn · {orderSort === 'amount' ? 'giá trị lớn nhất trước' : 'mới nhất trước'}</p>}
+      {orderViewPresentation.available && <p className="hd-order-result-count">{isSearchingOrders && !searchPresentation.available && preparedOrderSearch.pending
+        ? 'Đang tìm trong tất cả ngày…'
+        : `${displayOrders.length} đơn · ${isSearchingOrders ? 'tất cả ngày · ' : ''}${orderSort === 'amount' ? 'giá trị lớn nhất trước' : 'mới nhất trước'}`}</p>}
       {archiveError&&!selectedOrder&&<p role="alert" className="rounded-xl border border-red-100 bg-red-50 p-3 text-sm text-red-700">{archiveError}</p>}
       {bulkOrderStatus && !showAddOrder && (
         <div

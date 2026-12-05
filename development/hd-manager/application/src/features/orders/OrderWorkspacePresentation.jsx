@@ -77,7 +77,7 @@ const timeOptions = ['today', 'yesterday', 'week', 'month'].map(value => ({value
 
 export function OrderFilterPanel({
   count, pending, period, onPeriod, day, today, onDate, product, commonProducts, otherProducts, onProduct,
-  employee, employees, onEmployee, sort, onSort, onClose, onReset,
+  employee, employees, onEmployee, sort, onSort, onClose, onReset, allTimeSearch = false,
 }) {
   const [showDate, setShowDate] = useState(period === 'date' || period === 'all');
   return (
@@ -86,7 +86,7 @@ export function OrderFilterPanel({
       headerAction={<button type="button" className="hd-directory-filter-reset" onClick={() => {onReset(); setShowDate(false);}}>Đặt lại</button>}
       footer={<button type="button" className="hd-directory-filter-done" onClick={onClose}>{pending ? 'Xem đơn' : 'Xem ' + count + ' đơn'}</button>}>
       <div className="hd-directory-filter-fields">
-        <div>
+        {allTimeSearch ? <p className="hd-order-result-count">Tìm kiếm trong tất cả ngày</p> : <div>
           <OrderFilterChoices label="Thời gian" choices={timeOptions} selected={period} onChange={value => {onPeriod(value); setShowDate(false);}}>
             <button type="button" className="hd-customer-filter-chip" aria-expanded={showDate} aria-pressed={period === 'date' || period === 'all'} onClick={() => setShowDate(value => !value)}>Chọn ngày…</button>
           </OrderFilterChoices>
@@ -96,7 +96,7 @@ export function OrderFilterPanel({
               <button type="button" className="hd-customer-filter-chip" aria-pressed={period === 'all'} onClick={() => onPeriod('all')}>Tất cả ngày</button>
             </div>
           )}
-        </div>
+        </div>}
         <OrderFilterChoices label="Loại hàng" className="hd-order-product-group" choices={[allOption, ...commonProducts]} selected={product} onChange={onProduct}>
           {otherProducts.length > 0 && <details className="hd-order-more-products">
             <summary aria-label="Xem thêm loại hàng">Thêm</summary>

@@ -1541,6 +1541,66 @@ service cloud.firestore {
         || (newData.get('isArchived',false) is bool && companyAction(companyMutationContext(appId),'orders','delete_order'));
     }
 
+    function canAccessEmployeePrivateProfile(appId, employeeId) {
+      let target = /databases/$(database)/documents/artifacts/$(appId)/public/data/employees/$(employeeId);
+      let context = companyMutationContext(appId);
+      return companyAction(context, 'employees', 'edit_employee')
+        && companyAction(context, 'employees', 'manage_employee_documents')
+        && exists(target) && get(target).data.companyId == request.auth.token.companyId
+        && get(target).data.get('isArchived', false) != true;
+    }
+
+    function employeePrivateProfilePolicyDefaults() {
+      return {'leaveDays':'', 'leaveAccrual':'monthly', 'leaveSeniorityDays':'', 'carryOverLeave':false,
+        'attendanceBonus':'', 'bonusReductions':[], 'insuranceEnabled':false, 'insuranceNumber':'',
+        'insuranceBase':'', 'taxNumber':'', 'taxMethod':'progressive', 'dependents':[]};
+    }
+
+    function canChangeEmployeePrivatePolicies(appId, oldDetails, newDetails) {
+      let context = companyMutationContext(appId);
+      let changes = newDetails.diff(oldDetails).affectedKeys();
+      return (!changes.hasAny(['leaveDays','leaveAccrual','leaveSeniorityDays','carryOverLeave'])
+          || companyAction(context, 'employees', 'edit_employee_shift_policy'))
+        && (!changes.hasAny(['attendanceBonus','bonusReductions'])
+          || companyAction(context, 'employees', 'edit_employee_late_penalty_policy'))
+        && (!changes.hasAny(['insuranceEnabled','insuranceNumber','insuranceBase','taxNumber','taxMethod','dependents'])
+          || companyAction(context, 'employees', 'edit_employee_salary_policy'));
+    }
+
+    function validEmployeePrivateProfile(employeeId, revision) {
+      let data = request.resource.data;
+      return data.keys().hasOnly(['companyId', 'employeeId', 'revision', 'details', 'attachments'])
+        && data.companyId == request.auth.token.companyId
+        && data.employeeId == employeeId
+        && data.revision is int && data.revision == revision
+        && data.details is map && data.details.keys().hasOnly([
+          'birthDate','gender','citizenId','citizenIssuedAt','emergencyContact','address','employmentStatus',
+          'contractType','contractSignedAt','contractEndsAt','driverLicenseClass','driverLicenseExpiresAt',
+          'commitments','commitmentSignedAt','commitmentReviewPending','rulesSignedAt','violations','leaveDays','leaveAccrual','leaveSeniorityDays','carryOverLeave',
+          'attendanceBonus','bonusReductions','insuranceEnabled','insuranceNumber','insuranceBase','taxNumber','taxMethod','dependents'
+        ])
+        && data.details.get('commitments', []) is list && data.details.get('commitments', []).size() <= 24
+        && data.details.get('violations', []) is list && data.details.get('violations', []).size() <= 24
+        && data.details.get('dependents', []) is list && data.details.get('dependents', []).size() <= 24
+        && data.details.get('bonusReductions', []) is list && data.details.get('bonusReductions', []).size() <= 24
+        && data.attachments is list && data.attachments.size() <= 7;
+    }
+
+    match /artifacts/{appId}/employeePrivateProfiles/{employeeId} {
+      allow get: if hasIdentitySession() && isEmployeeIdentity()
+        && canAccessEmployeePrivateProfile(appId, employeeId)
+        && (resource == null || resource.data.companyId == request.auth.token.companyId);
+      allow create: if hasIdentitySession() && isEmployeeIdentity()
+        && canAccessEmployeePrivateProfile(appId, employeeId)
+        && validEmployeePrivateProfile(employeeId, 1)
+        && canChangeEmployeePrivatePolicies(appId, employeePrivateProfilePolicyDefaults(), request.resource.data.details);
+      allow update: if hasIdentitySession() && isEmployeeIdentity()
+        && canAccessEmployeePrivateProfile(appId, employeeId)
+        && resource.data.companyId == request.auth.token.companyId
+        && validEmployeePrivateProfile(employeeId, resource.data.revision + 1)
+        && canChangeEmployeePrivatePolicies(appId, resource.data.details, request.resource.data.details);
+    }
+
     match /artifacts/{appId}/public/data/{collectionId}/{docId} {
       allow get: if hasIdentitySession()
         && (

@@ -545,15 +545,31 @@ const getDisplayedOrderCode = (order = {}) => {
 };
 
 export const getOrderSearchFields = (order = {}, { getItemText, getCustomerText } = {}) => {
+  const items = order?.items || [];
   const itemText = typeof getItemText === 'function'
     ? getItemText(order)
-    : (order?.items || []).flatMap(item => [item?.description, item?.productName, item?.productNameSnapshot, item?.productCode, item?.sku, item?.barcode]);
+    : items.flatMap(item => [item?.description, item?.productName, item?.productNameSnapshot, item?.productCode, item?.sku, item?.barcode]);
   const customerText = typeof getCustomerText === 'function' ? getCustomerText(order) : [];
   return [
     { key: 'primary', priority: 100, values: [getOrderCode(order), getDisplayedOrderCode(order), order?.invoiceCode, order?.orderCode, order?.paymentCode] },
     { key: 'customer', priority: 78, values: [order?.customerName, order?.customer?.name, order?.customerPhone, order?.customer?.phone, order?.branchName, order?.customerBranchName, customerText] },
     { key: 'product', priority: 68, values: itemText },
     { key: 'other', priority: 30, values: [order?.date, order?.salesOwner?.name, order?.salesEmpName, order?.note, order?.notes] },
+  ];
+};
+
+export const getInvoiceSearchFields = (order = {}, options) => {
+  const items = order?.items || [];
+  const dateParts = typeof order?.date === 'string' && order.date.match(/^(\d{4})-(\d{2})-(\d{2})(?:$|T| )/);
+  const displayDate = dateParts && `${dateParts[3]}/${dateParts[2]}/${dateParts[1]}`;
+  return [
+    ...getOrderSearchFields(order, options),
+    { key: 'details', priority: 40, values: [displayDate || '', order?.customerCode, order?.customerAddress, order?.customer?.address, order?.branchAddress, order?.deliveryAddress,
+      order?.createdBy?.name, order?.createdByName, order?.paymentMethod,
+      order?.status === 'paid' ? 'Đã thanh toán · Đã thu đủ' : order?.status === 'unpaid' ? 'Chưa thanh toán · Còn nợ' : '',
+      ...items.flatMap(item => [item?.size, item?.sizeLabel, item?.variantName, item?.billingUnit, item?.unit, item?.note])] },
+    { key: 'amounts', priority: 35, numericMatch: 'values', values: [order?.amount, order?.totalAmount, order?.paidAmount,
+      order?.outstandingAmount, ...items.flatMap(item => [item?.quantity, item?.weightKg, item?.unitPrice, item?.amount])] },
   ];
 };
 

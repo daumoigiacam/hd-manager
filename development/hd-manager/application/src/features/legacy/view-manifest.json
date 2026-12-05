@@ -1139,6 +1139,7 @@
         "readImageFileAsDataUrl",
         "requestPreciseAttendanceLocation",
         "resolveEmployeeShiftPolicy",
+        "saveBlobFile",
         "shareBlobFile",
         "toTitleCase"
       ],
