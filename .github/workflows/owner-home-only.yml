@@ -267,11 +267,14 @@ jobs:
            catch{keyFormat.localParse='FAILED';throw Error('EXISTING_SSH_KEY_FORMAT_NOT_READABLE');}
            const pinned=process.env.VPS_KNOWN_HOSTS;
            if(pinned)fs.writeFileSync(known,pinned,{mode:0o600});
-           const args=['-i',keyFile,'-o','IdentitiesOnly=yes','-o','BatchMode=yes','-o','ConnectTimeout=12','-o','ConnectionAttempts=2','-o','LogLevel=VERBOSE','-o','ServerAliveInterval=8','-o','ServerAliveCountMax=3','-o','RequestTTY=no','-o','StrictHostKeyChecking='+(pinned?'yes':'accept-new'),'-o','UserKnownHostsFile='+known,user+'@'+host,'python3 -'];
+           const args=['-i',keyFile,'-o','IdentitiesOnly=yes','-o','BatchMode=yes','-o','ConnectTimeout=12','-o','ConnectionAttempts=2','-o','LogLevel=DEBUG1','-o','ServerAliveInterval=8','-o','ServerAliveCountMax=3','-o','RequestTTY=no','-o','StrictHostKeyChecking='+(pinned?'yes':'accept-new'),'-o','UserKnownHostsFile='+known,user+'@'+host,'python3 -'];
            const artifact=process.env.FRONTEND_ZIP;
            if(!artifact||!fs.statSync(artifact).isFile())throw Error('FRONTEND_ARTIFACT_MISSING');
            const artifactHash=createHash('sha256').update(fs.readFileSync(artifact)).digest('hex');
            const stagingProbe="import tempfile,os\npaths=['/var/www/hd-manager','/var/backups','/var/tmp']\nassert len({os.stat(d).st_dev for d in paths})==1, 'UNEXPECTED_DEPLOYMENT_FILESYSTEM_LAYOUT'\nfor d in paths:\n s=os.statvfs(d)\n assert not (s.f_flag&os.ST_RDONLY) and s.f_favail>10000, 'UNUSABLE_RELEASE_FILESYSTEM'\n assert min(s.f_bavail,s.f_bfree)*s.f_frsize-__DEPLOYMENT_PEAK__>=5*1024*1024*1024, 'INSUFFICIENT_RELEASE_RESERVE_BEFORE_TRANSFER'\np=tempfile.mkdtemp(prefix='hd-manager-home-',dir='/var/tmp'); os.chmod(p,0o700); print(p)\n".replace("__DEPLOYMENT_PEAK__",String(Math.max(fs.statSync(artifact).size,134217728)+10103640));
+           phase='SESSION_SSH';const session=execFileSync('ssh',[...args.slice(0,-1),'printf %s HD_SESSION_READY'],{encoding:'utf8',timeout:30000,stdio:['ignore','pipe','pipe']}).trim();
+           if(session!=='HD_SESSION_READY')throw Error('UNEXPECTED_SSH_SESSION_RESPONSE');
+           console.log('Read-only SSH command confirmed');
            phase='STAGING_SSH';const staging=execFileSync('ssh',args,{input:stagingProbe,encoding:'utf8',timeout:30000,stdio:['pipe','pipe','pipe']}).trim();
            if(!/^\/var\/tmp\/hd-manager-home-[a-zA-Z0-9_-]+$/.test(staging))throw Error('INVALID_PRIVATE_TRANSFER_PATH');
            phase='SCP_TRANSFER';execFileSync('scp',[...args.slice(0,-2),artifact,user+'@'+host+':'+staging+'/frontend.zip'],{timeout:90000,stdio:['ignore','pipe','pipe']});
