@@ -136,7 +136,10 @@ test('actual enqueue keeps a durable merged revision and rejects full storage wi
 const handler = source.slice(source.indexOf('  const handleEditOrder ='), source.indexOf('  const getOrderCurrentPaymentDueAmount ='));
 
 test('employee profile retry uses one document and never persists login credentials', async () => {
-  const employeeSource = source.slice(source.indexOf('  const handleAddEmployee ='), source.indexOf('  const handleEditEmployee ='));
+  const start = source.indexOf('  const handleAddEmployee =');
+  const end = source.indexOf('\n  };', start);
+  assert.ok(start >= 0 && end > start);
+  const employeeSource = source.slice(start, end + '\n  };'.length);
   const records = new Map();
   const employees = [];
   let writes = 0;
