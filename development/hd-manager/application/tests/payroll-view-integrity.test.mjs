@@ -16,6 +16,8 @@ import {projectEvaluationSummaryToPayroll} from '../src/utils/payrollEvaluationB
 import {isEmployeeReviewEnabled} from '../src/utils/companyEmployeeReviews.js';
 import {selectRetainedReadProjection} from '../src/hooks/useRetainedReadProjection.js';
 import {isRetryableWriteError} from '../src/utils/pendingWriteRetry.js';
+import {payrollSupplementApplies} from '../src/utils/payrollSupplements.js';
+import {deliverShareText} from '../src/utils/shareDelivery.js';
 
 const require=createRequire(import.meta.url);
 const read=file=>fs.readFileSync(new URL(file,import.meta.url),'utf8');
@@ -75,8 +77,8 @@ function fixture(handlers={}) {
   const root=hooks(),child=hooks(),calls=[];
   const icons=Object.fromEntries([...tree.program.body,...workspaceTree.program.body].filter(n=>n.type==='ImportDeclaration'&&n.source.value==='lucide-react')
     .flatMap(n=>n.specifiers.map(s=>[s.local.name,noop])));
-  const Workspace=Function('require',...Object.keys({...workspaceModel,...child,...icons}),`${workspaceCode};return PayrollWorkspace;`)(
-    require,...Object.values({...workspaceModel,...child,...icons}));
+  const Workspace=Function('require','getPayrollEarnedIncome','deliverShareText',...Object.keys({...workspaceModel,...child,...icons}),`${workspaceCode};return PayrollWorkspace;`)(
+    require,getPayrollEarnedIncome,deliverShareText,...Object.values({...workspaceModel,...child,...icons}));
   const useRetainedReadProjection=Function('useRef','useLayoutEffect','selectRetainedReadProjection',`${retainedCode};return useRetainedReadProjection;`)(
     root.useRef,root.useLayoutEffect,selectRetainedReadProjection);
   const f={calls,handlers,projection:{pending:false,error:null,value:completed}};
@@ -90,7 +92,7 @@ function fixture(handlers={}) {
     isAccountingPosition:position=>position==='Kế toán & nhân sự',isEmployeeSalesPosition:()=>false,
     isOwnerAccountUser:(_employee,user)=>user?.role==='owner',isOwnerPosition:()=>false,isSalesCollaboratorPosition:()=>false,
     normalizeSalaryAdvancePercent:Number,parseInputCurrency,parseLooseMoneyValue,roundMoneyValue:Math.round};
-  const env={...root,...locks,...advances,getPreviousPayrollMonthKey:carry.getPreviousPayrollMonthKey,applyEmployeePayrollPolicyForMonth,resolveStoredEmployeePayrollPolicy,getPayrollSequenceBlocker,getPayrollEarnedIncome,
+  const env={...root,...locks,...advances,getPreviousPayrollMonthKey:carry.getPreviousPayrollMonthKey,applyEmployeePayrollPolicyForMonth,resolveStoredEmployeePayrollPolicy,getPayrollSequenceBlocker,getPayrollEarnedIncome,payrollSupplementApplies,
     getReadOnlyModuleProjectionEntry:()=>({}),getLocalProjectionClockScope:()=> '2026-11-20',EMPTY_MODULE_PROJECTION_SOURCE:[],
     useCooperativeProjection:()=>f.projection,useRetainedReadProjection,useAppScreenBack(){},CommissionCalculationDetails:noop,
     projectEvaluationSummaryToPayroll,isEmployeeReviewEnabled,payrollAutomationConfig:{autoLockEnabled:false},...icons,
@@ -124,14 +126,15 @@ function fixture(handlers={}) {
   f.render();return f;
 }
 
-test('actual SalaryView keeps PayrollWorkspace and its selected detail tab during pending refresh without an updating banner',()=>{
+test('actual SalaryView keeps PayrollWorkspace and its expanded attendance during pending refresh without an updating banner',()=>{
   const f=fixture();
-  nodes(f.childTree,n=>n.props?.role==='tab'&&text(n)==='Thưởng/Phạt')[0].props.onClick();f.render();
+  const attendance=()=>nodes(f.childTree,n=>text(n.props?.action)==='Bảng chấm công')[0].props.action;
+  attendance().props.onClick();f.render();
   const key=f.workspace.key,type=f.workspace.type;
   f.projection={pending:true,error:null,value:empty};f.render();
   assert.equal(f.workspace.type,type);assert.equal(f.workspace.key,key);
   assert.strictEqual(f.workspace.props.rows,completed.rows);
-  assert.equal(nodes(f.childTree,n=>n.props?.role==='tab'&&text(n)==='Thưởng/Phạt')[0].props['aria-selected'],true);
+  assert.equal(attendance().props['aria-expanded'],true);
   assert.equal(nodes(f.tree,n=>n.props?.role==='status').length,0);
   assert.equal(nodes(f.tree,n=>n.type==='input'&&n.props.type==='month').length,0);
   assert.equal(f.tree.props['aria-busy'],true);
@@ -139,7 +142,7 @@ test('actual SalaryView keeps PayrollWorkspace and its selected detail tab durin
   assert.equal(f.api.liveSalaryRows.length,0,'Retained presentation never becomes the live write source');
   assert.equal(f.api.canLockSelectedPayrollPeriod,false);
   f.projection={pending:false,error:null,value:completed};f.render();
-  assert.equal(nodes(f.childTree,n=>n.props?.role==='tab'&&text(n)==='Thưởng/Phạt')[0].props['aria-selected'],true);
+  assert.equal(attendance().props['aria-expanded'],true);
 });
 
 test('actual presentation rejects retained rows across actor, tenant, month, permissions, lock and evaluation scopes and exposes errors',()=>{

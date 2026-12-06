@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { ArrowDownToLine, ChevronDown, ChevronLeft, ChevronRight, Check, FileText, LockKeyhole, Search } from 'lucide-react';
 import { buildPayrollCsv, getPayrollCarryoverRows, getPayrollEmployeeState, getPayrollMonthRange, shiftPayrollMonth, summarizePayrollWorkspace } from './payrollWorkspaceModel.js';
 import { getPayrollEarnedIncome } from '../../utils/payrollCustomerDebt.js';
+import { deliverShareText } from '../../utils/shareDelivery.js';
 import './payroll-reference.css';
 
 const money = value => Math.round(Number(value) || 0).toLocaleString('vi-VN') + ' đ';
@@ -120,8 +121,14 @@ export default function PayrollWorkspace({
       ...(carry ? ['Nợ chuyển kỳ sau: ' + money(d.endingDebt)] : []),
     ].join('\n');
     try {
-      if (typeof navigator.share === 'function') await navigator.share({ title: 'Phiếu lương ' + monthKey, text });
-      else downloadPayrollFile('phieu-luong-' + monthKey + '.txt', text, 'text/plain;charset=utf-8');
+      await deliverShareText({ title: 'Phiếu lương ' + monthKey, text }, {
+        platform: 'web',
+        navigator: globalThis.navigator,
+        present: () => {
+          downloadPayrollFile('phieu-luong-' + monthKey + '.txt', text, 'text/plain;charset=utf-8');
+          return { status: 'saved' };
+        },
+      });
     } catch (error) {
       if (error?.name !== 'AbortError') setShareStatus('Chưa mở được chia sẻ phiếu lương. Vui lòng thử lại.');
     }
