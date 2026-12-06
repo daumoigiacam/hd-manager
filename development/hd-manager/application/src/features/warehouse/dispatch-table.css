@@ -87,16 +87,12 @@
 
 .hd-dispatch-card-list .hd-dispatch-table__row + .hd-dispatch-table__row:not([data-continuation]) { border-top: 1px solid #e5eae7; }
 .hd-dispatch-card-list .hd-dispatch-table__row[data-continuation] {
-  grid-template-areas: "product quantity weight";
   min-height: 0;
   padding-top: 0;
 }
 .hd-dispatch-card-list .hd-dispatch-table__row[data-delete-action] {
   grid-template-columns: var(--dispatch-value-columns) var(--hd-touch-target);
   grid-template-areas: "customer customer driver delete" "product quantity weight delete";
-}
-.hd-dispatch-card-list .hd-dispatch-table__row[data-delete-action][data-continuation] {
-  grid-template-areas: "product quantity weight delete";
 }
 .hd-dispatch-table__cell--delete { grid-area: delete; align-self: start; }
 .hd-dispatch-table__delete {
@@ -121,6 +117,12 @@
 .hd-dispatch-card-list .hd-dispatch-table__cell--driver { grid-area: driver; justify-self: end; max-width: 100%; }
 .hd-dispatch-card-list .hd-dispatch-table__cell-button { display: block; min-height: 30px; padding: 0; text-align: left; color: var(--dispatch-ink); }
 .hd-dispatch-card-list .hd-dispatch-table__cell-button--customer { font-size: 15px; line-height: 19px; font-weight: 700; }
+.hd-dispatch-card-list .hd-dispatch-table__cell-button--customer-edit {
+  display: grid;
+  width: 32px;
+  place-items: center;
+  color: var(--dispatch-green);
+}
 .hd-dispatch-card-list :is(.hd-dispatch-table__cell--product, .hd-dispatch-table__cell--quantity, .hd-dispatch-table__cell--weight) .hd-dispatch-table__cell-button {
   min-height: var(--hd-touch-target);
   padding: 4px 7px;

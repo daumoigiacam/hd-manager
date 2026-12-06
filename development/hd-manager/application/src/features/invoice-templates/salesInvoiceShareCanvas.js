@@ -93,12 +93,12 @@ export function drawSalesInvoiceShareCanvas(invoice) {
   const bankY = bannerY + bannerHeight + 36;
   const bankX = bodyX + 346;
   const bankWidth = bodyRight - bankX - 34;
-  const accountNameLines = wrap(transfer.accountName, bankWidth, 27, 400);
+  const accountNameLines = wrap(transfer?.accountName, bankWidth, 27, 400);
   const memoY = bankY + 276 + Math.max(0, accountNameLines.length - 1) * 36;
-  const memoLines = wrap(transfer.memo, bankWidth - 44, 31, 700);
+  const memoLines = wrap(transfer?.memo, bankWidth - 44, 31, 700);
   const memoHeight = 104 + Math.max(0, memoLines.length - 1) * 38;
   const bankHeight = memoY - bankY + memoHeight + 34;
-  const footerY = bankY + bankHeight + 74;
+  const footerY = (transfer ? bankY + bankHeight : bannerY + bannerHeight) + 74;
   const cardHeight = footerY + 95;
 
   const frameWidth = cardWidth + frameInset * 2;
@@ -196,29 +196,31 @@ export function drawSalesInvoiceShareCanvas(invoice) {
     text(remainingValue, bodyRight - 36, bannerY + 94, { size: 56, weight: 800, align: 'right', color: bannerColor });
   }
 
-  ctx.save();
-  ctx.setLineDash([10, 8]);
-  roundedBox(bodyX, bankY, bodyWidth, bankHeight, 35, null, '#c9d3cc');
-  ctx.restore();
-  const qrX = bodyX + 35;
-  const qrY = bankY + 35;
-  roundedBox(qrX, qrY, 256, 256, 26, '#fff', stroke);
-  const { image, crop } = transfer.qr;
-  ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(image, crop.sx, crop.sy, crop.sw, crop.sh, qrX + 9, qrY + 9, 238, 238);
-  ctx.imageSmoothingEnabled = true;
-  text('Quét để chuyển khoản', qrX, qrY + 297, { size: 25, weight: 600, color: muted, width: 280 });
+  if (transfer) {
+    ctx.save();
+    ctx.setLineDash([10, 8]);
+    roundedBox(bodyX, bankY, bodyWidth, bankHeight, 35, null, '#c9d3cc');
+    ctx.restore();
+    const qrX = bodyX + 35;
+    const qrY = bankY + 35;
+    roundedBox(qrX, qrY, 256, 256, 26, '#fff', stroke);
+    const { image, crop } = transfer.qr;
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(image, crop.sx, crop.sy, crop.sw, crop.sh, qrX + 9, qrY + 9, 238, 238);
+    ctx.imageSmoothingEnabled = true;
+    text('Quét để chuyển khoản', qrX, qrY + 297, { size: 25, weight: 600, color: muted, width: 280 });
 
-  text('Ngân hàng', bankX, bankY + 63, { size: 27, weight: 500, color: muted });
-  text(transfer.bankName, bankX, bankY + 108, { size: 34, weight: 700, width: bankWidth });
-  text('Số tài khoản', bankX, bankY + 165, { size: 27, weight: 500, color: muted });
-  text(transfer.accountNumber, bankX, bankY + 211, { size: 34, weight: 700, width: bankWidth });
-  paragraph(accountNameLines, bankX, bankY + 251, 36, { size: 27, color: muted, width: bankWidth });
-  font(25, 500);
-  const memoWidth = Math.min(bankWidth, Math.max(332, ctx.measureText('Nội dung chuyển khoản').width + 44));
-  roundedBox(bankX, memoY, memoLines.length > 1 ? bankWidth : memoWidth, memoHeight, 22, paleGray);
-  text('Nội dung chuyển khoản', bankX + 22, memoY + 40, { size: 25, weight: 500, color: muted });
-  paragraph(memoLines, bankX + 22, memoY + 80, 38, { size: 31, weight: 700, color: green, width: (memoLines.length > 1 ? bankWidth : memoWidth) - 44 });
+    text('Ngân hàng', bankX, bankY + 63, { size: 27, weight: 500, color: muted });
+    text(transfer.bankName, bankX, bankY + 108, { size: 34, weight: 700, width: bankWidth });
+    text('Số tài khoản', bankX, bankY + 165, { size: 27, weight: 500, color: muted });
+    text(transfer.accountNumber, bankX, bankY + 211, { size: 34, weight: 700, width: bankWidth });
+    paragraph(accountNameLines, bankX, bankY + 251, 36, { size: 27, color: muted, width: bankWidth });
+    font(25, 500);
+    const memoWidth = Math.min(bankWidth, Math.max(332, ctx.measureText('Nội dung chuyển khoản').width + 44));
+    roundedBox(bankX, memoY, memoLines.length > 1 ? bankWidth : memoWidth, memoHeight, 22, paleGray);
+    text('Nội dung chuyển khoản', bankX + 22, memoY + 40, { size: 25, weight: 500, color: muted });
+    paragraph(memoLines, bankX + 22, memoY + 80, 38, { size: 31, weight: 700, color: green, width: (memoLines.length > 1 ? bankWidth : memoWidth) - 44 });
+  }
 
   text('Cảm ơn quý khách!', cardWidth / 2, footerY, { weight: 700, align: 'center' });
   text(`${companyName} · Hẹn gặp lại`, cardWidth / 2, footerY + 44, { size: 27, align: 'center', color: muted, width: bodyWidth });

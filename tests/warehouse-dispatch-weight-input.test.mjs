@@ -166,8 +166,8 @@ test('danh sách phiếu xuất mở đúng editor theo từng ô', () => {
 
 test('ô người giao thuộc đúng từng dòng phiếu xuất của khách hàng', () => {
   assert.doesNotMatch(warehouseModuleSource, /<td rowSpan=\{driverCellRowSpan\}[^>]*bg-sky-50/);
-  assert.match(warehouseModuleSource, /aria-label=\{`Sửa người giao phiếu xuất của \$\{group\.customerName \|\| row\.customerName \|\| 'khách hàng'\}`\}/);
-  assert.match(warehouseModuleSource, /<span className="hd-dispatch-table__driver-name">\{rowDriverName\}<\/span>/);
+  assert.match(warehouseModuleSource, /aria-label=\{`Sửa người giao phiếu xuất \$\{reference\} của \$\{group\.customerName\} · \$\{deliveryLabel\}`\}/);
+  assert.match(warehouseModuleSource, /<span className="hd-dispatch-table__driver-name">\{row\.assignedDriverName\}<\/span>/);
 });
 
 test('sửa ô kg giữ từng lần cân và tự cộng lại tổng', () => {

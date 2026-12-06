@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
-import { readApplicationSource } from '../scripts/helpers/application-source.cjs';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { readApplicationRootSource, readApplicationSourceRoot } from '../scripts/helpers/application-source.cjs';
 import {
   getRelatedShareCollectionItems,
   upsertOrderIntoShareCollection
@@ -49,26 +51,27 @@ assert.equal(
   'An already canonical collection should retain its reference for fingerprint caching.'
 );
 
-const appSource = readApplicationSource();
+const appSource = readApplicationRootSource();
+const ordersViewSource = readFileSync(join(readApplicationSourceRoot(), 'src/features/legacy/OrderManagementView.jsx'), 'utf8');
 assert.match(
   appSource,
   /prepareOrderShareNativeFile\(orderForShare, blob, reason\)/,
   'Background invoice preparation must also prepare the native share file.'
 );
 assert.match(
-  appSource,
+  ordersViewSource,
   /blob:\s*asset\.blob,\s*direct:\s*true/,
   'The invoice share action must hand off the prepared PNG directly.'
 );
 assert.match(
-  appSource,
+  ordersViewSource,
   /reason:\s*'order_detail_opened_or_refreshed'/,
   'Opening an existing invoice must warm its share asset before the share button is pressed.'
 );
 assert.match(
   appSource,
-  /SALES_INVOICE_SHARE_LAYOUT_VERSION\s*=\s*'green-receipt-v4'/,
-  'The invoice with the rounded frame must not reuse the previous PNG.'
+  /SALES_INVOICE_SHARE_LAYOUT_VERSION\s*=\s*'green-receipt-v6'/,
+  'Invoices using the reconciled balance must not reuse PNGs with an older balance calculation.'
 );
 assert.match(
   appSource,

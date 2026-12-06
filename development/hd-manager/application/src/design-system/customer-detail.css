@@ -313,11 +313,11 @@
 }
 
 .hd-customer-detail-action--collect {
-  --hd-profile-action-surface: #e9f0f2;
-  --hd-profile-action-border: #cedce0;
-  --hd-profile-action-ink: #2b4d59;
-  --hd-profile-action-hover: #dce9ed;
-  --hd-profile-action-icon: #dbe8ec;
+  --hd-profile-action-surface: #f3e8d6;
+  --hd-profile-action-border: #ddc9ac;
+  --hd-profile-action-ink: #59452f;
+  --hd-profile-action-hover: #eaddc7;
+  --hd-profile-action-icon: #e9dbc4;
 }
 
 .hd-customer-detail-action--order {
