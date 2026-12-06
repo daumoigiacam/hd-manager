@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { collection, doc, getDocFromServer, getDocs, setDoc, runTransaction } from 'firebase/firestore';
+import { collection, doc, getDocFromServer, getDocs, query, where, setDoc, runTransaction } from 'firebase/firestore';
 import { normalizeEmployeeProfileDetails } from '../development/hd-manager/application/src/features/employees/employeeProfileDetails.js';
+import { buildPayrollSupplementPolicy } from '../development/hd-manager/application/src/utils/payrollSupplements.js';
 
 const endpoint = new URL(`http://${process.env.FIRESTORE_EMULATOR_HOST || '127.0.0.1:8288'}`);
 assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(endpoint.hostname));
@@ -14,6 +15,7 @@ const env = await initializeTestEnvironment({
 });
 const directory = `artifacts/${appId}/public/data`;
 const secure = `artifacts/${appId}/employeePrivateProfiles`;
+const payroll = `artifacts/${appId}/employeePayrollInputs`;
 const actor = (id, companyId, role = 'employee', accountType = 'employee') => env.authenticatedContext(id, {
   identityId: id + '-identity', companyId, accountType, appUserId: id, role,
 }).firestore();
@@ -78,6 +80,24 @@ try {
   assert.equal(stored.commitments[0].enabled, false);
   assert.equal(stored.commitments[0].unit, 'hours');
   assert.equal(stored.commitmentReviewPending, true);
+  const details = normalizeEmployeeProfileDetails({ ...stored, insuranceEnabled: true, insuranceRegion: '2',
+    payrollEffectiveMonth: '2026-12', attendanceBonus: 500000,
+    dependents: [{ from: '2026-12-01', name: 'Thông tin người phụ thuộc' }] });
+  const inputs = { employeeId: target, companyId: 'a', revision: 1, profileRevision: 3, startMonth: '2026-12', versions: [buildPayrollSupplementPolicy(details)] };
+  const marker = { payrollSupplementStartMonth: inputs.startMonth, payrollSupplementRevision: inputs.revision };
+  await assertFails(setDoc(doc(owner, payroll, target), inputs));
+  await assertFails(setDoc(doc(owner, directory, 'employees', target), marker, { merge: true }));
+  await assertSucceeds(runTransaction(owner, async transaction => {
+    transaction.set(doc(owner, secure, target), { ...record, revision: 3, details });
+    transaction.set(doc(owner, payroll, target), inputs);
+    transaction.set(doc(owner, directory, 'employees', target), marker, { merge: true });
+  }));
+  const ownInput = (await assertSucceeds(getDocFromServer(doc(staff, payroll, target)))).data();
+  assert.doesNotMatch(JSON.stringify(ownInput), /Thông tin người phụ thuộc|012345678901/);
+  await assertSucceeds(getDocs(query(collection(owner, payroll), where('companyId', '==', 'a'))));
+  await assertFails(getDocFromServer(doc(otherOwner, payroll, target)));
+  await assertFails(getDocs(query(collection(staff, payroll), where('companyId', '==', 'a'))));
+  await assertFails(setDoc(doc(hr, payroll, target), { ...inputs, revision: 2 }));
   console.log('Private personnel fields enforce role, tenant boundaries, policy permissions and revision checks.');
 } finally {
   await env.cleanup();

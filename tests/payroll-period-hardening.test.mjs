@@ -260,7 +260,8 @@ test('the locked UI dependency graph exits before live policy and formula calcul
   assert.match(source, /const buildPayrollViewProjectionSteps = function\*[\s\S]*?if \(isPayrollLocked\) return EMPTY_PAYROLL_VIEW;/);
   assert.match(source, /const buildPayrollSalaryDetails=useCallback\(employeeId=>payrollView\.detailsByEmployee\.get\(employeeId\) \|\| null/);
   assert.match(source, /const liveSalaryRows=payrollView\.rows;/);
-  assert.match(source, /const salaryRows = isPayrollLocked \? lockedSnapshotRows : liveSalaryRows;/);
+  assert.match(source, /lockedSnapshotRows\.filter\(row => row\.snapshot\?\.monthKey === currentMonth\)/);
+  assert.match(source, /const salaryRows = isPayrollLocked \? lockedRowsForMonth : liveSalaryRows;/);
 });
 
 test('company payroll summary uses the current month and row data in the redesigned workspace', () => {
@@ -271,7 +272,7 @@ test('company payroll summary uses the current month and row data in the redesig
   assert.match(workspaceProps, /monthKey=\{currentMonth\}/);
   assert.match(workspaceProps, /onMonthChange=\{setSalaryMonth\}/);
   if (/rows=\{displaySalaryRows\}/.test(workspaceProps)) {
-    assert.match(source, /const displaySalaryRows\s*=\s*isPayrollLocked\s*\?\s*lockedSnapshotRows/,
+    assert.match(source, /const displaySalaryRows\s*=\s*isPayrollLocked\s*\?\s*lockedRowsForMonth/,
       'Retained presentation must never replace the immutable locked snapshots');
   }
   assert.match(workspace, /<MonthControl monthKey=\{monthKey\} onChange=\{onMonthChange\}/);

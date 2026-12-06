@@ -1,6 +1,6 @@
 export const getPayrollEmployeeState = (row = {}) => {
   const details = row.details || {};
-  if (row.snapshotNeedsReview || !Number.isFinite(Number(details.netSalary))) return 'review';
+  if (row.snapshotNeedsReview || details.payrollSupplementReady === false || !Number.isFinite(Number(details.netSalary))) return 'review';
   if (Number(details.endingDebt || 0) > 0) return 'carry';
   return 'ready';
 };
@@ -12,9 +12,20 @@ export const summarizePayrollWorkspace = (rows = []) => {
     baseSalary: 0,
     allowances: 0,
     bonus: 0,
+    attendanceBonus: 0,
     penalty: 0,
     totalAdvance: 0,
     totalDeductions: 0,
+    grossIncome: 0,
+    overtime: 0,
+    commission: 0,
+    debtCredits: 0,
+    openingDebtApplied: 0,
+    otherDeductions: 0,
+    insurance: 0,
+    tax: 0,
+    insuranceRecorded: false,
+    taxRecorded: false,
     payable: 0,
     carryForward: 0,
     readyCount: 0,
@@ -30,15 +41,42 @@ export const summarizePayrollWorkspace = (rows = []) => {
     summary.allowances += amount('supportSalary') + amount('responsibilitySalary')
       + amount('roleSalary') + amount('experienceSalary');
     summary.bonus += amount('totalBonus') + amount('evaluationBonus');
+    summary.attendanceBonus += amount('attendanceBonus');
     summary.penalty += amount('totalPenalty');
     summary.totalAdvance += amount('totalAdvance');
     summary.totalDeductions += amount('deductionTotal');
+    summary.grossIncome += amount('grossSalary');
+    summary.overtime += amount('overtimePay');
+    summary.commission += amount('commission');
+    summary.debtCredits += amount('customerDebtCredit');
+    summary.openingDebtApplied += amount('openingDebtApplied');
+    summary.otherDeductions += amount('totalPenalty') + amount('totalEmployeePurchase') + amount('badDebt');
+    summary.insurance += amount('insuranceDeduction');
+    summary.tax += amount('personalIncomeTax');
+    summary.insuranceRecorded ||= details.insuranceDeduction != null;
+    summary.taxRecorded ||= details.personalIncomeTax != null;
     summary.payable += amount('netSalary');
     summary.carryForward += amount('endingDebt');
     summary[`${getPayrollEmployeeState(row)}Count`] += 1;
   });
   return summary;
 };
+
+export function buildPayrollCsv(rows, monthKey, isLocked) {
+  const csvText = value => {
+    const cell = String(value ?? '');
+    return '"' + (/^[\s]*[=+@-]/.test(cell) ? "'" : '') + cell.replaceAll('"', '""') + '"';
+  };
+  const amount = value => value == null || !Number.isFinite(Number(value)) ? '' : Math.round(Number(value));
+  const header = ['Tháng', 'Trạng thái kỳ', 'Nhân viên', 'Bộ phận', 'Ngày công', 'Thu nhập', 'Khấu trừ', 'Thực nhận', 'Nợ chuyển kỳ', 'Công nợ khách phụ trách', 'Hoàn do khách trả', 'Thưởng chuyên cần', 'BH người lao động đóng', 'Thuế TNCN'];
+  const lines = rows.map(({ emp, details }) => [
+    csvText(monthKey), csvText(isLocked ? 'Đã chốt' : 'Tạm tính'), csvText(emp?.name), csvText(emp?.position || emp?.department),
+    Number.isFinite(details?.workDays) ? details.workDays : '', amount(details?.grossSalary), amount(details?.deductionTotal),
+    amount(details?.netSalary), amount(details?.endingDebt), amount(details?.customerDebtBalance), amount(details?.customerDebtCredit),
+    amount(details?.attendanceBonus), amount(details?.insuranceDeduction), amount(details?.personalIncomeTax),
+  ].join(','));
+  return '\uFEFF' + [header.map(csvText).join(','), ...lines].join('\r\n');
+}
 
 export const getPayrollMonthRange = (monthKey = '') => {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(monthKey)) return null;

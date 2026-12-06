@@ -97,7 +97,14 @@ const buildCalculationSnapshot = (salaryDetails = {}) => ({
     previousCustomerDebtBalance: salaryDetails?.previousCustomerDebtBalance ?? null,
     customerDebtSourcePeriodId: salaryDetails?.customerDebtSourcePeriodId || '',
     customerDebtSources: salaryDetails?.customerDebtSources || [],
-    evaluationResult: salaryDetails?.evaluationResult || null
+    evaluationResult: salaryDetails?.evaluationResult || null,
+    ...(salaryDetails?.payrollSupplementReady === true ? {
+      payrollSupplementRevision: salaryDetails.payrollSupplementRevision,
+      payrollSupplementMonth: salaryDetails.payrollSupplementMonth,
+      payrollSupplementCalculationVersion: salaryDetails.payrollSupplementCalculationVersion,
+      taxablePayrollIncome: salaryDetails.taxablePayrollIncome,
+      taxDependentCount: salaryDetails.taxDependentCount
+    } : {})
   },
   additions: {
     baseSalary: salaryDetails?.baseSalaryCalc ?? 0,
@@ -109,7 +116,8 @@ const buildCalculationSnapshot = (salaryDetails = {}) => ({
     overtimePay: salaryDetails?.overtimePay ?? 0,
     totalBonus: salaryDetails?.totalBonus ?? 0,
     evaluationBonus: salaryDetails?.evaluationBonus ?? 0,
-    customerDebtCredit: salaryDetails?.customerDebtCredit ?? 0
+    customerDebtCredit: salaryDetails?.customerDebtCredit ?? 0,
+    ...(salaryDetails?.attendanceBonus != null ? { attendanceBonus: salaryDetails.attendanceBonus } : {})
   },
   deductions: {
     totalPenalty: salaryDetails?.totalPenalty ?? 0,
@@ -117,6 +125,8 @@ const buildCalculationSnapshot = (salaryDetails = {}) => ({
     totalEmployeePurchase: salaryDetails?.totalEmployeePurchase ?? 0,
     badDebt: salaryDetails?.badDebt ?? 0,
     openingDebtApplied: salaryDetails?.openingDebtApplied ?? 0,
+    ...(salaryDetails?.insuranceDeduction != null ? { insuranceDeduction: salaryDetails.insuranceDeduction } : {}),
+    ...(salaryDetails?.personalIncomeTax != null ? { personalIncomeTax: salaryDetails.personalIncomeTax } : {}),
     deductionTotal: salaryDetails?.deductionTotal ?? 0
   },
   results: {
@@ -186,6 +196,8 @@ export const getPayrollLockBlockers = (snapshots = [], plan = null) => {
     const name = snapshot?.employee?.name || snapshot?.employeeId || 'Nhân sự chưa xác định';
     reasons.push(`${name}: ${!snapshot?.policySnapshot
       ? 'Thiếu chính sách lương có hiệu lực trong tháng. Chọn Rà soát chính sách để kiểm tra và bổ sung.'
+      : snapshot?.salaryDetails?.payrollSupplementReady === false
+        ? snapshot.salaryDetails.payrollSupplementMessage || 'Cần đối chiếu bảo hiểm, thuế và chuyên cần.'
       : snapshot?.salaryDetails?.customerDebtReconciliationReady === false
         ? snapshot.salaryDetails.customerDebtReconciliationMessage || 'Cần đối soát công nợ khách hàng với kỳ trước.'
       : snapshot?.salaryDetails?.commissionCalculation?.ready === false
@@ -197,6 +209,7 @@ export const getPayrollLockBlockers = (snapshots = [], plan = null) => {
     'employees.changed': 'Danh sách nhân sự đã thay đổi so với kế hoạch chốt.',
     'adjustments.pending': 'Còn điều chỉnh lương đang chờ xử lý.',
     'stagedSnapshots.missing': 'Thiếu bản chụp lương đã chuẩn bị.',
+    'payrollSupplement.reconciliation_required': 'Chính sách bảo hiểm, thuế hoặc chuyên cần đã đổi. Hãy đối chiếu lại kỳ lương.',
     'plan.closingSchedule': 'Lịch chốt lương không hợp lệ.'
   };
   if (plan?.gateState === 'RULES_PENDING') reasons.push(labels.production_rules_not_confirmed);

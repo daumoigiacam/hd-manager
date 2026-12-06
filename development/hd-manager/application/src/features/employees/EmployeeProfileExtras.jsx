@@ -329,8 +329,9 @@ export function ProfileBonusCards({ details, change, disabled, lateMinutes }) {
   return <>
     <section className="personnel-card"><h4>Thưởng chuyên cần</h4>
       <ProfileMoneyInput label="Mức thưởng mỗi tháng" value={details.attendanceBonus} disabled={disabled} onChange={value => change('attendanceBonus', value)} />
+      <ProfileInput label="Số công tối thiểu để thưởng" type="number" min="0" max="31" value={details.attendanceRequiredDays} disabled={disabled} onChange={event => change('attendanceRequiredDays', event.target.value)} />
       {lateMinutes && <p className="personnel-between personnel-soft">Tạm tính tháng này<strong>{profileMoney(estimateAttendanceBonus(details, lateMinutes))}</strong></p>}
-      <small>Đi muộn giảm khoản thưởng theo mốc bên dưới. Dùng số tạm tính để đối chiếu khi lập bảng lương.</small>
+      <small>Đi muộn giảm thưởng theo mốc lớn nhất mỗi ngày công chính. Chọn kỳ áp dụng ở tab BH·Thuế để tự động đưa thưởng vào lương.</small>
     </section>
     <section className="personnel-card"><div className="personnel-between"><h4>Mốc giảm khi đi muộn</h4><button type="button" className="personnel-outline" disabled={disabled || rows.length >= 24} onClick={() => add({ minutes: '', amount: '' })}><Plus size={15} />Thêm mốc</button></div>
       {rows.map((row, index) => <div className="personnel-grid personnel-grid-remove" key={row.id}>
@@ -343,18 +344,24 @@ export function ProfileBonusCards({ details, change, disabled, lateMinutes }) {
   </>;
 }
 
-export function ProfileInsurance({ details, change, salary, today, citizenId, disabled }) {
+export function ProfileInsurance({ details, change, salary, today, citizenId, disabled, firstPayrollMonth }) {
   const { rows, add, edit, remove } = useProfileRows(details, change, 'dependents');
   const estimate = estimateEmployeeDeductions(details, salary.total, today.slice(0, 7));
   return <>
+    <section className="personnel-card"><h4>Tự động tính vào Bảng lương</h4>
+      <ProfileInput label="Kỳ áp dụng chính sách" type="month" min="2026-07" value={details.payrollEffectiveMonth} disabled={disabled} onChange={event => change('payrollEffectiveMonth', event.target.value)} />
+      <small>{firstPayrollMonth ? 'Đã áp dụng từ ' + firstPayrollMonth + '. Khi thay đổi chính sách, chọn kỳ chưa chốt.' : 'Chọn kỳ bắt đầu rồi lưu hồ sơ để ghi bảo hiểm, thuế và thưởng chuyên cần vào thực nhận.'}</small>
+    </section>
     <section className="personnel-card">
       <ProfileSwitch label="Bảo hiểm bắt buộc" hint="BHXH · BHYT · BHTN" checked={details.insuranceEnabled} disabled={disabled} onChange={event => change('insuranceEnabled', event.target.checked)} />
       {details.insuranceEnabled && <>
         <div className="personnel-grid">
           <ProfileInput label="Sổ số BHXH" placeholder="10 số" inputMode="numeric" maxLength={10} value={details.insuranceNumber} disabled={disabled} onChange={event => change('insuranceNumber', event.target.value.replace(/\D/g, ''))} />
           <ProfileMoneyInput label="Lương đóng BH" value={details.insuranceBase} placeholder={profileNumber(salary.total)} disabled={disabled} onChange={value => change('insuranceBase', value)} />
+          <ProfileInput label="Vùng đóng BHTN"><select value={details.insuranceRegion} disabled={disabled} onChange={event => change('insuranceRegion', event.target.value)}><option value="">Chọn vùng</option><option value="1">Vùng I</option><option value="2">Vùng II</option><option value="3">Vùng III</option><option value="4">Vùng IV</option></select></ProfileInput>
+          <ProfileInput label="Kỳ không phát sinh cả ba khoản BH" type="month" value={details.insurancePauseMonth} disabled={disabled} onChange={event => change('insurancePauseMonth', event.target.value)} />
         </div>
-        <small>Căn cứ dự kiến gồm các khoản cố định hằng tháng. Có thể nhập mức đóng thực tế để đối chiếu.</small>
+        <small>Nhập mức làm căn cứ đóng đã xác nhận. Chỉ chọn kỳ tạm dừng khi kỳ đó không phát sinh cả BHXH, BHYT và BHTN.</small>
         <div className="personnel-tags">{['Lương', 'Phụ cấp', 'Trách nhiệm', 'Kinh nghiệm'].map((label, index) => <span className="personnel-badge" key={label}><Check size={13} />{label} {profileMoney(salary.components[index])}</span>)}</div>
         <table className="personnel-table"><thead><tr><th>Khoản</th><th>Nhân viên</th><th>Công ty</th></tr></thead><tbody>
           {estimate.contributions.map(row => <tr key={row.label}><td>{row.label}</td><td>{profileMoney(row.employee)}<small>{profileNumber(row.employeeRate)}%</small></td><td>{profileMoney(row.company)}<small>{profileNumber(row.companyRate)}%</small></td></tr>)}
@@ -365,9 +372,13 @@ export function ProfileInsurance({ details, change, salary, today, citizenId, di
     <section className="personnel-card"><h4>Thuế thu nhập cá nhân</h4>
       <ProfileInput label="Mã số thuế cá nhân" inputMode="numeric" maxLength={13} placeholder={citizenId ? 'Mặc định dùng số CCCD' : 'Nhập mã số thuế'} value={details.taxNumber} disabled={disabled} onChange={event => change('taxNumber', event.target.value.replace(/\D/g, ''))} />
       <ProfileInput label="Cách khấu trừ"><select value={details.taxMethod} disabled={disabled} onChange={event => change('taxMethod', event.target.value)}><option value="progressive">Biểu lũy tiến</option><option value="flat10">Khấu trừ 10%</option><option value="exempt">Tạm không khấu trừ</option></select></ProfileInput>
+      {details.taxMethod === 'progressive' && <ProfileSwitch label="Tính giảm trừ bản thân tại doanh nghiệp này" checked={details.payrollPersonalDeduction} disabled={disabled} onChange={event => change('payrollPersonalDeduction', event.target.checked)} />}
+      {details.taxMethod === 'flat10' && <ProfileSwitch label="Mỗi kỳ chi trả một lần" checked={details.payrollSinglePayment} disabled={disabled} onChange={event => change('payrollSinglePayment', event.target.checked)} />}
+      {details.taxMethod === 'exempt' && <ProfileSwitch label="Đã xác nhận điều kiện tạm không khấu trừ" checked={details.payrollExemptConfirmed} disabled={disabled} onChange={event => change('payrollExemptConfirmed', event.target.checked)} />}
       <div className="personnel-record">
         <div className="personnel-between"><strong>Người phụ thuộc</strong><button type="button" className="personnel-outline" disabled={disabled || rows.length >= 24} onClick={() => add({ name: '', from: today, to: '' })}><Plus size={15} />Thêm</button></div>
-        {!rows.length && <small>Chưa ghi nhận người phụ thuộc.</small>}
+      {!rows.length && <small>Chưa ghi nhận người phụ thuộc.</small>}
+      {rows.length > 0 && <small>Dùng thời hạn giảm trừ đã đăng ký tại doanh nghiệp này.</small>}
         {rows.map((row, index) => <div className="personnel-stack" key={row.id}>
           <div className="personnel-between"><ProfileInput label={`Họ tên người phụ thuộc ${index + 1}`} value={row.name} maxLength={200} disabled={disabled} onChange={event => edit(row.id, { name: event.target.value })} /><RemoveRow label={`Xóa người phụ thuộc ${index + 1}`} onClick={() => remove(row.id)} disabled={disabled} /></div>
           <div className="personnel-grid"><ProfileInput label="Từ ngày" type="date" value={row.from} disabled={disabled} onChange={event => edit(row.id, { from: event.target.value })} /><ProfileInput label="Đến ngày" type="date" min={row.from || undefined} value={row.to} disabled={disabled} onChange={event => edit(row.id, { to: event.target.value })} /></div>

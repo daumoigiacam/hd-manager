@@ -171,12 +171,14 @@ service cloud.firestore {
         || canManageCompanyPermissions(appId);
     }
 
-    function canWriteEmployeeDocument(appId, oldData, newData, creating) {
+    function canWriteEmployeeDocument(appId, employeeId, oldData, newData, creating) {
       let changed = creating ? newData.keys() : newData.diff(oldData).affectedKeys();
       return request.auth.token.accountType != 'employee' ? false
         : newData.companyId != request.auth.token.companyId ? false
         : (!creating && oldData.companyId != request.auth.token.companyId) ? false
         : !canChangeEmployeeCompanyAuthority(appId, oldData, newData, creating, changed) ? false
+        : (changed.hasAny(['payrollSupplementStartMonth','payrollSupplementRevision'])
+          && (creating || !employeePayrollInputMatchesEmployee(appId, employeeId, newData))) ? false
         : ((creating || changed.hasAny(employeeAttendanceSecurityKeys())) && !isPayrollManager(appId)) ? false
         : !changed.hasAny(employeeCommissionPolicyKeys()) ? true
         : !canManageEmployeeCommissionPolicy(appId) ? false
@@ -1183,6 +1185,7 @@ service cloud.firestore {
         && data.companyId == request.auth.token.companyId
         && hasCompletePayrollSnapshot(data)
         && data.salaryDetails.get('commissionCalculation', {}).get('ready', true) == true
+        && data.salaryDetails.get('payrollSupplementReady', true) == true
         && existsAfter(payrollPeriodPath(appId, data.periodId))
         && period.companyId == data.companyId
         && period.monthKey == data.monthKey
@@ -1552,8 +1555,9 @@ service cloud.firestore {
 
     function employeePrivateProfilePolicyDefaults() {
       return {'leaveDays':'', 'leaveAccrual':'monthly', 'leaveSeniorityDays':'', 'carryOverLeave':false,
-        'attendanceBonus':'', 'bonusReductions':[], 'insuranceEnabled':false, 'insuranceNumber':'',
-        'insuranceBase':'', 'taxNumber':'', 'taxMethod':'progressive', 'dependents':[]};
+        'attendanceBonus':'', 'attendanceRequiredDays':'', 'bonusReductions':[], 'insuranceEnabled':false, 'insuranceNumber':'',
+        'insuranceBase':'', 'insuranceRegion':'', 'insurancePauseMonth':'', 'taxNumber':'', 'taxMethod':'progressive', 'dependents':[],
+        'payrollEffectiveMonth':'', 'payrollPersonalDeduction':true, 'payrollExemptConfirmed':false, 'payrollSinglePayment':false};
     }
 
     function canChangeEmployeePrivatePolicies(appId, oldDetails, newDetails) {
@@ -1561,9 +1565,16 @@ service cloud.firestore {
       let changes = newDetails.diff(oldDetails).affectedKeys();
       return (!changes.hasAny(['leaveDays','leaveAccrual','leaveSeniorityDays','carryOverLeave'])
           || companyAction(context, 'employees', 'edit_employee_shift_policy'))
-        && (!changes.hasAny(['attendanceBonus','bonusReductions'])
+        && ((!changes.hasAny(['attendanceBonus','bonusReductions'])
+            && newDetails.get('attendanceRequiredDays', '') == oldDetails.get('attendanceRequiredDays', ''))
           || companyAction(context, 'employees', 'edit_employee_late_penalty_policy'))
-        && (!changes.hasAny(['insuranceEnabled','insuranceNumber','insuranceBase','taxNumber','taxMethod','dependents'])
+        && ((!changes.hasAny(['insuranceEnabled','insuranceNumber','insuranceBase','taxNumber','taxMethod','dependents'])
+            && newDetails.get('insuranceRegion', '') == oldDetails.get('insuranceRegion', '')
+            && newDetails.get('insurancePauseMonth', '') == oldDetails.get('insurancePauseMonth', '')
+            && newDetails.get('payrollEffectiveMonth', '') == oldDetails.get('payrollEffectiveMonth', '')
+            && newDetails.get('payrollPersonalDeduction', true) == oldDetails.get('payrollPersonalDeduction', true)
+            && newDetails.get('payrollExemptConfirmed', false) == oldDetails.get('payrollExemptConfirmed', false)
+            && newDetails.get('payrollSinglePayment', false) == oldDetails.get('payrollSinglePayment', false))
           || companyAction(context, 'employees', 'edit_employee_salary_policy'));
     }
 
@@ -1577,13 +1588,62 @@ service cloud.firestore {
           'birthDate','gender','citizenId','citizenIssuedAt','emergencyContact','address','employmentStatus',
           'contractType','contractSignedAt','contractEndsAt','driverLicenseClass','driverLicenseExpiresAt',
           'commitments','commitmentSignedAt','commitmentReviewPending','rulesSignedAt','violations','leaveDays','leaveAccrual','leaveSeniorityDays','carryOverLeave',
-          'attendanceBonus','bonusReductions','insuranceEnabled','insuranceNumber','insuranceBase','taxNumber','taxMethod','dependents'
+          'attendanceBonus','attendanceRequiredDays','bonusReductions','insuranceEnabled','insuranceNumber','insuranceBase','insuranceRegion','insurancePauseMonth',
+          'taxNumber','taxMethod','dependents','payrollEffectiveMonth','payrollPersonalDeduction','payrollExemptConfirmed','payrollSinglePayment'
         ])
         && data.details.get('commitments', []) is list && data.details.get('commitments', []).size() <= 24
         && data.details.get('violations', []) is list && data.details.get('violations', []).size() <= 24
         && data.details.get('dependents', []) is list && data.details.get('dependents', []).size() <= 24
         && data.details.get('bonusReductions', []) is list && data.details.get('bonusReductions', []).size() <= 24
         && data.attachments is list && data.attachments.size() <= 7;
+    }
+
+    function employeePayrollInputPath(appId, employeeId) {
+      return /databases/$(database)/documents/artifacts/$(appId)/employeePayrollInputs/$(employeeId);
+    }
+
+    function employeePayrollInputMatchesEmployee(appId, employeeId, employee) {
+      let inputs = getAfter(employeePayrollInputPath(appId, employeeId)).data;
+      return canAccessEmployeePrivateProfile(appId, employeeId)
+        && companyAction(companyMutationContext(appId), 'employees', 'edit_employee_salary_policy')
+        && inputs.companyId == employee.companyId && inputs.employeeId == employeeId
+        && inputs.revision == employee.payrollSupplementRevision && inputs.startMonth == employee.payrollSupplementStartMonth;
+    }
+
+    function validEmployeePayrollInputWrite(appId, employeeId, expectedRevision) {
+      let input = request.resource.data;
+      let employee = getAfter(employeePath(appId, employeeId)).data;
+      let profilePath = /databases/$(database)/documents/artifacts/$(appId)/employeePrivateProfiles/$(employeeId);
+      let profileAfter = getAfter(profilePath).data;
+      return canAccessEmployeePrivateProfile(appId, employeeId)
+        && companyAction(companyMutationContext(appId), 'employees', 'edit_employee_salary_policy')
+        && input.keys().hasOnly(['employeeId','companyId','revision','profileRevision','startMonth','versions'])
+        && input.employeeId == employeeId && input.companyId == request.auth.token.companyId
+        && input.revision is int && input.revision == expectedRevision
+        && input.startMonth is string && input.startMonth.matches('^[0-9]{4}-(0[1-9]|1[0-2])$') && input.startMonth >= '2026-07'
+        && input.versions is list && input.versions.size() > 0 && input.versions.size() <= 120
+        && input.versions[0].effectiveMonth == input.startMonth
+        && input.profileRevision == profileAfter.revision && profileAfter.companyId == input.companyId
+        && input.profileRevision == (exists(profilePath) ? get(profilePath).data.revision + 1 : 1)
+        && employee.payrollSupplementRevision == input.revision && employee.payrollSupplementStartMonth == input.startMonth;
+    }
+
+    function hasExplicitCompanyPayrollRead(appId) {
+      let context = companyMutationContext(appId);
+      return context.valid && context.actions.get('payroll', {}).get('view_all_payroll', false) == true;
+    }
+
+    match /artifacts/{appId}/employeePayrollInputs/{employeeId} {
+      allow get: if hasIdentitySession() && isEmployeeIdentity()
+        && (resource == null || resource.data.companyId == request.auth.token.companyId)
+        && (request.auth.token.appUserId == employeeId || isPayrollManager(appId)
+          || canAccessEmployeePrivateProfile(appId, employeeId));
+      allow list: if hasIdentitySession() && isEmployeeIdentity()
+        && resource.data.companyId == request.auth.token.companyId
+        && (isPayrollManager(appId) || hasExplicitCompanyPayrollRead(appId));
+      allow create: if hasIdentitySession() && isEmployeeIdentity() && validEmployeePayrollInputWrite(appId, employeeId, 1);
+      allow update: if hasIdentitySession() && isEmployeeIdentity() && resource.data.companyId == request.auth.token.companyId
+        && validEmployeePayrollInputWrite(appId, employeeId, resource.data.revision + 1);
     }
 
     match /artifacts/{appId}/employeePrivateProfiles/{employeeId} {
@@ -1625,7 +1685,7 @@ service cloud.firestore {
           : collectionId == 'companyDataCommands' ? canWriteCompanyDataCommand(appId,docId,{},request.resource.data,true)
           : collectionId == 'companies' ? canWriteCompanyDocument(appId,docId,{},request.resource.data)
           : collectionId == 'messages' ? canCreateTenantMessage(appId, request.resource.data)
-          : collectionId == 'employees' ? canWriteEmployeeDocument(appId, {}, request.resource.data, true) : (
+          : collectionId == 'employees' ? canWriteEmployeeDocument(appId, docId, {}, request.resource.data, true) : (
           !isServerOwnedJournalCollection(collectionId)
         && !isInventoryManagedWarehouseDocument(collectionId,request.resource.data)
         && !isServerOwnedJournalAudit(collectionId,docId,request.resource.data)
@@ -1667,7 +1727,7 @@ service cloud.firestore {
           : collectionId == 'companies' && request.resource.data.diff(resource.data).affectedKeys().hasAny(companyEmployeeReviewKeys())
           ? canWriteCompanyEmployeeReviewSettings(appId, docId)
           : collectionId == 'companies' ? canWriteCompanyDocument(appId,docId,resource.data,request.resource.data)
-          : collectionId == 'employees' ? canWriteEmployeeDocument(appId, resource.data, request.resource.data, false)
+          : collectionId == 'employees' ? canWriteEmployeeDocument(appId, docId, resource.data, request.resource.data, false)
           : collectionId in ['warehouseImports','warehouseDispatches','warehouseStockCounts']
             ? canUpdateWarehouseJournalDocument(appId,collectionId,docId,resource.data,request.resource.data) : (
           !isServerOwnedJournalCollection(collectionId)

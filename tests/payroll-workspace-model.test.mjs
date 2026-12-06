@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {
-  getPayrollCarryoverRows, getPayrollEmployeeState, getPayrollMonthRange, shiftPayrollMonth,
+  buildPayrollCsv, getPayrollCarryoverRows, getPayrollEmployeeState, getPayrollMonthRange, shiftPayrollMonth,
   summarizePayrollWorkspace
 } from '../src/features/payroll/payrollWorkspaceModel.js';
 
@@ -39,6 +39,18 @@ assert.equal(summary.carryForward, 2_000_000);
 assert.deepEqual([summary.readyCount, summary.carryCount, summary.reviewCount], [1, 1, 1]);
 assert.equal(getPayrollEmployeeState(rows[1]), 'carry');
 assert.equal(getPayrollEmployeeState(rows[2]), 'review');
+
+const recorded = { emp: { name: '=1+1', position: 'Tài xế, kho' }, details: {
+  workDays: 1, grossSalary: 200000, deductionTotal: 37500, netSalary: 162500, endingDebt: 0,
+  insuranceDeduction: 12500, personalIncomeTax: 0, totalAdvance: 25000, customerDebtBalance: 0, customerDebtCredit: 10000
+} };
+const recordedSummary = summarizePayrollWorkspace([recorded]);
+assert.deepEqual([recordedSummary.grossIncome, recordedSummary.totalDeductions, recordedSummary.payable, recordedSummary.debtCredits], [200000, 37500, 162500, 10000]);
+assert.deepEqual([recordedSummary.insurance, recordedSummary.tax, recordedSummary.insuranceRecorded, recordedSummary.taxRecorded], [12500, 0, true, true]);
+assert.equal(summary.taxRecorded, false);
+const csv = buildPayrollCsv([recorded], '2026-12', true);
+assert.ok(csv.startsWith('\uFEFF'));
+assert.match(csv, /^"2026-12","Đã chốt","'=1\+1","Tài xế, kho",1,200000,37500,162500,0,0,10000,,12500,0$/m);
 
 const preview = getPayrollCarryoverRows({ rows, companyId: 'company-a', monthKey: '2026-09' });
 assert.equal(preview.length, 1);
