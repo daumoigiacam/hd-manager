@@ -17723,21 +17723,6 @@ function ApplicationView({offlineWorkspace,initialWorkspaceTab,initialWorkspaceI
     };
     const employeeRef = doc(db, 'artifacts', appId, 'public', 'data', 'employees', id);
     let savedEmployeeData = employeeData;
-  const subscribePayrollSupplementPolicies = useCallback(({companyId, employeeId}, onData, onError) => {
-    if (!db || !myCompanyId || myCompanyId !== companyId) return undefined;
-    const ref = employeeId
-      ? doc(db, 'artifacts', appId, 'employeePayrollInputs', employeeId)
-      : firebaseQuery(collection(db, 'artifacts', appId, 'employeePayrollInputs'), firebaseWhere('companyId', '==', companyId));
-    return onSnapshot(ref, { includeMetadataChanges: true }, snapshot => {
-      if (snapshot.metadata?.fromCache || snapshot.metadata?.hasPendingWrites) {
-        onData(null);
-        return;
-      }
-      const documents = employeeId ? (snapshot.exists() ? [snapshot] : []) : snapshot.docs;
-      onData(Object.fromEntries(documents.map(item => [item.id, item.data()])));
-    }, onError);
-  }, [myCompanyId]);
-
     await runTransaction(db, async transaction => {
       const existing = await transaction.get(employeeRef);
       if (existing.exists()) {
@@ -17757,6 +17742,21 @@ function ApplicationView({offlineWorkspace,initialWorkspaceTab,initialWorkspaceI
     const snapshot = await firebaseGetDocFromServer(ref);
     return snapshot.exists() ? snapshot.data() : { revision: 0, details: {}, attachments: [] };
   };
+
+  const subscribePayrollSupplementPolicies = useCallback(({companyId, employeeId}, onData, onError) => {
+    if (!db || !myCompanyId || myCompanyId !== companyId) return undefined;
+    const ref = employeeId
+      ? doc(db, 'artifacts', appId, 'employeePayrollInputs', employeeId)
+      : firebaseQuery(collection(db, 'artifacts', appId, 'employeePayrollInputs'), firebaseWhere('companyId', '==', companyId));
+    return onSnapshot(ref, { includeMetadataChanges: true }, snapshot => {
+      if (snapshot.metadata?.fromCache || snapshot.metadata?.hasPendingWrites) {
+        onData(null);
+        return;
+      }
+      const documents = employeeId ? (snapshot.exists() ? [snapshot] : []) : snapshot.docs;
+      onData(Object.fromEntries(documents.map(item => [item.id, item.data()])));
+    }, onError);
+  }, [myCompanyId]);
 
   const handleEditEmployee = async (empId, updatedData) => {
     if (isVpsStagingMode) {
@@ -17813,12 +17813,32 @@ function ApplicationView({offlineWorkspace,initialWorkspaceTab,initialWorkspaceI
       loginPassword: _loginPassword,
       loginPasswordConfirm: _loginPasswordConfirm,
       privateProfilePatch,
-        let supplementWrite;
       ...employeePayload
     } = updatedData || {};
     if (updatedData?.phone !== undefined) {
       const normalizedPhone = normalizeEmployeeLoginPhone(updatedData.phone);
       if (!normalizedPhone) return { success: false, message: 'Vui lòng nhập số điện thoại hợp lệ.' };
+      const duplicatedEmployee = rawEmployees.find(emp => emp.id !== empId && isSameLoginPhone(emp.phone, normalizedPhone));
+      if (duplicatedEmployee) return { success: false, message: 'Số điện thoại này đã có tài khoản. Vui lòng dùng số khác.' };
+      employeePayload.phone = normalizedPhone;
+    }
+    if (updatedData?.position !== undefined) {
+      employeePayload.position = normalizeEmployeePosition(updatedData.position);
+    }
+    delete employeePayload.commissionExpectedPolicyVersion;
+    const employeeRef=doc(db, 'artifacts', appId, 'public', 'data', 'employees', empId);
+    const checksPayroll = Object.hasOwn(updatedData || {}, 'commissionExpectedPolicyVersion');
+    if (checksPayroll || privateProfilePatch) {
+      await runTransaction(db,async transaction=>{
+        const current=await transaction.get(employeeRef);
+        if(!current.exists()||current.data().companyId!==(myCompanyId||currentCompany?.id))throw Error('Hồ sơ không thuộc công ty hiện tại.');
+        if(checksPayroll && (current.data().salaryPolicyVersion||'')!==updatedData.commissionExpectedPolicyVersion)throw Error('Chính sách lương đã được người khác cập nhật. Mở lại hồ sơ trước khi lưu; nội dung đang nhập được giữ nguyên.');
+        let supplementWrite;
+        if (privateProfilePatch) {
+          const profileRef = doc(db, 'artifacts', appId, 'employeePrivateProfiles', empId);
+          const snapshot = await transaction.get(profileRef);
+          const revision = snapshot.exists() ? snapshot.data().revision : 0;
+          if (revision !== privateProfilePatch.revision) throw Error('Hồ sơ riêng tư đã thay đổi. Mở lại hồ sơ để đối chiếu trước khi lưu.');
           const policy = buildPayrollSupplementPolicy(privateProfilePatch.details);
           if (!policy && current.data().payrollSupplementStartMonth) throw Error('Chọn kỳ áp dụng để lưu thay đổi chính sách bảo hiểm, thuế và chuyên cần.');
           if (policy) {
@@ -17838,32 +17858,12 @@ function ApplicationView({offlineWorkspace,initialWorkspaceTab,initialWorkspaceI
               employeePayload.payrollSupplementRevision = supplementRevision;
             }
           }
-      const duplicatedEmployee = rawEmployees.find(emp => emp.id !== empId && isSameLoginPhone(emp.phone, normalizedPhone));
-      if (duplicatedEmployee) return { success: false, message: 'Số điện thoại này đã có tài khoản. Vui lòng dùng số khác.' };
-      employeePayload.phone = normalizedPhone;
-    }
-    if (updatedData?.position !== undefined) {
-        if (supplementWrite) transaction.set(supplementWrite.ref, supplementWrite.record);
-      employeePayload.position = normalizeEmployeePosition(updatedData.position);
-    }
-    delete employeePayload.commissionExpectedPolicyVersion;
-    const employeeRef=doc(db, 'artifacts', appId, 'public', 'data', 'employees', empId);
-    const checksPayroll = Object.hasOwn(updatedData || {}, 'commissionExpectedPolicyVersion');
-    if (checksPayroll || privateProfilePatch) {
-      await runTransaction(db,async transaction=>{
-        const current=await transaction.get(employeeRef);
-        if(!current.exists()||current.data().companyId!==(myCompanyId||currentCompany?.id))throw Error('Hồ sơ không thuộc công ty hiện tại.');
-        if(checksPayroll && (current.data().salaryPolicyVersion||'')!==updatedData.commissionExpectedPolicyVersion)throw Error('Chính sách lương đã được người khác cập nhật. Mở lại hồ sơ trước khi lưu; nội dung đang nhập được giữ nguyên.');
-        if (privateProfilePatch) {
-          const profileRef = doc(db, 'artifacts', appId, 'employeePrivateProfiles', empId);
-          const snapshot = await transaction.get(profileRef);
-          const revision = snapshot.exists() ? snapshot.data().revision : 0;
-          if (revision !== privateProfilePatch.revision) throw Error('Hồ sơ riêng tư đã thay đổi. Mở lại hồ sơ để đối chiếu trước khi lưu.');
           transaction.set(profileRef, {
             companyId: current.data().companyId, employeeId: empId, revision: revision + 1,
             details: privateProfilePatch.details, attachments: privateProfilePatch.attachments,
           });
         }
+        if (supplementWrite) transaction.set(supplementWrite.ref, supplementWrite.record);
         transaction.set(employeeRef,employeePayload,{merge:true});
       });
     }else await setDoc(employeeRef, employeePayload, { merge: true });
@@ -22126,7 +22126,6 @@ function ApplicationView({offlineWorkspace,initialWorkspaceTab,initialWorkspaceI
           const record = previous[key] || {};
           const patch = { companyId, checkIn, status, workRole,
             ...(checkInMethod !== undefined ? { checkInMethod } : {}),
-        onSubscribePayrollSupplements={isVpsStagingMode ? undefined : subscribePayrollSupplementPolicies}
             ...(checkInMethodMeta !== undefined ? { checkInMethodMeta } : {}) };
           return { ...previous, [key]: { ...record, ...patch,
             ...(record.workRoles?.[workRole] ? { workRoles: { ...record.workRoles, [workRole]: { ...record.workRoles[workRole], ...patch } } } : {}) } };
@@ -22147,6 +22146,7 @@ function ApplicationView({offlineWorkspace,initialWorkspaceTab,initialWorkspaceI
         onAddFinancial={addFinancialRecord} onEditFinancial={handleEditFinancialRecord} onDeleteFinancial={handleDeleteFinancialRecord} onUpdatePerformance={updatePerformance}
         onApproveAdvance={handleApproveAdvance} onRejectAdvance={handleRejectAdvance} onDeleteAdvance={handleDeleteAdvance}
         onCompletePayrollPolicy={handleCompletePayrollPolicy} onLockPayrollPeriod={handleLockPayrollPeriod} onAdjustLockedPayroll={handleAdjustLockedPayroll} onPreparePayrollAutoLockPlan={handlePreparePayrollAutoLockPlan} onLoadPayrollPeriodSnapshots={handleLoadPayrollPeriodSnapshots}
+        onSubscribePayrollSupplements={isVpsStagingMode ? undefined : subscribePayrollSupplementPolicies}
         onAddEmployee={handleAddEmployee} onEditEmployee={handleEditEmployee} onLoadEmployeePrivateDetails={loadEmployeePrivateDetails} onDeleteEmployee={handleDeleteEmployee} onAddEmployeeReview={handleAddEmployeeReview}
         onOverrideCheckIn={handleCheckIn} onOverrideCheckOut={handleCheckOut}
         onAddProduct={handleAddProduct} onEditProduct={handleEditProduct} onDeleteProduct={handleDeleteProduct}
@@ -24861,7 +24861,6 @@ case 'asset_management': return <AssetManagementView readIdentity={currentReadOw
           currentEmployee={employee}
           employees={employees}
           employeeReviews={employeeReviews}
-          onSubscribePayrollSupplements={onSubscribePayrollSupplements}
           payrollPeriods={payrollPeriods}
           payrollDebtCarryovers={payrollDebtCarryovers}
           payrollAutoLockPlans={payrollAutoLockPlans}
@@ -24892,6 +24891,7 @@ case 'asset_management': return <AssetManagementView readIdentity={currentReadOw
           onAdjustLockedPayroll={onAdjustLockedPayroll}
           onPreparePayrollAutoLockPlan={onPreparePayrollAutoLockPlan}
           onLoadPayrollPeriodSnapshots={onLoadPayrollPeriodSnapshots}
+          onSubscribePayrollSupplements={onSubscribePayrollSupplements}
           canViewSalaryAdvance={canRoleAction('payroll', 'view_salary_advance') || canRoleAction('payroll', 'view_salary_detail_records')}
           canViewAllPayroll={canRoleAction('payroll', 'view_all_payroll')}
           canCreateSalaryAdvanceRequest={canRoleAction('payroll', 'create_salary_advance_request')}
