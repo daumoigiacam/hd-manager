@@ -1,222 +1,340 @@
 import { useMemo, useState } from 'react';
-import {
-  AlertTriangle, ArrowRight, Banknote, CalendarDays, CheckCircle2, ChevronLeft,
-  ChevronRight, Clock3, Gift, LockKeyhole,
-  ShieldCheck, UsersRound, Wallet
-} from 'lucide-react';
-import {
-  getPayrollCarryoverRows, getPayrollEmployeeState, getPayrollMonthRange, shiftPayrollMonth,
-  summarizePayrollWorkspace
-} from './payrollWorkspaceModel.js';
+import { ArrowDownToLine, ChevronDown, ChevronLeft, ChevronRight, Check, FileText, LockKeyhole, Search } from 'lucide-react';
+import { buildPayrollCsv, getPayrollCarryoverRows, getPayrollEmployeeState, getPayrollMonthRange, shiftPayrollMonth, summarizePayrollWorkspace } from './payrollWorkspaceModel.js';
+import { getPayrollEarnedIncome } from '../../utils/payrollCustomerDebt.js';
+import { deliverShareText } from '../../utils/shareDelivery.js';
+import './payroll-reference.css';
 
-const money = value => `${Math.round(Number(value) || 0).toLocaleString('vi-VN')} đ`;
-const stateLabels = { ready: 'Sẽ nhận đủ', carry: 'Có ứng kỳ sau', review: 'Cần kiểm tra' };
-const stateStyles = {
-  ready: 'bg-emerald-50 text-emerald-700',
-  carry: 'bg-amber-50 text-amber-700',
-  review: 'bg-rose-50 text-rose-700'
-};
-const closedAtLabel = period => {
-  const value = period?.closedAtServer || period?.lockedAt;
-  const date = typeof value?.toDate === 'function' ? value.toDate() : new Date(value || '');
-  return Number.isNaN(date.getTime()) ? 'Đã chốt' : date.toLocaleString('vi-VN');
-};
+const money = value => Math.round(Number(value) || 0).toLocaleString('vi-VN') + ' đ';
+const count = value => Number(value || 0).toLocaleString('vi-VN');
+const stateLabels = { ready: 'Nhận đủ lương', carry: 'Còn nợ, chuyển kỳ sau', review: 'Cần kiểm tra' };
+const stateShort = { ready: 'Đủ lương', carry: 'Còn nợ', review: 'Cần xem' };
+const stateOrder = ['carry', 'ready', 'review'];
+const departmentOf = employee => employee?.department || employee?.position || 'Chưa phân bộ phận';
+const normalizeSearch = value => String(value || '').toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd').trim();
+const initials = name => String(name || 'NV').trim().split(/\s+/).slice(-2).map(part => part.charAt(0)).join('').toUpperCase();
+const rangeLabel = range => range.firstLabel.slice(0, 5) + ' – ' + range.lastLabel.slice(0, 5);
+const monthTitle = monthKey => 'Tháng ' + monthKey.slice(5) + '/' + monthKey.slice(0, 4);
+const allowanceTotal = d => Number(d.supportSalary || 0) + Number(d.responsibilitySalary || 0) + Number(d.roleSalary || 0) + Number(d.experienceSalary || 0);
 
-function MonthControl({ monthKey, onChange, locked, compact = false }) {
+function MonthControl({ monthKey, onChange, locked }) {
   const range = getPayrollMonthRange(monthKey);
   if (!range) return null;
-  if (compact) return <div className="hd-pdf-payroll-month flex min-w-0 flex-col justify-center rounded-lg border border-slate-100 bg-white p-2 shadow-sm" aria-label="Chọn tháng lương">
-    <div className="flex items-center justify-between">
-      <button type="button" aria-label="Tháng trước" onClick={() => onChange(shiftPayrollMonth(monthKey, -1))} className="flex h-10 w-8 shrink-0 items-center justify-center text-slate-600"><ChevronLeft size={18} /></button>
-      <p className="min-w-0 text-center text-xs font-bold text-slate-900">{monthKey.slice(5)}/{monthKey.slice(0, 4)}</p>
-      <button type="button" aria-label="Tháng sau" onClick={() => onChange(shiftPayrollMonth(monthKey, 1))} className="flex h-10 w-8 shrink-0 items-center justify-center text-slate-600"><ChevronRight size={18} /></button>
-    </div>
-    <p className="text-center text-[10px] leading-relaxed text-slate-500">{range.firstLabel}<br />{range.lastLabel}</p>
-  </div>;
-  return (
-    <div className="hd-pdf-payroll-month flex items-center gap-2 rounded-xl border border-slate-100 bg-white p-3 shadow-sm">
-      <button type="button" className="flex h-10 w-9 shrink-0 items-center justify-center text-slate-600" aria-label="Tháng trước" onClick={() => onChange(shiftPayrollMonth(monthKey, -1))}><ChevronLeft size={20} /></button>
-      <div className="min-w-0 flex-1 text-center">
-        <p className="text-base font-bold text-slate-900">{range.label}</p>
-        <p className="text-xs text-slate-500">{range.firstLabel} - {range.lastLabel}</p>
-      </div>
-      <button type="button" className="flex h-10 w-9 shrink-0 items-center justify-center text-slate-600" aria-label="Tháng sau" onClick={() => onChange(shiftPayrollMonth(monthKey, 1))}><ChevronRight size={20} /></button>
-      <span className={`hidden shrink-0 rounded-full px-2 py-1 text-[11px] font-semibold sm:inline-flex ${locked ? stateStyles.ready : stateStyles.carry}`}>{locked ? 'Đã chốt' : 'Chưa chốt'}</span>
-    </div>
-  );
+  return <div className="pr-month-band"><div className="pr-month" aria-label="Chọn tháng lương">
+    <button type="button" aria-label="Tháng trước" onClick={() => onChange(shiftPayrollMonth(monthKey, -1))}><ChevronLeft size={19} /></button>
+    <div><strong>{monthTitle(monthKey)}</strong><small>{rangeLabel(range)} · {locked ? 'Đã chốt' : 'Đang tạm tính'}</small></div>
+    <button type="button" aria-label="Tháng sau" onClick={() => onChange(shiftPayrollMonth(monthKey, 1))}><ChevronRight size={19} /></button>
+  </div></div>;
 }
 
-function Metric({ icon: Icon, label, value, tone = 'blue' }) {
-  const colors = { blue: 'text-blue-600 bg-blue-50', green: 'text-emerald-600 bg-emerald-50', orange: 'text-orange-600 bg-orange-50', red: 'text-red-600 bg-red-50', violet: 'text-violet-600 bg-violet-50' };
-  return (
-    <div className="min-w-0 rounded-xl border border-slate-100 bg-white p-2 shadow-sm" data-payroll-metric>
-      <div className="flex h-6 items-center gap-1">
-        <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md ${colors[tone]}`}><Icon size={16} aria-hidden="true" /></span>
-        <p className="whitespace-nowrap text-[11px] font-medium text-slate-500">{label}</p>
-      </div>
-      <p className="mt-2 flex min-h-8 items-center justify-center whitespace-nowrap text-center font-bold tabular-nums text-slate-900" style={{ fontSize: String(value).length > 17 ? '0.625rem' : String(value).length > 12 ? '0.75rem' : '1rem' }}>{value}</p>
-    </div>
-  );
+function Card({ title, action, children, className = '' }) {
+  return <section className={'pr-card ' + className}>
+    {(title || action) && <div className="pr-card-heading">{title && <h3>{title}</h3>}{action}</div>}
+    {children}
+  </section>;
+}
+
+function Tiles({ items }) {
+  return <div className="pr-tiles" style={{ '--pr-tile-count': items.length }}>
+    {items.map(([label, value, tone]) => <div key={label} data-tone={tone}><small>{label}</small><strong>{value}</strong></div>)}
+  </div>;
+}
+
+function Lines({ rows }) {
+  return <dl className="pr-lines">{rows.map(([label, value, note, tone]) => <div key={label} data-tone={tone}>
+    <dt>{label}{note && <small>{note}</small>}</dt><dd>{value}</dd>
+  </div>)}</dl>;
+}
+
+function Footer({ children, note }) {
+  return <footer className="pr-footer"><div>{children}</div>{note && <small>{note}</small>}</footer>;
+}
+
+function downloadPayrollFile(name, text, type) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export default function PayrollWorkspace({
-  screen, onScreenChange, rows, monthKey, onMonthChange, isLocked, lockedPeriod,
-  periods, carryovers, employees, companyId, canManage, canViewCompany, canClose, closeDateLabel, previousPeriodNotice = null, policyNotice = null, onCloseRequest,
-  onEmployeeOpen, selectedEmployeeId, onOpenAdvance, searchText = '', filterOpen = false, evaluationEnabled = true
+  screen, onScreenChange, rows, monthKey, onMonthChange, isLocked,
+  periods, carryovers, employees, companyId, canManage, canViewCompany, canReviewClose,
+  closeDateLabel, previousPeriodNotice, policyNotice, onCloseRequest,
+  onEmployeeOpen, selectedEmployeeId, onOpenAdvance, onOpenEmployeePolicy, onOpenEmployeeDeductions, onOpenSettlements,
+  filterOpen = false, attendanceReady = false, missingPolicyIds = [], dataReady = false,
 }) {
   const [listTab, setListTab] = useState('all');
+  const [query, setQuery] = useState('');
   const [department, setDepartment] = useState('all');
-  const [detailTab, setDetailTab] = useState('overview');
+  const [shareStatus, setShareStatus] = useState('');
+  const [showAttendance, setShowAttendance] = useState(false);
+  const missing = new Set(missingPolicyIds);
+  const stateOf = row => missing.has(row.emp?.id) ? 'review' : getPayrollEmployeeState(row);
   const summary = useMemo(() => summarizePayrollWorkspace(rows), [rows]);
-  const totalPayLabel = money(summary.payable);
-  const range = getPayrollMonthRange(monthKey);
   const selectedRow = rows.find(row => row.emp?.id === selectedEmployeeId);
-  const departments = [...new Set(rows.map(row => `${row.emp?.department || row.emp?.position || ''}`.trim()).filter(Boolean))];
-  const listRows = rows.filter(row => {
-    const state = getPayrollEmployeeState(row);
-    const query = searchText.trim().toLocaleLowerCase('vi-VN');
-    const group = `${row.emp?.department || row.emp?.position || ''}`.trim();
-    return (listTab === 'all' || listTab === state)
-      && (department === 'all' || group === department)
-      && (!query || `${row.emp?.name || ''} ${group}`.toLocaleLowerCase('vi-VN').includes(query));
-  });
-  const history = (periods || [])
-    .filter(period => !period.isArchived && `${period.companyId || ''}` === `${companyId || ''}` && ['LOCKED', 'ADJUSTED'].includes(`${period.status || ''}`.toUpperCase()))
-    .sort((a, b) => `${b.monthKey || ''}`.localeCompare(`${a.monthKey || ''}`));
-  const previousPeriod = history.find(period => period.monthKey === shiftPayrollMonth(monthKey, -1));
-  const previousPayable = Number(previousPeriod?.totals?.totalSalary);
-  const changePercent = canViewCompany && Number.isFinite(previousPayable) && previousPayable > 0
-    ? (summary.payable - previousPayable) * 100 / previousPayable
-    : null;
+  const selectedEmployee = selectedRow?.emp;
+  const d = selectedRow?.details || {};
+  const carry = Number(d.endingDebt) > 0;
+  const month = <MonthControl monthKey={monthKey} onChange={onMonthChange} locked={isLocked} />;
+  const history = (periods || []).filter(period => !period.isArchived && period.companyId === companyId
+    && ['LOCKED', 'ADJUSTED'].includes(String(period.status).toUpperCase()))
+    .sort((a, b) => String(b.monthKey).localeCompare(String(a.monthKey)));
+  const statusCounts = { ready: 0, carry: 0, review: 0 };
+  for (const row of rows) statusCounts[stateOf(row)]++;
   const carryoverRows = getPayrollCarryoverRows({ carryovers, rows, employees, companyId, monthKey, isLocked });
+  const canShareSlip = dataReady && selectedRow && stateOf(selectedRow) !== 'review';
+  const label = monthTitle(monthKey);
 
-  if (screen === 'carryover') return (
-    <section className="space-y-3" data-payroll-screen="carryover">
-      <div className="hd-pdf-hero hd-pdf-payroll-hero">
-        <button type="button" onClick={() => onScreenChange('overview')} className="hd-pdf-payroll-carryback inline-flex min-h-10 items-center gap-1 text-base font-bold text-slate-900"><ChevronLeft size={20} /> Ứng kỳ sau</button>
-        <MonthControl monthKey={monthKey} onChange={onMonthChange} locked={isLocked} />
-        <div className="hd-pdf-payroll-amount rounded-xl bg-white p-4 shadow-sm">
-          <p className="text-xs text-slate-500">{isLocked ? 'Đã ghi nhận chuyển kỳ' : 'Dự kiến chuyển kỳ khi chốt'}</p>
-          <p className="mt-1 text-2xl font-bold text-amber-700">{money(carryoverRows.reduce((total, item) => total + item.amount, 0))}</p>
-          <p className="mt-1 text-xs text-slate-500">{carryoverRows.length} nhân viên</p>
-        </div>
-      </div>
-      <div className="divide-y divide-slate-100 rounded-xl bg-white px-4 shadow-sm">
-        {carryoverRows.map(item => <div key={item.id} className="py-4 text-sm">
-          <div className="flex items-start justify-between gap-3"><strong className="min-w-0 text-slate-900">{item.employeeName}</strong><strong className="shrink-0 text-amber-700">{money(item.amount)}</strong></div>
-          <p className="mt-1 text-xs text-slate-500">Lương âm {getPayrollMonthRange(item.sourceMonthKey)?.label} · Áp dụng {getPayrollMonthRange(item.targetMonthKey)?.label}</p>
-          <span className={`mt-2 inline-flex rounded-full px-2 py-1 text-xs font-semibold ${item.status === 'applied' ? stateStyles.ready : item.status === 'cancelled' ? stateStyles.review : stateStyles.carry}`}>{item.status === 'applied' ? 'Đã áp dụng' : item.status === 'cancelled' ? 'Đã hủy' : item.status === 'pending_close' ? 'Chờ chốt' : 'Chưa xác nhận áp dụng'}</span>
-        </div>)}
-        {carryoverRows.length === 0 && <p className="py-6 text-center text-sm text-slate-500">Không có khoản chuyển kỳ.</p>}
-      </div>
-    </section>
-  );
+  const debtSources = (d.customerDebtSources || []).filter(source => Number(source.balance) > 0);
+  const debtBalance = Number(d.customerDebtBalance ?? d.badDebt ?? 0);
+  const printableStatus = isLocked ? 'Đã chốt' : 'Tạm tính';
+  const openRoster = state => {
+    setListTab(state);
+    setQuery('');
+    setDepartment('all');
+    onScreenChange('list');
+  };
+  const openEmployee = id => {
+    setShowAttendance(false);
+    setShareStatus('');
+    onEmployeeOpen(id);
+  };
+  const exportPayroll = () => {
+    downloadPayrollFile('bang-luong-' + monthKey + '.csv', buildPayrollCsv(rows, monthKey, isLocked), 'text/csv;charset=utf-8');
+  };
+  const shareSlip = async () => {
+    if (!canShareSlip) return;
+    const text = [
+      'PHIẾU LƯƠNG ' + monthKey + ' · ' + printableStatus,
+      selectedEmployee.name + ' · ' + departmentOf(selectedEmployee),
+      'Thu nhập: ' + money(d.grossSalary),
+      ...(d.attendanceBonus != null ? ['Thưởng chuyên cần: ' + money(d.attendanceBonus)] : []),
+      'Khấu trừ: ' + money(d.deductionTotal),
+      ...(d.insuranceDeduction != null ? ['BH người lao động đóng: ' + money(d.insuranceDeduction)] : []),
+      ...(d.personalIncomeTax != null ? ['Thuế TNCN: ' + money(d.personalIncomeTax)] : []),
+      'Thực nhận: ' + money(d.netSalary),
+      ...(carry ? ['Nợ chuyển kỳ sau: ' + money(d.endingDebt)] : []),
+    ].join('\n');
+    try {
+      await deliverShareText({ title: 'Phiếu lương ' + monthKey, text }, {
+        platform: 'web',
+        navigator: globalThis.navigator,
+        present: () => {
+          downloadPayrollFile('phieu-luong-' + monthKey + '.txt', text, 'text/plain;charset=utf-8');
+          return { status: 'saved' };
+        },
+      });
+    } catch (error) {
+      if (error?.name !== 'AbortError') setShareStatus('Chưa mở được chia sẻ phiếu lương. Vui lòng thử lại.');
+    }
+  };
 
-  if (screen === 'list') return (
-    <section className="space-y-3" data-payroll-screen="employees">
-      <div className="hd-pdf-hero hd-pdf-payroll-hero">
-        <MonthControl monthKey={monthKey} onChange={onMonthChange} locked={isLocked} />
-      </div>
-      {filterOpen && <select aria-label="Bộ phận" value={department} onChange={event => setDepartment(event.target.value)} className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm"><option value="all">Tất cả bộ phận</option>{departments.map(value => <option key={value} value={value}>{value}</option>)}</select>}
-      <div className="hd-payroll-tabs flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Tình trạng lương">
-        {[
-          ['all', 'Tất cả', summary.employeeCount], ['ready', 'Sẽ nhận đủ', summary.readyCount],
-          ['carry', 'Có ứng', summary.carryCount], ['review', 'Cần kiểm tra', summary.reviewCount]
-        ].map(([key, label, count]) => <button key={key} role="tab" aria-selected={listTab === key} onClick={() => setListTab(key)} className={`shrink-0 rounded-lg px-3 py-2 text-xs font-semibold ${listTab === key ? 'bg-blue-600 text-white' : 'bg-white text-slate-600'}`}>{label} ({count})</button>)}
-      </div>
-      <div className="divide-y divide-slate-100 rounded-xl bg-white px-3 shadow-sm">
-        {listRows.map(row => {
-          const state = getPayrollEmployeeState(row);
-          const debt = Number(row.details?.endingDebt || 0);
-          return <button type="button" key={row.emp.id} onClick={() => { setDetailTab('overview'); onEmployeeOpen(row.emp.id); }} className="hd-payroll-employee-row flex min-h-16 w-full items-center gap-3 py-3 text-left">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-100 text-sm font-bold text-blue-700">{`${row.emp?.name || '?'}`.trim().charAt(0).toLocaleUpperCase('vi-VN')}</span>
-            <span className="min-w-0 flex-1"><span className="block truncate text-sm font-bold text-slate-900">{row.emp?.name || 'Nhân viên'}</span><span className="block truncate text-xs text-slate-500">{row.emp?.position || row.emp?.department || 'Nhân sự'}</span></span>
-            <span className="min-w-0 shrink-0 text-right"><span className={`block rounded-full px-2 py-1 text-[10px] font-semibold ${stateStyles[state]}`}>{stateLabels[state]}</span><span className={`mt-1 block text-xs font-bold ${debt ? 'text-red-600' : 'text-slate-900'}`}>{debt ? `-${money(debt)}` : money(row.details?.netSalary)}</span></span>
-            <ChevronRight className="shrink-0 text-slate-400" size={16} />
-          </button>;
-        })}
-        {listRows.length === 0 && <p className="py-6 text-center text-sm text-slate-500">Không có nhân viên phù hợp.</p>}
-      </div>
-    </section>
-  );
-
-  if (screen === 'detail') {
-    if (!selectedRow) return <button type="button" onClick={() => onScreenChange('list')} className="inline-flex items-center gap-1 text-blue-700"><ChevronLeft size={18} /> Quay lại danh sách</button>;
-    const details = selectedRow.details || {};
-    const state = getPayrollEmployeeState(selectedRow);
-    const debt = Number(details.endingDebt || 0);
-    const showEvaluation = isLocked || evaluationEnabled;
-    const comparisonMax = Math.max(1, Number(details.grossSalary) || 0, Number(details.deductionTotal) || 0);
-    const allowanceTotal = Number(details.supportSalary || 0) + Number(details.responsibilitySalary || 0) + Number(details.roleSalary || 0) + Number(details.experienceSalary || 0);
-    const incomeRows = [
-      ['Lương cơ bản', details.baseSalaryCalc], ['Phụ cấp', allowanceTotal],
-      ['Hoa hồng', details.commission], ['Thưởng', details.totalBonus], ...(showEvaluation ? [['Lương đánh giá', details.evaluationBonus]] : []), ['Tăng ca', details.overtimePay],
-      ...(details.customerDebtCredit > 0 ? [['Hoàn công nợ đã khấu trừ',details.customerDebtCredit]] : [])
-    ];
-    const deductionRows = [
-      ['Tạm ứng', details.totalAdvance], ['Phạt', details.totalPenalty], ['Mua hàng công ty', details.totalEmployeePurchase],
-      ['Công nợ khách hàng', details.badDebt], ['Ứng kỳ trước đã trừ', details.openingDebtApplied]
-    ];
-    return <section className="space-y-3" data-payroll-screen="detail">
-        <div className="hd-pdf-hero grid grid-cols-2 items-stretch gap-2" data-payroll-detail-summary>
-          <MonthControl monthKey={monthKey} onChange={onMonthChange} locked={isLocked} compact />
-          <div className="hd-payroll-detail-net min-w-0 bg-white p-3"><p className="text-sm font-semibold">Tổng lương thực nhận</p><p className="mt-2 break-words text-lg font-bold">{debt ? `-${money(debt)}` : money(details.netSalary)}</p><span className={`mt-2 inline-flex rounded-full px-2 py-1 text-[10px] font-semibold ${stateStyles[state]}`}>{stateLabels[state]}</span></div>
-        </div>
-      <div className="hd-payroll-tabs flex gap-1 overflow-x-auto" role="tablist" aria-label="Chi tiết lương">{[['overview', 'Tổng quan'], ['attendance', 'Ngày công'], ['allowance', 'Phụ cấp'], ['adjustments', 'Thưởng/Phạt']].map(([key, label]) => <button role="tab" aria-selected={detailTab === key} key={key} onClick={() => setDetailTab(key)} className={`shrink-0 rounded-lg px-3 py-2 text-xs font-semibold ${detailTab === key ? 'bg-blue-600 text-white' : 'bg-white text-slate-600'}`}>{label}</button>)}</div>
-      {detailTab === 'overview' && <>
-        <div className="hd-payroll-detail-breakdown bg-white p-4"><div className="mt-3 grid grid-cols-2 divide-x divide-slate-100 border-t border-slate-100 pt-3 text-sm"><div className="min-w-0 pr-2"><p className="text-xs text-slate-500">Tổng thu nhập</p><strong className="mt-1 block break-words text-emerald-700">{money(details.grossSalary)}</strong><meter className="hd-payroll-comparison-meter" min={0} max={comparisonMax} value={Math.max(0, Number(details.grossSalary) || 0)} aria-hidden="true" /></div><div className="min-w-0 pl-2"><p className="text-xs text-slate-500">Tổng khấu trừ</p><strong className="mt-1 block break-words text-red-600">{money(details.deductionTotal)}</strong><meter className="hd-payroll-comparison-meter hd-payroll-comparison-deduction" min={0} max={comparisonMax} value={Math.max(0, Number(details.deductionTotal) || 0)} aria-hidden="true" /></div></div></div>
-        <div className="rounded-xl bg-white p-4 shadow-sm"><h3 className="mb-2 text-sm font-bold text-slate-900">Chi tiết thu nhập</h3>{incomeRows.map(([label, value]) => <div key={label} className="flex justify-between gap-3 border-b border-slate-50 py-2 text-sm"><span className="text-slate-600">{label}</span><strong className="text-right text-slate-900">{money(value)}</strong></div>)}</div>
-        <div className="rounded-xl bg-white p-4 shadow-sm"><h3 className="mb-2 text-sm font-bold text-slate-900">Chi tiết khấu trừ</h3>{deductionRows.map(([label, value]) => <div key={label} className="flex justify-between gap-3 border-b border-slate-50 py-2 text-sm"><span className="text-slate-600">{label}</span><strong className="text-right text-slate-900">{money(value)}</strong></div>)}</div>
-        {debt > 0 && <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"><p className="font-bold">Lương kỳ này còn âm</p><p className="mt-1">Chuyển sang {getPayrollMonthRange(shiftPayrollMonth(monthKey, 1))?.label}: <strong>{money(debt)}</strong></p><p className="mt-1 text-xs">Khoản chuyển kỳ được ghi khi chốt lương và chỉ trừ một lần ở kỳ kế tiếp.</p></div>}
-      </>}
-      {detailTab === 'attendance' && <div className="rounded-xl bg-white p-4 shadow-sm"><h3 className="font-bold text-slate-900">Ngày công</h3><p className="mt-1 text-2xl font-bold text-blue-700">{Number(details.workDays || 0).toLocaleString('vi-VN')}</p><div className="hd-payroll-attendance-facts"><p className="text-sm text-slate-600">Chính thức: {details.workDaysOfficial || 0}</p><p className="text-sm text-slate-600">Thử việc: {details.workDaysProbation || 0}</p><p className="text-sm text-slate-600">Tăng ca: {Number(details.approvedOvertimeHours || 0) + Number(details.automaticOvertimeHours || 0)} giờ · {money(details.overtimePay)}</p></div><p className="mt-2 text-xs text-slate-500">{(details.attendanceEntries || []).length} bản ghi từ module Chấm công.</p></div>}
-      {detailTab === 'allowance' && <div className="rounded-xl bg-white p-4 shadow-sm"><h3 className="mb-2 font-bold text-slate-900">Phụ cấp và lương bổ sung</h3><strong className="hd-payroll-allowance-total block text-2xl font-bold text-slate-900">{money(allowanceTotal)}</strong>{[['Hỗ trợ', details.supportSalary], ['Trách nhiệm', details.responsibilitySalary], ['Kiêm nhiệm', details.roleSalary], ['Kinh nghiệm', details.experienceSalary]].map(([label, value]) => <div key={label} className="flex justify-between border-b border-slate-50 py-2 text-sm"><span>{label}</span><strong>{money(value)}</strong></div>)}{(details.roleSalaryRows || []).map(row => <div key={row.id || row.position} className="flex justify-between gap-2 border-b border-slate-50 py-2 text-sm"><span>{row.position}{row.workDays != null && ` · ${row.workDays} ngày công`}</span><strong>{money(row.calculatedAmount)}</strong></div>)}</div>}
-      {detailTab === 'adjustments' && <div className="rounded-xl bg-white p-4 shadow-sm"><h3 className="mb-2 font-bold text-slate-900">Thưởng, phạt và tạm ứng</h3>{[['Thưởng', details.totalBonus], ...(showEvaluation ? [['Thưởng đánh giá', details.evaluationBonus]] : []), ['Phạt', details.totalPenalty], ['Tạm ứng', details.totalAdvance], ['Công nợ chuyển kỳ', details.endingDebt]].map(([label, value]) => <div key={label} className={`hd-payroll-adjustment-row flex justify-between border-b border-slate-50 py-2 text-sm ${label === "Công nợ chuyển kỳ" ? "hd-payroll-adjustment-carry" : ""}`}><span>{label}</span><strong>{money(value)}</strong></div>)}{onOpenAdvance && !isLocked && <button type="button" onClick={() => onOpenAdvance(selectedRow.emp.id)} className="hd-payroll-advance-cta mt-3 min-h-10 w-full rounded-lg bg-blue-600 px-3 text-sm font-semibold text-white">Tạo lệnh ứng</button>}</div>}
+  if (screen === 'policies') {
+    const departments = [...new Set(rows.map(row => departmentOf(row.emp)))];
+    return <section className="pr-screen pr-content" data-payroll-screen="policies">
+      <Card className="pr-notice" title="Chính sách theo bộ phận">
+        <p>Mức lương, công chuẩn, phụ cấp, hoa hồng và tăng ca lấy từ hồ sơ Nhân sự của từng kỳ.</p>
+      </Card>
+      {departments.map(departmentName => {
+        const members = rows.filter(row => departmentOf(row.emp) === departmentName);
+        return <Card key={departmentName} title={departmentName}>
+          <small>{members.length} người · {members.filter(row => missing.has(row.emp.id)).length} cần rà soát</small>
+          {members.map(row => <div className="pr-policy-row" key={row.emp.id}>
+            <div><strong>{row.emp.name}</strong><small>Lương cơ bản {money(row.emp.basicSalary)} · {row.emp.salaryMonthDays ? row.emp.salaryMonthDays + ' công chuẩn' : 'Công theo lịch tháng'}</small></div>
+            {onOpenEmployeePolicy && <button type="button" className="pr-button pr-secondary" onClick={() => onOpenEmployeePolicy(row.emp.id)}>Hồ sơ</button>}
+          </div>)}
+        </Card>;
+      })}
+      {departments.length === 0 && <Card>Chưa có nhân sự trong bảng lương kỳ này.</Card>}
     </section>;
   }
 
-  if (screen === 'history') return <section className="space-y-3" data-payroll-screen="history"><button type="button" onClick={() => onScreenChange('overview')} className="inline-flex min-h-10 items-center gap-1 text-base font-bold text-slate-900"><ChevronLeft size={20} /> Lịch sử chốt lương</button><div className="divide-y divide-slate-100 rounded-xl bg-white px-4 shadow-sm">{history.map(period => <button key={period.id} type="button" onClick={() => { onMonthChange(period.monthKey); onScreenChange('overview'); }} className="flex min-h-20 w-full items-center gap-3 py-3 text-left"><span className="flex h-10 w-10 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700"><LockKeyhole size={18} /></span><span className="min-w-0 flex-1"><strong className="block text-sm text-slate-900">{getPayrollMonthRange(period.monthKey)?.label || period.monthKey}</strong><span className="block text-xs text-slate-500">{closedAtLabel(period)} · {period.lockedByName || 'Hệ thống'}</span><span className="block text-xs text-slate-500">{period.employeeCount || 0} nhân viên · Chuyển kỳ {money(period.totalEndingDebt)}</span></span><span className="shrink-0 text-right text-xs font-bold text-blue-700">{money(period.totals?.totalSalary)}<ChevronRight className="ml-auto text-slate-400" size={16} /></span></button>)}{history.length === 0 && <p className="py-6 text-center text-sm text-slate-500">Chưa có kỳ lương đã chốt.</p>}</div></section>;
+  if (screen === 'carryover' || screen === 'history') return <section className="pr-screen" data-payroll-screen={screen}>
+    {month}<div className="pr-content">
+      {screen === 'carryover' ? <>
+        <Card title="Nợ chuyển kỳ sau"><strong className="pr-key-value">{money(carryoverRows.reduce((sum, item) => sum + item.amount, 0))}</strong></Card>
+        <Card><Lines rows={carryoverRows.map(item => [item.employeeName, money(item.amount), (item.persisted ? 'Áp dụng ' : 'Dự kiến áp dụng ') + monthTitle(item.targetMonthKey)])} />{carryoverRows.length === 0 && 'Không có khoản chuyển kỳ.'}</Card>
+      </> : <Card title="Lịch sử chốt lương">
+        {history.map(period => <button type="button" className="pr-history-row" key={period.id} onClick={() => { onMonthChange(period.monthKey); onScreenChange('overview'); }}>
+          <span><strong>{monthTitle(period.monthKey)}</strong><small>{period.employeeCount || 0} nhân viên · Đã chốt</small></span><strong>{money(period.totals?.totalSalary)}</strong><ChevronRight size={16} />
+        </button>)}
+        {history.length === 0 && 'Chưa có kỳ lương đã chốt.'}
+      </Card>}
+    </div>
+  </section>;
 
-  return <section className="space-y-3" data-payroll-screen="overview">
-    <div className="hd-pdf-hero hd-pdf-payroll-hero">
-      <MonthControl monthKey={monthKey} onChange={onMonthChange} locked={isLocked} />
-      <div className="rounded-xl bg-gradient-to-br from-blue-500 to-blue-700 p-3 text-white shadow-md" data-payroll-total>
-        <div className="flex min-h-7 items-center gap-2">
-          <Wallet className="shrink-0 text-blue-100" size={20} aria-hidden="true" />
-          <p className="shrink-0 text-sm font-medium text-blue-100">{canViewCompany ? 'Tổng lương' : 'Lương thực nhận'}</p>
-          <p className="min-w-0 flex-1 whitespace-nowrap text-right font-bold tabular-nums" style={{ fontSize: totalPayLabel.length > 17 ? '0.75rem' : totalPayLabel.length > 13 ? '0.875rem' : '1.125rem' }}>{totalPayLabel}</p>
-        </div>
-        {changePercent !== null && <p className="mt-1 text-xs font-semibold text-white">{changePercent >= 0 ? '+' : ''}{changePercent.toFixed(1)}% so với tháng trước</p>}
+  if (screen === 'list') {
+    const departments = [...new Set(rows.map(row => departmentOf(row.emp)))];
+    const search = normalizeSearch(query);
+    const filtered = rows.filter(row => (listTab === 'all' || stateOf(row) === listTab)
+      && (department === 'all' || departmentOf(row.emp) === department)
+      && (!search || normalizeSearch(row.emp?.name + ' ' + departmentOf(row.emp)).includes(search)));
+    return <section className="pr-screen" data-payroll-screen="employees">
+      <div className="pr-roster-tools">
+        <label className="pr-search"><Search size={17} /><input type="search" data-hd-search-input="true" aria-label="Tìm tên hoặc bộ phận" placeholder="Tìm tên hoặc bộ phận" value={query} onChange={e => setQuery(e.target.value)} /></label>
+        {filterOpen && <select aria-label="Bộ phận" value={department} onChange={e => setDepartment(e.target.value)}><option value="all">Tất cả bộ phận</option>{departments.map(item => <option key={item}>{item}</option>)}</select>}
+        <div className="pr-tabs" role="tablist" aria-label="Tình trạng lương">{['all', 'ready', 'carry', 'review'].map(key =>
+          <button type="button" key={key} role="tab" aria-selected={key === listTab} onClick={() => setListTab(key)}>{key === 'all' ? 'Tất cả' : stateShort[key]} {key === 'all' ? rows.length : statusCounts[key]}</button>
+        )}</div>
       </div>
+      <div className="pr-content">
+        {stateOrder.map(state => {
+          const members = filtered.filter(row => stateOf(row) === state);
+          return members.length > 0 && <section key={state}><h3 className="pr-group-label" data-tone={state}>{stateLabels[state]} ({members.length})</h3>
+            <Card className="pr-employee-list">{members.map(row =>
+              <button type="button" className="pr-employee-row" key={row.emp.id} onClick={() => openEmployee(row.emp.id)}>
+                <span className="pr-avatar" aria-hidden="true">{initials(row.emp.name)}</span>
+                <span><strong>{row.emp.name}</strong><small>{departmentOf(row.emp)}</small></span>
+                <span data-tone={state}><strong>{state === 'carry' ? '−' + money(row.details.endingDebt) : money(row.details.netSalary)}</strong>
+                  {state !== 'ready' && <small>{state === 'carry' ? 'Nợ chuyển kỳ sau' : 'Cần kiểm tra'}</small>}</span>
+              </button>
+            )}</Card>
+          </section>;
+        })}
+        <p className="pr-list-count">{filtered.length ? 'Đang hiện ' + filtered.length + ' / ' + rows.length + ' nhân viên' : 'Không có nhân viên phù hợp.'}</p>
+      </div>
+      <Footer><div className="pr-footer-total"><small>Tổng thực trả</small><strong>{money(summary.payable)}</strong></div>
+        {onOpenSettlements && <button type="button" className="pr-button pr-primary" onClick={onOpenSettlements}>Chi lương</button>}
+      </Footer>
+    </section>;
+  }
+
+  if (screen === 'debtLedger' && selectedRow) return <section className="pr-screen pr-content" data-payroll-screen="debt-ledger">
+    <Tiles items={[['Phát sinh khấu trừ', money(d.badDebt)], ['Đã hoàn lại', money(d.customerDebtCredit), 'ready'], ['Công nợ phụ trách', money(debtBalance), 'carry']]} />
+    <Card title="Công nợ theo khách hàng">
+      <Lines rows={debtSources.map(source => [source.customerName || source.customerId, money(source.balance)])} />
+      {!debtSources.length && <p>Kỳ này chưa có chi tiết công nợ theo khách hàng.</p>}
+    </Card>
+    <Card title="Đối chiếu theo kỳ"><Lines rows={[
+      ['Công nợ kỳ trước', money(d.previousCustomerDebtBalance), d.customerDebtSourcePeriodId ? 'Theo kỳ đã chốt' : undefined],
+      ['Phát sinh kỳ này', money(d.badDebt)],
+      ['Đã hoàn do khách trả', money(d.customerDebtCredit)],
+      ['Nợ lương chuyển kỳ sau', money(d.endingDebt)],
+    ]} /></Card>
+    <Card className="pr-notice"><p>Số đã hoàn và số chuyển kỳ lấy từ kết quả đối chiếu của bảng lương. Chi tiết hiển thị theo khách hàng.</p></Card>
+    <Footer><button type="button" className="pr-button pr-secondary" onClick={() => onScreenChange('detail')}>Về phiếu lương</button>
+      <button type="button" className="pr-button pr-primary" disabled={!canShareSlip} onClick={() => downloadPayrollFile('doi-chieu-cong-no-' + monthKey + '.csv', buildPayrollCsv([selectedRow], monthKey, isLocked), 'text/csv;charset=utf-8')}>Xuất đối chiếu</button></Footer>
+  </section>;
+
+  if (screen === 'detail' && selectedRow) {
+    const state = stateOf(selectedRow);
+    const attendance = (d.attendanceEntries || []).filter(entry => entry.isPrimaryRole !== false);
+    const overtime = Number(d.approvedOvertimeHours || 0) + Number(d.automaticOvertimeHours || 0);
+    const lateDays = attendance.filter(entry => Number(entry.lateMinutes) > 0).length;
+    const leaveDays = attendance.filter(entry => entry.status === 'leave' || entry.status === 'paid_leave').length;
+    const earnedIncome = getPayrollEarnedIncome(d);
+    const incomeRows = [
+      ['Lương cơ bản', money(d.baseSalaryCalc), selectedEmployee.basicSalary ? money(selectedEmployee.basicSalary) + ' · ' + count(d.workDays) + ' công' : undefined],
+      ['Phụ cấp cố định', money(d.supportSalary)], ['Lương trách nhiệm', money(d.responsibilitySalary)],
+      ...(d.roleSalary ? [['Lương kiêm nhiệm', money(d.roleSalary)]] : []),
+      ['Lương kinh nghiệm', money(d.experienceSalary), d.expMonths ? 'Thâm niên ' + d.expMonths + ' tháng' : undefined],
+      ['Tăng ca · Thưởng · Hoa hồng', money(Number(d.overtimePay || 0) + Number(d.totalBonus || 0) + Number(d.commission || 0) + Number(d.tieredBonus || 0) + Number(d.evaluationBonus || 0))],
+      ...(d.attendanceBonus != null ? [['Thưởng chuyên cần', money(d.attendanceBonus)]] : []),
+      ...(d.customerDebtCredit > 0 ? [['Hoàn công nợ đã khấu trừ', money(d.customerDebtCredit)]] : []),
+      ['Cộng thu nhập', money(d.grossSalary), undefined, 'ready'],
+    ];
+    const deductionRows = [
+      ['Tạm ứng', money(d.totalAdvance)], ['Bảo hiểm (BHXH, BHYT, BHTN)', d.insuranceDeduction == null ? 'Chưa ghi nhận' : money(d.insuranceDeduction),
+        d.socialInsurance != null ? ['BHXH ' + money(d.socialInsurance), 'BHYT ' + money(d.healthInsurance), 'BHTN ' + money(d.unemploymentInsurance)].join(' · ') : undefined],
+      ['Thuế TNCN', d.personalIncomeTax == null ? 'Chưa ghi nhận' : money(d.personalIncomeTax)],
+      ...(d.totalPenalty ? [['Phạt', money(d.totalPenalty)]] : []),
+      ...(d.totalEmployeePurchase ? [['Mua hàng công ty', money(d.totalEmployeePurchase)]] : []),
+      ...(d.openingDebtApplied ? [['Nợ kỳ trước đã trừ', money(d.openingDebtApplied)]] : []),
+      ['Cộng khấu trừ', money(d.deductionTotal), undefined, 'review'],
+    ];
+    const bankNumber = String(selectedEmployee.salaryBankAccountNumber || '').replace(/\D/g, '');
+    return <section className="pr-screen" data-payroll-screen="detail">
+      {!carry && month}
+      <div className="pr-content">
+        {d.payrollSupplementReady === false && <Card className="pr-notice" title="Cần đối chiếu trước khi chi lương"><p>{d.payrollSupplementMessage}</p></Card>}
+        <Card><div className="pr-balance">
+          <div><small>Thực nhận</small><strong className="pr-key-value">{money(d.netSalary)}</strong></div>
+          <span className="pr-pill" data-tone={state}>{state === 'ready' ? 'Nhận đủ' : stateLabels[state]}</span>
+        </div>
+        <Tiles items={carry ? [['Lương + hoa hồng', money(earnedIncome), 'ready'], ['Công nợ phụ trách', money(debtBalance), 'carry']]
+          : [['Thu nhập', money(d.grossSalary), 'ready'], ['Khấu trừ', money(d.deductionTotal), 'review']]} /></Card>
+
+        {carry ? <>
+          <Card title="Công nợ khách phụ trách">
+            <Lines rows={[...debtSources.map(source => [source.customerName || source.customerId, money(source.balance)]), ['Công nợ phụ trách', money(debtBalance), undefined, 'carry']]} />
+            <button type="button" className="pr-button pr-secondary pr-wide" onClick={() => onScreenChange('debtLedger')}>Xem sổ cấn trừ <ChevronRight size={16} /></button>
+          </Card>
+          <Card title="Đối trừ tháng này" className="pr-card-outline"><Lines rows={[
+            ['Phát sinh công nợ kỳ này', money(d.badDebt)],
+            ['Nợ kỳ trước đã trừ', money(d.openingDebtApplied)],
+            ['Hoàn lại khoản đã trừ', money(d.customerDebtCredit)],
+            ...(d.insuranceDeduction != null ? [['BH người lao động đóng', money(d.insuranceDeduction)], ['Thuế TNCN', money(d.personalIncomeTax)]] : []),
+            ['Còn thiếu, chuyển sang ' + shiftPayrollMonth(monthKey, 1), money(d.endingDebt), undefined, 'carry'],
+          ]} /></Card>
+        </> : <>
+          <Card title="Ngày công" action={<button type="button" className="pr-text-button" aria-expanded={showAttendance} onClick={() => setShowAttendance(value => !value)}>Bảng chấm công</button>}>
+            <Tiles items={[[ 'Công', count(d.workDays)], ['Đi muộn', count(lateDays)], ['Tăng ca', count(overtime) + 'h'], ['Nghỉ phép', count(leaveDays)]]} />
+            {showAttendance && (attendance.length ? <Lines rows={attendance.map(entry => [entry.date + (entry.workRole ? ' · ' + entry.workRole : ''), entry.checkIn && entry.checkOut ? entry.checkIn + ' – ' + entry.checkOut : entry.status === 'late' ? 'Đi muộn' : entry.status === 'present' ? 'Có mặt' : 'Thiếu giờ chấm'])} /> : <p>Chưa có bản ghi chấm công kỳ này.</p>)}
+          </Card>
+          <Card title="Thu nhập"><Lines rows={incomeRows} />
+            {(d.roleSalaryRows || []).map(role => <small key={role.id || role.position}>{role.position} · {role.workDays || 0} ngày công · {money(role.calculatedAmount)}</small>)}
+          </Card>
+          <Card title="Khấu trừ" action={onOpenEmployeeDeductions && <button type="button" className="pr-text-button" onClick={() => onOpenEmployeeDeductions(selectedEmployee.id)}>Hồ sơ BH·Thuế</button>}>
+            <Lines rows={[...deductionRows.slice(0, -1), ...(d.badDebt ? [['Công nợ khách hàng', money(d.badDebt)]] : []), deductionRows.at(-1)]} />
+          </Card>
+        </>}
+        {!isLocked && bankNumber && <Card><div className="pr-bank"><span className="pr-avatar">{selectedEmployee.salaryBankId || 'NH'}</span><span><strong>{selectedEmployee.salaryBankName || selectedEmployee.salaryBankId || 'Ngân hàng'} •••• {bankNumber.slice(-3)}</strong><small>Tài khoản nhận lương</small></span></div></Card>}
+        {!isLocked && onOpenAdvance && <button type="button" className="pr-text-button" onClick={() => onOpenAdvance(selectedEmployee.id)}>Tạo lệnh ứng</button>}
+        {onOpenEmployeePolicy && <button type="button" className="pr-text-button" onClick={() => onOpenEmployeePolicy(selectedEmployee.id)}>Mở cấu hình lương trong Nhân sự</button>}
+        {shareStatus && <p role="status">{shareStatus}</p>}
+      </div>
+      <Footer><button type="button" className="pr-button pr-secondary" disabled={!canShareSlip} onClick={shareSlip}>Gửi phiếu lương</button>
+        {carry ? <button type="button" className="pr-button pr-primary" onClick={() => onScreenChange('debtLedger')}>Xem đối trừ</button>
+          : onOpenSettlements && <button type="button" className="pr-button pr-primary" onClick={onOpenSettlements}>Đối soát chi lương</button>}
+      </Footer>
+    </section>;
+  }
+
+  return <section className="pr-screen" data-payroll-screen="overview">
+    {month}<div className="pr-content">
+      <Card><small>{canViewCompany ? 'Tổng thực trả kỳ này' : 'Thực nhận kỳ này'}</small><strong className="pr-key-value">{money(summary.payable)}</strong>
+        {rows.some(row => row.details?.payrollSupplementReady === false) && <small>Cần đối chiếu BH, thuế hoặc chuyên cần trước khi chốt.</small>}
+        <Tiles items={[[ 'Thu nhập', count(summary.grossIncome), 'ready'], ['Khấu trừ', count(summary.totalDeductions), 'review'], ['Nhân viên', summary.employeeCount + ' người']]} />
+      </Card>
+      <Card title="Tiến độ kỳ lương"><div className="pr-progress-steps">
+        {['Chấm công', 'Kiểm tra', 'Chốt', 'Chi trả'].map((step, index) => <div key={step} data-current={index === (isLocked ? 3 : attendanceReady ? 1 : 0) || undefined} data-complete={index < (isLocked ? 3 : attendanceReady ? 1 : 0) || undefined}>
+          <span>{index < (isLocked ? 3 : attendanceReady ? 1 : 0) ? <Check size={15} /> : index + 1}</span><small>{step}</small>
+        </div>)}
+      </div></Card>
+      {canManage && <button type="button" className="pr-card pr-policy-link" onClick={() => onScreenChange('policies')}>
+        <span className="pr-avatar"><FileText size={18} /></span><span><strong>Chính sách lương</strong><small>Theo hồ sơ từng bộ phận</small></span><ChevronRight size={17} />
+      </button>}
+      <Card title="Tình trạng nhân viên" action={<button type="button" className="pr-text-button" onClick={() => openRoster('all')}>Xem cả {rows.length} <ChevronRight size={14} /></button>}>
+        <div className="pr-status-bar" aria-hidden="true">{['ready', 'carry', 'review'].map(state => <span key={state} data-tone={state} style={{ flexGrow: statusCounts[state] }} />)}</div>
+        {['ready', 'carry', 'review'].map(state => <button type="button" key={state} className="pr-status-row" onClick={() => openRoster(state)}>
+          <span data-tone={state} className="pr-dot" /><span>{stateLabels[state]}</span><strong>{statusCounts[state]}</strong>
+        </button>)}
+      </Card>
+      <Card title="Chi tiết các khoản">
+        <h4 className="pr-section-tag">Thu nhập</h4>
+        <Lines rows={[[ 'Lương cơ bản', money(summary.baseSalary)], ['Phụ cấp & kinh nghiệm', money(summary.allowances)],
+          ['Tăng ca', money(summary.overtime)], ['Thưởng', money(summary.bonus)], ...(summary.attendanceBonus ? [['Thưởng chuyên cần', money(summary.attendanceBonus)]] : []), ...(summary.commission ? [['Hoa hồng', money(summary.commission)]] : []),
+          ...(summary.debtCredits ? [['Hoàn công nợ đã khấu trừ', money(summary.debtCredits)]] : [])]} />
+        <h4 className="pr-section-tag" data-tone="review">Khấu trừ</h4>
+        <Lines rows={[[ 'Bảo hiểm (BHXH, BHYT, BHTN)', summary.insuranceRecorded ? money(summary.insurance) : 'Chưa ghi nhận'],
+          ['Thuế TNCN', summary.taxRecorded ? money(summary.tax) : 'Chưa ghi nhận'],
+          ['Tạm ứng trong kỳ', money(summary.totalAdvance)], ['Nợ kỳ trước đã trừ', money(summary.openingDebtApplied)],
+          ...(summary.otherDeductions ? [['Khấu trừ khác', money(summary.otherDeductions)]] : [])]} />
+      </Card>
+      {summary.carryForward > 0 && <button type="button" className="pr-card pr-carry-link" onClick={() => onScreenChange('carryover')}><span>Xem nợ chuyển kỳ sau</span><strong>{money(summary.carryForward)}</strong><ChevronRight size={16} /></button>}
+      {previousPeriodNotice}
+      {policyNotice}
+      {canManage && history.length > 0 && <button type="button" className="pr-text-button" onClick={() => onScreenChange('history')}>Lịch sử chốt lương <ChevronDown size={15} /></button>}
     </div>
-    {previousPeriodNotice}
-    {policyNotice}
-    <div className="rounded-xl bg-white p-4 shadow-sm"><h3 className="mb-2 text-sm font-bold text-slate-900">Tình trạng lương tháng này</h3>{[['ready', summary.readyCount, CheckCircle2], ['carry', summary.carryCount, Clock3], ['review', summary.reviewCount, AlertTriangle]].map(([state, count, Icon]) => <button key={state} type="button" onClick={() => { setListTab(state); onScreenChange('list'); }} className="flex min-h-12 w-full items-center gap-3 border-b border-slate-100 text-left last:border-0"><span className={`flex h-7 w-7 items-center justify-center rounded-full ${stateStyles[state]}`}><Icon size={16} /></span><span className="min-w-0 flex-1 text-xs text-slate-700"><strong className="block text-slate-900">{stateLabels[state]}</strong>{count} nhân viên</span><span className="text-xs font-bold text-slate-500">{summary.employeeCount ? (count * 100 / summary.employeeCount).toFixed(1) : '0.0'}%</span></button>)}</div>
-    {summary.carryForward > 0 && <button type="button" onClick={() => onScreenChange('carryover')} className="flex w-full items-center justify-between rounded-xl border border-amber-200 bg-amber-50 p-3 text-left text-sm font-semibold text-amber-900"><span>Cần chuyển kỳ sau ({summary.carryCount})</span><strong>{money(summary.carryForward)}</strong></button>}
-    <button type="button" onClick={() => { setListTab('all'); onScreenChange('list'); }} className="flex min-h-11 w-full items-center justify-between rounded-xl border border-blue-100 bg-white px-4 text-sm font-semibold text-blue-700">Danh sách nhân viên <ArrowRight size={18} /></button>
-    <h3 className="hd-template-section-caption">Các khoản trong kỳ</h3>
-    <div className="grid grid-cols-2 gap-2">
-      <Metric icon={UsersRound} label="Tổng nhân viên" value={summary.employeeCount} />
-      <Metric icon={CalendarDays} label="Tổng ngày công" value={Number(summary.workDays).toLocaleString('vi-VN')} tone="green" />
-      <Metric icon={Wallet} label="Tổng lương cơ bản" value={money(summary.baseSalary)} tone="violet" />
-      <Metric icon={ShieldCheck} label="Tổng phụ cấp" value={money(summary.allowances)} tone="blue" />
-      <Metric icon={Gift} label="Tổng thưởng" value={money(summary.bonus)} tone="orange" />
-      <Metric icon={AlertTriangle} label="Tổng phạt" value={money(summary.penalty)} tone="red" />
-      <Metric icon={Banknote} label="Tổng ứng" value={money(summary.totalAdvance)} tone="orange" />
-      <Metric icon={Wallet} label="Tổng khấu trừ" value={money(summary.totalDeductions)} tone="red" />
-    </div>
-    {canManage && <div className="hd-template-sticky-actions hd-payroll-close-actions">
-      {isLocked ? (
-        <p className="text-center text-sm font-semibold text-emerald-700">
-          Đã chốt ngày {lockedPeriod?.lockedAt ? new Date(lockedPeriod.lockedAt).toLocaleDateString('vi-VN') : closeDateLabel}
-        </p>
-      ) : <>
-        <button type="button" disabled={!canClose} onClick={onCloseRequest}
-          className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 text-sm font-bold text-white disabled:cursor-not-allowed disabled:bg-blue-300">
-          <LockKeyhole size={17} aria-hidden="true" /> Chốt lương {range?.label.toLocaleLowerCase('vi-VN')}
-        </button>
-        <p className="text-center text-xs text-slate-500">Có thể chốt từ ngày cuối tháng ({closeDateLabel})</p>
-      </>}
-    </div>}
+    {canManage && <Footer note={isLocked ? 'Đã khóa số liệu kỳ này' : 'Chốt từ ' + closeDateLabel + ' · Kiểm tra trước khi khóa'}>
+      <button type="button" className="pr-button pr-secondary" disabled={!dataReady || rows.length === 0} onClick={exportPayroll}><ArrowDownToLine size={16} />Xuất file</button>
+      {isLocked ? (onOpenSettlements && <button type="button" className="pr-button pr-primary" onClick={onOpenSettlements}>Chi lương</button>)
+        : <button type="button" disabled={!canReviewClose} className="pr-button pr-primary" onClick={onCloseRequest}><LockKeyhole size={16} />Kiểm tra &amp; chốt</button>}
+    </Footer>}
   </section>;
 }

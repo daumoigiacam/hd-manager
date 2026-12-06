@@ -1,3 +1,5 @@
+import { attendanceCashBonus } from '../../utils/payrollSupplements.js';
+
 const numberFormatter = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 });
 export const profileNumber = value => numberFormatter.format(value);
 export const profileMoney = value => `${profileNumber(Math.round(value || 0))} đ`;
@@ -44,12 +46,19 @@ export function normalizeEmployeeProfileDetails(value = {}) {
     leaveSeniorityDays: number(value.leaveSeniorityDays, 30),
     carryOverLeave: value.carryOverLeave === true,
     attendanceBonus: number(value.attendanceBonus),
+    attendanceRequiredDays: number(value.attendanceRequiredDays, 31),
     bonusReductions: rows(value.bonusReductions, row => ({ id: text(row.id, 80), minutes: number(row.minutes, 1440), amount: number(row.amount) })).filter(row => row.minutes > 0 && row.amount > 0),
     insuranceEnabled: value.insuranceEnabled === true,
     insuranceNumber: digits(value.insuranceNumber, 10),
     insuranceBase: number(value.insuranceBase),
+    insuranceRegion: choice(value.insuranceRegion, ['1', '2', '3', '4']),
+    insurancePauseMonth: /^\d{4}-(0[1-9]|1[0-2])$/.test(value.insurancePauseMonth) ? value.insurancePauseMonth : '',
     taxNumber: digits(value.taxNumber, 13),
     taxMethod: choice(value.taxMethod, ['progressive', 'flat10', 'exempt'], 'progressive'),
+    payrollEffectiveMonth: /^\d{4}-(0[1-9]|1[0-2])$/.test(value.payrollEffectiveMonth) ? value.payrollEffectiveMonth : '',
+    payrollPersonalDeduction: value.payrollPersonalDeduction !== false,
+    payrollExemptConfirmed: value.payrollExemptConfirmed === true,
+    payrollSinglePayment: value.payrollSinglePayment === true,
     dependents: rows(value.dependents, row => ({ id: text(row.id, 80), name: text(row.name), from: date(row.from), to: date(row.to) })).filter(row => row.name),
   };
 }
@@ -103,10 +112,7 @@ export function licenseExpiryLabel(expiry, today) {
 }
 
 export function estimateAttendanceBonus(details, monthlyLateMinutes) {
-  const bonus = Number(details.attendanceBonus) || 0;
-  const tiers = normalizeEmployeeProfileDetails(details).bonusReductions.sort((left, right) => right.minutes - left.minutes);
-  const reduction = monthlyLateMinutes.reduce((sum, minutes) => sum + (tiers.find(tier => minutes >= tier.minutes)?.amount || 0), 0);
-  return Math.max(0, bonus - reduction);
+  return attendanceCashBonus(details.attendanceBonus, normalizeEmployeeProfileDetails(details).bonusReductions, monthlyLateMinutes);
 }
 
 export function profileShiftMinutes(start, end) {

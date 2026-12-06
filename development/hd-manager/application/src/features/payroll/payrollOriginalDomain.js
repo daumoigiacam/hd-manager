@@ -15,13 +15,15 @@ import {getEmployeePayrollOpeningDebt} from "../../utils/payrollDebtCarryover.js
 
 import {isEmployeeSalesPosition} from "./payrollOriginalShared.js";
 
-import {applyPayrollOpeningDebtToSalaryDetails} from "../../utils/payrollDebtCarryover.js";
-
-import {applyEvaluationBonusToSalaryDetails} from "../../utils/payrollEvaluationBonus.js";
-
 import {applyPayrollCustomerDebtReconciliation} from "../../utils/payrollCustomerDebt.js";
 
 import {payrollCustomerDebtBasis} from "../../utils/payrollCustomerDebt.js";
+
+import {applyEvaluationBonusToSalaryDetails} from "../../utils/payrollEvaluationBonus.js";
+
+import {applyPayrollSupplements} from "../../utils/payrollSupplements.js";
+
+import {applyPayrollOpeningDebtToSalaryDetails} from "../../utils/payrollDebtCarryover.js";
 
 import {normalizeEmployeePosition} from "./payrollOriginalShared.js";
 
@@ -1983,7 +1985,7 @@ const buildPayrollViewProjectionSteps = function* ({
   isPayrollLocked, currentMonth, employeeReviews, orders, deliveryReports,
   complaintsLoaded, customerComplaints, payrollCompanyId, attendance, attendanceLoaded,
   currentCompany, employees, visibleSalaryEmployees, payrollDebtCarryovers,
-  payrollPolicyEmployees, financials, performance, customers, payments, holidays, payrollPeriods = []
+  payrollPolicyEmployees, financials, performance, customers, payments, holidays, payrollPeriods = [], payrollSupplementPolicies = {}
 }) {
   if (isPayrollLocked) return EMPTY_PAYROLL_VIEW;
   // Prepare the complete month off the render stack, with the legacy predicates.
@@ -2054,9 +2056,10 @@ const buildPayrollViewProjectionSteps = function* ({
   for (const emp of payrollPolicyEmployees || []) {
     const base=buildSalaryDetails(emp.id,payrollPolicyEmployees,attendance,financials,performance,customers,orders,payments,holidays,currentMonth,{customerDebtByRecord});
     if (base) base.customerDebtSources=customerDebtSourcesByEmployee.get(emp.id) || [];
-    detailsByEmployee.set(emp.id,applyPayrollOpeningDebtToSalaryDetails(
-      applyEvaluationBonusToSalaryDetails(applyPayrollCustomerDebtReconciliation(base,payrollCustomerDebtBasis(payrollPeriods,payrollCompanyId,currentMonth,emp.id)),evaluations.get(emp.id)),openingDebt.get(emp.id) || 0
-    ));
+    const reconciled = applyPayrollCustomerDebtReconciliation(base,payrollCustomerDebtBasis(payrollPeriods,payrollCompanyId,currentMonth,emp.id));
+    const withEvaluation = applyEvaluationBonusToSalaryDetails(reconciled, evaluations.get(emp.id));
+    const withSupplements = applyPayrollSupplements(withEvaluation, emp, currentMonth, payrollSupplementPolicies[emp.id], attendanceLoaded);
+    detailsByEmployee.set(emp.id, applyPayrollOpeningDebtToSalaryDetails(withSupplements, openingDebt.get(emp.id) || 0));
     yield;
   }
   const rows=[];

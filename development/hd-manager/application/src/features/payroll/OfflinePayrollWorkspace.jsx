@@ -41,7 +41,8 @@ export default function OfflinePayrollWorkspace({runtime,onClose,onOpenAdvance})
   return mapPayrollSnapshotsToRows(applyPayrollAdjustmentsToSnapshots(snapshots,value.sources.payrollAdjustments.filter(a=>a.periodId===period.id&&!a.isArchived)));
  },[period,value]);
  const rows=period?lockedRows:projection.value?.rows,canManage=!!actor&&payrollManager(actor,actor),safe=!!current&&authority&&!loading&&!error&&repository?.ready&&!!rows&&(!period?!projection.pending&&!projection.error:true);
- const canLock=safe&&canManage&&!period&&runtime.capabilities.includes('payroll.lock')&&canLockPayrollPeriodAtDate(month,getVietnamPayrollDateKey())&&rows.length>0;
+ const supplementsPending=!period&&rows?.some(row=>row.details?.payrollSupplementReady===false);
+ const canLock=safe&&canManage&&!period&&!supplementsPending&&runtime.capabilities.includes('payroll.lock')&&canLockPayrollPeriodAtDate(month,getVietnamPayrollDateKey())&&rows.length>0;
  function closeForm(){const draft=formRef.current;if(!draft)return false;if(draft.busy)return true;if(!draft.submitted&&!window.confirm('Đóng bản nháp lương? Ý định đã vào hàng chờ vẫn được giữ.'))return true;setForm(null);return true;}
  useAppScreenBack(()=>{if(closeForm())return true;if(screen!=='overview'){setScreen('overview');return true;}onClose();return true;});
  const changeMonth=next=>{if(formRef.current){setError('Đóng hoặc giữ bản nháp hiện tại trước khi đổi tháng.');return;}setMonth(next);setScreen('overview');setEmployeeId('');setReviewedConflict(null);};
@@ -73,6 +74,7 @@ export default function OfflinePayrollWorkspace({runtime,onClose,onOpenAdvance})
  return <section className="space-y-3" aria-label="Chốt và điều chỉnh lương SQLite">
   <header className="flex flex-wrap items-center gap-2"><button type="button" onClick={()=>{if(!closeForm())onClose();}}>Nhân sự</button><strong>Bảng lương · Development</strong><button type="button" disabled={!repository||!!form} onClick={()=>setEpoch(n=>n+1)}>Nạp lại nguồn hoàn tất</button><button type="button" disabled={!repository} onClick={loadQueue}>Hàng chờ lương</button></header>
   <p className="text-sm">Giữ công thức và toàn bộ nguồn gốc. Ý định lưu trên thiết bị chưa phải kỳ lương đã chốt. Chốt kỳ không tạo phiếu chi hoặc thanh toán lương.</p>
+  {supplementsPending&&<p role="status">Mở Bảng lương có kết nối để đối chiếu bảo hiểm, thuế và chuyên cần cho kỳ này.</p>}
   {ownsInput&&<p className="text-xs">Nguồn hoàn tất {value.checkpoint.generation} · seq {value.checkpoint.seq}. {!current?'Đang giữ bản hoàn tất trước; thao tác mới chờ đối chiếu nguồn.':''}</p>}
   {(!repository||loading)&&<p role="status">Đang đọc đủ nguồn lương từ SQLite…</p>}{error&&<p role="alert">{error}</p>}{projection.error&&<p role="alert">{projection.error.message}</p>}
   {period&&!lockedRows&&<p role="alert">Kỳ lương thiếu snapshot/chính sách toàn vẹn. Không suy kết quả lịch sử hoặc cho phép điều chỉnh.</p>}

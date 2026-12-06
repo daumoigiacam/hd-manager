@@ -2079,10 +2079,24 @@ const finalizePayrollAutoLockPlan = async ({ appId, planId }) => {
 
     const employeeQuerySnapshot = await transaction.get(employeesRef.where('companyId', '==', companyId));
     const adjustmentQuerySnapshot = await transaction.get(adjustmentsRef.where('periodId', '==', periodId));
-    const activeEmployeeIds = employeeQuerySnapshot.docs
+    const activeEmployees = employeeQuerySnapshot.docs
       .map(snapshot => ({ id: snapshot.id, ...(snapshot.data() || {}) }))
-      .filter(isPayrollEmployeeIncluded)
-      .map(employee => employee.id);
+      .filter(isPayrollEmployeeIncluded);
+    const activeEmployeeIds = activeEmployees.map(employee => employee.id);
+    const stagedByEmployee = new Map(stagedSnapshotRecords.map(snapshot => [snapshot.employeeId, snapshot.salaryDetails]));
+    const hasStaleSupplements = activeEmployees.some(employee => {
+      const start = employee.payrollSupplementStartMonth;
+      if (!start || start > monthKey) return false;
+      const salary = stagedByEmployee.get(employee.id);
+      return salary?.payrollSupplementReady !== true || salary.payrollSupplementRevision !== employee.payrollSupplementRevision;
+    });
+    if (hasStaleSupplements) {
+      const blockers = ['payrollSupplement.reconciliation_required'];
+      transaction.set(planRef, { status: PAYROLL_AUTO_LOCK_PLAN_STATUS.NEEDS_REVIEW,
+        reviewReason: 'payroll_supplement_policy_changed', eligibilityState: PAYROLL_AUTO_LOCK_PLAN_STATUS.NEEDS_REVIEW,
+        eligibilityBlockers: blockers, updatedAt: new Date().toISOString() }, { merge: true });
+      return { state: PAYROLL_AUTO_LOCK_PLAN_STATUS.NEEDS_REVIEW, blockers };
+    }
     const adjustments = adjustmentQuerySnapshot.docs
       .map(snapshot => ({ id: snapshot.id, ...(snapshot.data() || {}) }));
     const inspection = inspectPayrollAutoLockCandidate({

@@ -6,6 +6,7 @@ import { drawSalesInvoiceShareCanvas, loadSalesInvoiceShareFonts } from './featu
 import {hasCompanySettingsReadAccess,getSettingsReadCollections} from './services/settingsReadAccess.js';
 import {commitMissingPayrollPolicy,assertPayrollCloseSnapshots,assertPayrollSnapshotPolicies} from './utils/payrollCloseTransaction.js';
 import {applyPayrollCustomerDebtReconciliation,payrollCustomerDebtBasis,getPayrollSequenceBlocker} from './utils/payrollCustomerDebt.js';
+import {applyPayrollSupplements, buildPayrollSupplementPolicy, payrollSupplementPolicyKey} from './utils/payrollSupplements.js';
 import {buildCommissionCalculation,assertCommissionCalculationReady} from './utils/commissionRevenue.js';
 import {orderCreationIntent,assertOrderCreationReplay} from './utils/orderCreationCommand.js';
 import {restoreHomeSessionReport,saveHomeSessionReport} from './services/homeSessionReport.js';
@@ -17742,6 +17743,21 @@ function ApplicationView({offlineWorkspace,initialWorkspaceTab,initialWorkspaceI
     return snapshot.exists() ? snapshot.data() : { revision: 0, details: {}, attachments: [] };
   };
 
+  const subscribePayrollSupplementPolicies = useCallback(({companyId, employeeId}, onData, onError) => {
+    if (!db || !myCompanyId || myCompanyId !== companyId) return undefined;
+    const ref = employeeId
+      ? doc(db, 'artifacts', appId, 'employeePayrollInputs', employeeId)
+      : firebaseQuery(collection(db, 'artifacts', appId, 'employeePayrollInputs'), firebaseWhere('companyId', '==', companyId));
+    return onSnapshot(ref, { includeMetadataChanges: true }, snapshot => {
+      if (snapshot.metadata?.fromCache || snapshot.metadata?.hasPendingWrites) {
+        onData(null);
+        return;
+      }
+      const documents = employeeId ? (snapshot.exists() ? [snapshot] : []) : snapshot.docs;
+      onData(Object.fromEntries(documents.map(item => [item.id, item.data()])));
+    }, onError);
+  }, [myCompanyId]);
+
   const handleEditEmployee = async (empId, updatedData) => {
     if (isVpsStagingMode) {
       const currentEmployee = rawEmployees.find(emp => emp.id === empId);
@@ -17817,16 +17833,37 @@ function ApplicationView({offlineWorkspace,initialWorkspaceTab,initialWorkspaceI
         const current=await transaction.get(employeeRef);
         if(!current.exists()||current.data().companyId!==(myCompanyId||currentCompany?.id))throw Error('Hồ sơ không thuộc công ty hiện tại.');
         if(checksPayroll && (current.data().salaryPolicyVersion||'')!==updatedData.commissionExpectedPolicyVersion)throw Error('Chính sách lương đã được người khác cập nhật. Mở lại hồ sơ trước khi lưu; nội dung đang nhập được giữ nguyên.');
+        let supplementWrite;
         if (privateProfilePatch) {
           const profileRef = doc(db, 'artifacts', appId, 'employeePrivateProfiles', empId);
           const snapshot = await transaction.get(profileRef);
           const revision = snapshot.exists() ? snapshot.data().revision : 0;
           if (revision !== privateProfilePatch.revision) throw Error('Hồ sơ riêng tư đã thay đổi. Mở lại hồ sơ để đối chiếu trước khi lưu.');
+          const policy = buildPayrollSupplementPolicy(privateProfilePatch.details);
+          if (!policy && current.data().payrollSupplementStartMonth) throw Error('Chọn kỳ áp dụng để lưu thay đổi chính sách bảo hiểm, thuế và chuyên cần.');
+          if (policy) {
+            const supplementRef = doc(db, 'artifacts', appId, 'employeePayrollInputs', empId);
+            const previousDoc = await transaction.get(supplementRef);
+            const previous = previousDoc.exists() ? previousDoc.data() : null;
+            const versions = previous?.versions || [];
+            const oldVersion = versions.find(item => item.effectiveMonth === policy.effectiveMonth);
+            if (!oldVersion || payrollSupplementPolicyKey(oldVersion) !== payrollSupplementPolicyKey(policy)) {
+              const periodRef = doc(db, 'artifacts', appId, 'public', 'data', 'payrollPeriods', buildPayrollPeriodId(current.data().companyId, policy.effectiveMonth));
+              const period = await transaction.get(periodRef);
+              if (period.exists() && isPayrollPeriodLocked(period.data())) throw Error('Kỳ lương đã chốt. Chọn kỳ chưa chốt để đổi chính sách bảo hiểm, thuế hoặc chuyên cần.');
+              const nextVersions = [...versions.filter(item => item.effectiveMonth !== policy.effectiveMonth), policy].sort((a, b) => a.effectiveMonth.localeCompare(b.effectiveMonth));
+              const supplementRevision = (previous?.revision || 0) + 1;
+              supplementWrite = { ref: supplementRef, record: { companyId: current.data().companyId, employeeId: empId, revision: supplementRevision, profileRevision: revision + 1, startMonth: nextVersions[0].effectiveMonth, versions: nextVersions } };
+              employeePayload.payrollSupplementStartMonth = supplementWrite.record.startMonth;
+              employeePayload.payrollSupplementRevision = supplementRevision;
+            }
+          }
           transaction.set(profileRef, {
             companyId: current.data().companyId, employeeId: empId, revision: revision + 1,
             details: privateProfilePatch.details, attachments: privateProfilePatch.attachments,
           });
         }
+        if (supplementWrite) transaction.set(supplementWrite.ref, supplementWrite.record);
         transaction.set(employeeRef,employeePayload,{merge:true});
       });
     }else await setDoc(employeeRef, employeePayload, { merge: true });
@@ -22109,6 +22146,7 @@ function ApplicationView({offlineWorkspace,initialWorkspaceTab,initialWorkspaceI
         onAddFinancial={addFinancialRecord} onEditFinancial={handleEditFinancialRecord} onDeleteFinancial={handleDeleteFinancialRecord} onUpdatePerformance={updatePerformance}
         onApproveAdvance={handleApproveAdvance} onRejectAdvance={handleRejectAdvance} onDeleteAdvance={handleDeleteAdvance}
         onCompletePayrollPolicy={handleCompletePayrollPolicy} onLockPayrollPeriod={handleLockPayrollPeriod} onAdjustLockedPayroll={handleAdjustLockedPayroll} onPreparePayrollAutoLockPlan={handlePreparePayrollAutoLockPlan} onLoadPayrollPeriodSnapshots={handleLoadPayrollPeriodSnapshots}
+        onSubscribePayrollSupplements={isVpsStagingMode ? undefined : subscribePayrollSupplementPolicies}
         onAddEmployee={handleAddEmployee} onEditEmployee={handleEditEmployee} onLoadEmployeePrivateDetails={loadEmployeePrivateDetails} onDeleteEmployee={handleDeleteEmployee} onAddEmployeeReview={handleAddEmployeeReview}
         onOverrideCheckIn={handleCheckIn} onOverrideCheckOut={handleCheckOut}
         onAddProduct={handleAddProduct} onEditProduct={handleEditProduct} onDeleteProduct={handleDeleteProduct}
@@ -22650,7 +22688,7 @@ function MainAppView({
   onChangeDate,
   autoWifiCheckInStatus = '', onAutoWifiStatus, onAutoWifiAttendanceRecorded,
   onCheckIn, onCheckOut, onLeave, onLogout, onGetIdentityToken, onResetEmployeePassword, onApproveOwnerResetRequest, onSwitchToCustomerLogin, onAddCustomer, onEditCustomer, onDeleteCustomer, onDeductCustomerPoints, onAddCustomerLoan, onEditCustomerLoan, onDeleteCustomerLoan, onAddOrder, onEditOrder, onUpdateOrderInvoiceTemplate, onDeleteOrder, onApproveOrderZaloSend, onUpdateOrderZaloMessage, onSyncPayosPaymentStatus, onEnsureOrderPayosPayment, onAddOrderRequest, onEditOrderRequest, onDeleteOrderRequest, onGetCustomerProductPreference, onSaveCustomerProductPreference, onSyncCustomerFixedProductDefaults, onAddWarehouseImport, onEditWarehouseImport, onDeleteWarehouseImport, onAddWarehouseStockCount, onPostInventoryOpeningBalance, onEditWarehouseStockCount, onDeleteWarehouseStockCount, onAddWarehouseDispatch, onEditWarehouseDispatch, onDeleteWarehouseDispatch, onAddAsset, onEditAsset, onDeleteAsset, onAddAssetCostLog, onEditAssetCostLog, onDeleteAssetCostLog, onAddDeliveryReport, onUpdateDeliveryReport, onSaveDeliveryCommand, onResolveDeliveryReportIssue, onAddPayment, onEditPayment, onDeletePayment, onAddExpense, onEditExpense, onDeleteExpense, onAddAdvanceRequest, onEditAttendance, onAddFinancial, onEditFinancial, onDeleteFinancial, onUpdatePerformance, onApproveAdvance, onRejectAdvance, onDeleteAdvance, onAddEmployee, onEditEmployee, onLoadEmployeePrivateDetails, onDeleteEmployee, onAddEmployeeReview, onOverrideCheckIn, onOverrideCheckOut, onAddProduct, onEditProduct, onDeleteProduct, onAddHoliday, onDeleteHoliday,
-  onUpdateCompanySettings, onCompletePayrollPolicy, onLockPayrollPeriod, onAdjustLockedPayroll, onPreparePayrollAutoLockPlan, onLoadPayrollPeriodSnapshots, onResetCompanyDemoData, onCreateCompanyBackup, onRestoreCompanyBackup,
+  onUpdateCompanySettings, onCompletePayrollPolicy, onLockPayrollPeriod, onAdjustLockedPayroll, onPreparePayrollAutoLockPlan, onLoadPayrollPeriodSnapshots, onSubscribePayrollSupplements, onResetCompanyDemoData, onCreateCompanyBackup, onRestoreCompanyBackup,
   onAddPricingInput, onEditPricingInput, onDeletePricingInput, onSavePricingRules, onSavePricingScenario,
   onAddMessage, onMarkVpsNotificationsRead, onCreateZaloCampaign, onCancelZaloCampaign, onRetryZaloCampaignQueueItem, onProcessZaloInboxMessage, onSendAiZaloReply, onIgnoreZaloInboxMessage, onMarkNeedHumanZaloInboxMessage, onToggleCustomerAiReply, onSaveAiReplyRule, onArchiveAiReplyRule,
   onUpdateZaloOrderRequest, onConvertZaloOrderRequest,
@@ -22835,13 +22873,11 @@ function MainAppView({
     if (mainContentRef.current) mainContentRef.current.scrollTop = 0;
   };
   const [payrollScreen, setPayrollScreen] = useState('overview');
-  const [payrollSearchKeyword, setPayrollSearchKeyword] = useState('');
-  const [payrollSearchOpen, setPayrollSearchOpen] = useState(false);
+  const [payrollDisplayedMonth, setPayrollDisplayedMonth] = useState(() => getTodayString().slice(0, 7));
   const [payrollFilterOpen, setPayrollFilterOpen] = useState(false);
   useEffect(() => {
     if (activeTab !== 'payroll') {
       setPayrollScreen('overview');
-      setPayrollSearchOpen(false);
       setPayrollFilterOpen(false);
     }
   }, [activeTab]);
@@ -24210,25 +24246,27 @@ function MainAppView({
         </HDHeader>
       );
     }
-    if (activeTab === 'payroll' && payrollScreen === 'detail') {
-      return <HDHeader className="hd-app-header hd-safe-header-compact bg-gradient-to-r from-blue-700 to-blue-600 text-white p-3 shadow-sm shrink-0">
-        <div className="flex min-h-10 items-center gap-2">
-          <button type="button" onClick={() => setPayrollScreen('list')} aria-label="Quay lại danh sách nhân viên" className="flex h-10 w-10 shrink-0 items-center justify-center"><ChevronLeft size={23} /></button>
-          <div className="min-w-0 flex-1 text-white">
-            <h1 className="break-words text-base font-bold" style={{ color: '#fff' }}>{employees.find(item => item.id === selectedPayrollEmployeeId)?.name || 'Chi tiết lương'}</h1>
-            <p className="break-words text-xs">{employees.find(item => item.id === selectedPayrollEmployeeId)?.position || ''}</p>
+    if (activeTab === 'payroll') {
+      const selected = employees.find(item => item.id === selectedPayrollEmployeeId);
+      const titles = { overview: 'Bảng lương', list: 'Nhân viên', detail: selected?.name || 'Phiếu lương',
+        policies: 'Chính sách lương', history: 'Lịch sử chốt lương', carryover: 'Ứng kỳ sau', debtLedger: 'Sổ cấn trừ công nợ' };
+      const monthLabel = payrollDisplayedMonth.slice(5) + '/' + payrollDisplayedMonth.slice(0, 4);
+      const subtitle = {
+        list: 'Lương tháng ' + monthLabel,
+        detail: [selected?.position, 'Phiếu lương T' + monthLabel].filter(Boolean).join(' · '),
+        policies: 'Theo hồ sơ từng bộ phận',
+        debtLedger: [selected?.name, selected?.position].filter(Boolean).join(' · '),
+      }[payrollScreen];
+      const showPayrollAvatar = selected && ['detail', 'debtLedger'].includes(payrollScreen);
+      return <HDHeader className="hd-app-header hd-safe-header-compact hd-payroll-reference-header shrink-0 px-4 py-3">
+        <div className="flex min-h-10 items-center gap-2.5">
+          <button type="button" onClick={handleGoBack} aria-label="Quay lại" className="pr-header-back shrink-0"><ChevronLeft size={20} /></button>
+          {showPayrollAvatar && <span aria-hidden="true" className="pr-avatar">{selected.name?.trim().split(/\s+/).slice(-2).map(part => part.charAt(0)).join('').toUpperCase()}</span>}
+          <div className="min-w-0 flex-1"><h1 className="break-words text-base font-bold" style={{ color: '#fff' }}>{titles[payrollScreen] || titles.overview}</h1>
+            {subtitle && <p className="break-words text-xs">{subtitle}</p>}
           </div>
-          {renderNotificationBell()}
-        </div>
-      </HDHeader>;
-    }
-    if (activeTab === 'payroll' && payrollScreen === 'list') {
-      return <HDHeader className="hd-app-header hd-safe-header-compact bg-gradient-to-r from-emerald-500 to-emerald-600 text-white p-3 shadow-sm shrink-0">
-        <div className="flex min-h-10 items-center gap-2">
-          <button type="button" onClick={() => { setPayrollSearchOpen(false); setPayrollScreen('overview'); }} aria-label="Quay lại bảng lương" className="flex h-10 w-10 shrink-0 items-center justify-center"><ChevronLeft size={23} /></button>
-{payrollSearchOpen ? <input data-hd-search-input="true" autoFocus aria-label="Tìm nhân viên" placeholder="Tìm nhân viên" value={payrollSearchKeyword} onChange={event => setPayrollSearchKeyword(event.target.value)} onKeyDown={event => { if (event.key === 'Escape') setPayrollSearchOpen(false); }} className="h-10 min-w-0 flex-1 rounded-lg bg-white px-3 text-base text-slate-900" /> : <h1 className="min-w-0 flex-1 text-base font-bold">Danh sách nhân viên</h1>}
-          <button type="button" title={payrollSearchOpen ? 'Đóng tìm kiếm' : 'Tìm nhân viên'} aria-label={payrollSearchOpen ? 'Đóng tìm kiếm' : 'Tìm nhân viên'} aria-expanded={payrollSearchOpen} onClick={() => setPayrollSearchOpen(value => !value)} className="flex h-10 w-10 shrink-0 items-center justify-center">{payrollSearchOpen ? <X size={20} /> : <Search size={20} />}</button>
-          <button type="button" title="Lọc nhân viên" aria-label="Lọc nhân viên" aria-expanded={payrollFilterOpen} onClick={() => setPayrollFilterOpen(value => !value)} className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${payrollFilterOpen ? 'bg-white/20' : ''}`}><Filter size={20} /></button>
+          {payrollScreen === 'overview' && renderNotificationBell()}
+          {payrollScreen === 'list' && <button type="button" aria-label="Lọc nhân viên" aria-expanded={payrollFilterOpen} onClick={() => setPayrollFilterOpen(value => !value)} className="pr-header-back shrink-0"><Filter size={19} /></button>}
         </div>
       </HDHeader>;
     }
@@ -24807,7 +24845,16 @@ case 'asset_management': return <AssetManagementView readIdentity={currentReadOw
           reportPayrollTarget={reportPayrollTarget}
           payrollScreen={payrollScreen}
           setPayrollScreen={setPayrollScreen}
-          payrollSearchKeyword={payrollSearchKeyword}
+          onPayrollMonthChange={setPayrollDisplayedMonth}
+          onOpenEmployeePolicy={canAccess('employees') && canRoleAction('employees', 'edit_employee') && canRoleAction('employees', 'edit_employee_salary_policy') ? employeeId => {
+            setQuickActionIntent(NavigationIntentService.create('employees', { type: 'open_employee_payroll_policy', employeeId }));
+            setActiveTab('employees');
+          } : undefined}
+          onOpenEmployeeDeductions={!isVpsMode && onLoadEmployeePrivateDetails && canAccess('employees') && canRoleAction('employees', 'edit_employee') && canRoleAction('employees', 'manage_employee_documents') ? employeeId => {
+            setQuickActionIntent(NavigationIntentService.create('employees', { type: 'open_employee_payroll_policy', employeeId, section: 'insurance' }));
+            setActiveTab('employees');
+          } : undefined}
+          onOpenSettlements={tabPermissions.salarySettlements ? () => setActiveTab('salarySettlements') : undefined}
           payrollFilterOpen={payrollFilterOpen}
           currentCompany={currentCompany}
           currentUser={currentUser}
@@ -24844,6 +24891,7 @@ case 'asset_management': return <AssetManagementView readIdentity={currentReadOw
           onAdjustLockedPayroll={onAdjustLockedPayroll}
           onPreparePayrollAutoLockPlan={onPreparePayrollAutoLockPlan}
           onLoadPayrollPeriodSnapshots={onLoadPayrollPeriodSnapshots}
+          onSubscribePayrollSupplements={onSubscribePayrollSupplements}
           canViewSalaryAdvance={canRoleAction('payroll', 'view_salary_advance') || canRoleAction('payroll', 'view_salary_detail_records')}
           canViewAllPayroll={canRoleAction('payroll', 'view_all_payroll')}
           canCreateSalaryAdvanceRequest={canRoleAction('payroll', 'create_salary_advance_request')}
@@ -48192,7 +48240,7 @@ const buildPayrollViewProjectionSteps = function* ({
   isPayrollLocked, currentMonth, employeeReviews, orders, deliveryReports,
   complaintsLoaded, customerComplaints, payrollCompanyId, attendance, attendanceLoaded,
   currentCompany, employees, visibleSalaryEmployees, payrollDebtCarryovers,
-  payrollPolicyEmployees, financials, performance, customers, payments, holidays, payrollPeriods = []
+  payrollPolicyEmployees, financials, performance, customers, payments, holidays, payrollPeriods = [], payrollSupplementPolicies = {}
 }) {
   if (isPayrollLocked) return EMPTY_PAYROLL_VIEW;
   // Prepare the complete month off the render stack, with the legacy predicates.
@@ -48263,9 +48311,10 @@ const buildPayrollViewProjectionSteps = function* ({
   for (const emp of payrollPolicyEmployees || []) {
     const base=buildSalaryDetails(emp.id,payrollPolicyEmployees,attendance,financials,performance,customers,orders,payments,holidays,currentMonth,{customerDebtByRecord});
     if (base) base.customerDebtSources=customerDebtSourcesByEmployee.get(emp.id) || [];
-    detailsByEmployee.set(emp.id,applyPayrollOpeningDebtToSalaryDetails(
-      applyEvaluationBonusToSalaryDetails(applyPayrollCustomerDebtReconciliation(base,payrollCustomerDebtBasis(payrollPeriods,payrollCompanyId,currentMonth,emp.id)),evaluations.get(emp.id)),openingDebt.get(emp.id) || 0
-    ));
+    const reconciled = applyPayrollCustomerDebtReconciliation(base,payrollCustomerDebtBasis(payrollPeriods,payrollCompanyId,currentMonth,emp.id));
+    const withEvaluation = applyEvaluationBonusToSalaryDetails(reconciled, evaluations.get(emp.id));
+    const withSupplements = applyPayrollSupplements(withEvaluation, emp, currentMonth, payrollSupplementPolicies[emp.id], attendanceLoaded);
+    detailsByEmployee.set(emp.id, applyPayrollOpeningDebtToSalaryDetails(withSupplements, openingDebt.get(emp.id) || 0));
     yield;
   }
   const rows=[];

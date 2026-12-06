@@ -666,6 +666,17 @@ export function createEmployeeView(runtime) {
     setEditingEmp(null);
   };
 
+  useEffect(() => {
+    if (quickActionIntent?.type !== 'open_employee_payroll_policy' || !canEditEmployee) return;
+    const openInsurance = quickActionIntent.section === 'insurance';
+    if (openInsurance ? !canManageEmployeeDocuments || isVpsMode || !onLoadEmployeePrivateDetails : !canEditEmployeeSalaryPolicy) return;
+    const target = employees.find(emp => emp.id === quickActionIntent.employeeId && !emp.isArchived);
+    if (!target) return;
+    handleOpenEdit(target);
+    setProfileSection(openInsurance ? 'insurance' : isSalesCollaboratorPosition(target.position) ? 'commission' : 'salary');
+    onQuickActionHandled?.();
+  }, [quickActionIntent, employees, canEditEmployee, canEditEmployeeSalaryPolicy, canManageEmployeeDocuments, isVpsMode, onLoadEmployeePrivateDetails, onQuickActionHandled]);
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (editingEmp && !canEditEmployee) return;
@@ -1882,7 +1893,7 @@ export function createEmployeeView(runtime) {
               
 
               {canUsePrivateProfile && <div {...sectionProps('insurance')} className="personnel-stack">
-                {profileDetails && salaryPreview ? <ProfileInsurance details={profileDetails} change={changeProfileDetail} salary={salaryPreview} today={today} citizenId={profileDetails.citizenId} disabled={!canEditEmployeeSalaryPolicy} />
+                {profileDetails && salaryPreview ? <ProfileInsurance details={profileDetails} change={changeProfileDetail} salary={salaryPreview} today={today} citizenId={profileDetails.citizenId} disabled={!canEditEmployeeSalaryPolicy} firstPayrollMonth={editingEmp?.payrollSupplementStartMonth} />
                   : <p className="personnel-soft" role="status">{activePrivateProfile?.error || 'Đang tải hồ sơ bảo hiểm và thuế…'}</p>}
               </div>}
               <div {...sectionProps('bank')} className="personnel-stack">

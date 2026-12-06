@@ -4,6 +4,7 @@ import { PAYROLL_AUTO_LOCK_PLAN_STATUS, PAYROLL_RULES_VERSION, canLockPayrollPer
 import { getPreviousPayrollMonthKey } from "../../utils/payrollDebtCarryover.js";
 import { applyEmployeePayrollPolicyForMonth, resolveStoredEmployeePayrollPolicy } from "../../utils/payrollPolicyHistory.js";
 import {getPayrollSequenceBlocker,getPayrollEarnedIncome} from '../../utils/payrollCustomerDebt.js';
+import {payrollSupplementApplies} from '../../utils/payrollSupplements.js';
 import { getReadOnlyModuleProjectionEntry, getLocalProjectionClockScope, EMPTY_MODULE_PROJECTION_SOURCE } from "../../services/moduleProjectionCaches.js";
 import { useCooperativeProjection } from "../../hooks/useCooperativeProjection.js";
 import {useRetainedReadProjection} from '../../hooks/useRetainedReadProjection.js';
@@ -22,7 +23,8 @@ export function createSalaryView(runtime) {
   function SalaryView({
   selectedPayrollEmployeeId, setSelectedPayrollEmployeeId,
   reportPayrollTarget,
-  payrollScreen, setPayrollScreen, payrollSearchKeyword, payrollFilterOpen,
+  payrollScreen, setPayrollScreen, payrollFilterOpen,
+  onPayrollMonthChange, onOpenEmployeePolicy, onOpenEmployeeDeductions, onOpenSettlements,
   currentCompany,
   currentUser,
   currentEmployee,
@@ -57,6 +59,7 @@ export function createSalaryView(runtime) {
   onAdjustLockedPayroll,
   onPreparePayrollAutoLockPlan,
   onLoadPayrollPeriodSnapshots,
+  onSubscribePayrollSupplements,
   canViewSalaryAdvance = true,
   canViewAllPayroll = false,
   canCompletePayrollPolicy = false,
@@ -163,6 +166,10 @@ export function createSalaryView(runtime) {
       setShowAdvanceRequestModal(false);
       return true;
     }
+    if (payrollScreen === 'debtLedger') {
+      setPayrollScreen('detail');
+      return true;
+    }
     if (payrollScreen === 'detail') {
       setPayrollScreen('list');
       return true;
@@ -178,6 +185,7 @@ export function createSalaryView(runtime) {
     if (scrollArea) scrollArea.scrollTop = 0;
   }, [payrollScreen]);
   const currentMonth = salaryMonth || getTodayString().substring(0, 7);
+  useEffect(() => { onPayrollMonthChange?.(currentMonth); }, [currentMonth, onPayrollMonthChange]);
   const currentMonthLabel = `Tháng ${currentMonth.substring(5, 7)}/${currentMonth.substring(0, 4)}`;
   const payrollCompanyId = currentCompany?.id || currentCompany?.companyId || currentEmployee?.companyId || currentUser?.companyId || '';
   const lockedPayrollPeriod = useMemo(
@@ -341,8 +349,20 @@ export function createSalaryView(runtime) {
   };
 
   const [payrollCalculationAttempt,setPayrollCalculationAttempt]=useState(0);
-  const preparePayrollView=useMemo(()=>()=>buildPayrollViewProjectionSteps({isPayrollLocked, currentMonth, employeeReviews, orders, deliveryReports, complaintsLoaded, customerComplaints, payrollCompanyId, attendance, attendanceLoaded, currentCompany, employees, visibleSalaryEmployees, payrollDebtCarryovers, payrollPolicyEmployees, financials, performance, customers, payments, holidays, payrollPeriods}),[isPayrollLocked, currentMonth, employeeReviews, orders, deliveryReports, complaintsLoaded, customerComplaints, payrollCompanyId, attendance, attendanceLoaded, currentCompany, employees, visibleSalaryEmployees, payrollDebtCarryovers, payrollPolicyEmployees, financials, performance, customers, payments, holidays,payrollPeriods,payrollCalculationAttempt]);
-  const payrollProjectionEntry=!isPayrollLocked?getReadOnlyModuleProjectionEntry('payroll',
+  const [supplementSource, setSupplementSource] = useState(null);
+  const needsPayrollSupplements = !isPayrollLocked && visibleSalaryEmployees.some(emp => payrollSupplementApplies(emp, currentMonth));
+  const supplementScope = JSON.stringify([payrollCompanyId, currentUser?.uid, currentEmployeeId, canViewCompanyPayroll]);
+  useEffect(() => {
+    if (!needsPayrollSupplements || !onSubscribePayrollSupplements) return;
+    let active = true;
+    const unsubscribe = onSubscribePayrollSupplements({ companyId: payrollCompanyId, employeeId: canViewCompanyPayroll ? '' : currentEmployeeId },
+      policies => { if (active) setSupplementSource({ scope: supplementScope, policies }); },
+      () => { if (active) setSupplementSource(null); });
+    return () => { active = false; unsubscribe?.(); };
+  }, [needsPayrollSupplements, onSubscribePayrollSupplements, payrollCompanyId, currentEmployeeId, canViewCompanyPayroll, supplementScope]);
+  const supplementPolicies = (supplementSource?.scope === supplementScope && supplementSource.policies) || EMPTY_MODULE_PROJECTION_SOURCE;
+  const preparePayrollView=useMemo(()=>()=>buildPayrollViewProjectionSteps({isPayrollLocked, currentMonth, employeeReviews, orders, deliveryReports, complaintsLoaded, customerComplaints, payrollCompanyId, attendance, attendanceLoaded, currentCompany, employees, visibleSalaryEmployees, payrollDebtCarryovers, payrollPolicyEmployees, financials, performance, customers, payments, holidays, payrollPeriods, payrollSupplementPolicies: supplementPolicies}),[isPayrollLocked, currentMonth, employeeReviews, orders, deliveryReports, complaintsLoaded, customerComplaints, payrollCompanyId, attendance, attendanceLoaded, currentCompany, employees, visibleSalaryEmployees, payrollDebtCarryovers, payrollPolicyEmployees, financials, performance, customers, payments, holidays,payrollPeriods,payrollCalculationAttempt,supplementPolicies]);
+  const payrollProjectionEntry=!isPayrollLocked&&!needsPayrollSupplements?getReadOnlyModuleProjectionEntry('payroll',
     [currentCompany,currentEmployee,employees,employeeReviews,attendance,financials,performance,customers,orders,payments,holidays,deliveryReports,customerComplaints||EMPTY_MODULE_PROJECTION_SOURCE,payrollDebtCarryovers,payrollPeriods],
     {companyId:payrollCompanyId,employeeId:currentEmployeeId,permissionKey:JSON.stringify([canViewCompanyPayroll,Boolean(attendanceLoaded),Boolean(complaintsLoaded)]),
       periodKey:currentMonth,clockKey:getLocalProjectionClockScope(getTodayString())}):undefined;
@@ -383,11 +403,13 @@ export function createSalaryView(runtime) {
   const payrollEvaluationResultsByEmployee=payrollView.evaluations;
   const buildPayrollSalaryDetails=useCallback(employeeId=>payrollView.detailsByEmployee.get(employeeId) || null,[payrollView]);
   const liveSalaryRows=payrollView.rows;
+  const payrollSupplementsPending = liveSalaryRows.some(row => row.details.payrollSupplementReady === false);
 
-  const salaryRows = isPayrollLocked ? lockedSnapshotRows : liveSalaryRows;
+  const lockedRowsForMonth = useMemo(() => lockedSnapshotRows.filter(row => row.snapshot?.monthKey === currentMonth), [lockedSnapshotRows, currentMonth]);
+  const salaryRows = isPayrollLocked ? lockedRowsForMonth : liveSalaryRows;
   // Retained rows are for rendering only. All calculations and write admission
   // above/below continue to use the current payrollView and payrollViewReady.
-  const displaySalaryRows=isPayrollLocked ? lockedSnapshotRows : (payrollPresentation.value?.rows || EMPTY_PAYROLL_VIEW.rows);
+  const displaySalaryRows=isPayrollLocked ? lockedRowsForMonth : (payrollPresentation.value?.rows || EMPTY_PAYROLL_VIEW.rows);
 
   const aggregateData = useMemo(() => {
     const totals = salaryRows.reduce((acc, row) => {
@@ -398,12 +420,16 @@ export function createSalaryView(runtime) {
       acc.totalPenalty += row.details.totalPenalty;
       acc.totalBonus += row.details.totalBonus || 0;
       acc.totalEvaluationBonus += row.details.evaluationBonus || 0;
+      acc.totalAttendanceBonus += row.details.attendanceBonus || 0;
+      acc.totalInsurance += row.details.insuranceDeduction || 0;
+      acc.totalPersonalIncomeTax += row.details.personalIncomeTax || 0;
       acc.totalOpeningDebt += row.details.openingDebt || 0;
       acc.totalOpeningDebtApplied += row.details.openingDebtApplied || 0;
       acc.totalEndingDebt += row.details.endingDebt || 0;
       return acc;
     }, {
       totalSalary: 0,
+      totalAttendanceBonus: 0, totalInsurance: 0, totalPersonalIncomeTax: 0,
       totalDays: 0,
       totalAdvance: 0,
       totalEmployeePurchase: 0,
@@ -458,7 +484,7 @@ export function createSalaryView(runtime) {
     ? payrollMonthEndDateKey.split('-').reverse().join('/')
     : '';
   const canLockSelectedPayrollPeriod = Boolean(
-    payrollViewReady &&
+    payrollViewReady && !payrollSupplementsPending &&
     canManagePayrollByRole
     && canViewCompanyPayroll
     && !isPayrollLocked
@@ -467,7 +493,7 @@ export function createSalaryView(runtime) {
     && typeof onLockPayrollPeriod === 'function'
   );
   const canPreparePayrollAutoLock = Boolean(
-    payrollViewReady &&
+    payrollViewReady && !payrollSupplementsPending &&
     payrollAutomationConfig.autoLockEnabled
     && canManagePayrollByRole
     && canViewCompanyPayroll
@@ -1200,22 +1226,22 @@ export function createSalaryView(runtime) {
       <PayrollWorkspace
         key={payrollPresentationIdentity}
         screen={payrollScreen}
-        searchText={payrollSearchKeyword}
+        dataReady={isPayrollLocked ? lockedSnapshotLoadState === 'loaded' : payrollViewReady && !payrollSupplementsPending && payrollPresentation.available && !payrollPresentation.retained}
         filterOpen={payrollFilterOpen}
         onScreenChange={setPayrollScreen}
         rows={displaySalaryRows}
         monthKey={currentMonth}
         onMonthChange={setSalaryMonth}
         isLocked={isPayrollLocked}
-        evaluationEnabled={isEmployeeReviewEnabled(currentCompany)}
-        lockedPeriod={lockedPayrollPeriod}
+        attendanceReady={attendanceLoaded}
         periods={canViewCompanyPayroll ? payrollPeriods : []}
         carryovers={canViewCompanyPayroll ? payrollDebtCarryovers : payrollDebtCarryovers.filter(item => item.employeeId === currentEmployee?.id)}
         employees={canViewCompanyPayroll ? employees : visibleSalaryEmployees}
         companyId={payrollCompanyId}
         canManage={canManagePayrollByRole && canViewCompanyPayroll}
         canViewCompany={canViewCompanyPayroll}
-        canClose={canLockSelectedPayrollPeriod}
+        canReviewClose={payrollViewReady && liveSalaryRows.length > 0 && Boolean(onLockPayrollPeriod)}
+        missingPolicyIds={missingStoredPolicies.map(emp => emp.id)}
         closeDateLabel={payrollMonthEndLabel}
         policyNotice={showPayrollConfigNotice && (
           <div className="hd-payroll-policy-notice rounded-2xl border border-amber-100 bg-amber-50/80 p-4 text-amber-900 shadow-sm">
@@ -1267,7 +1293,10 @@ export function createSalaryView(runtime) {
           setPayrollScreen('detail');
         }}
         selectedEmployeeId={selectedPayrollEmployeeId}
-        onOpenAdvance={openAdvanceRequestModal}
+        onOpenAdvance={(selectedPayrollEmployeeId === currentEmployeeId ? canCreateOwnSalaryAdvanceRequest : canCreateSalaryAdvanceForOthersInPeriod) ? openAdvanceRequestModal : undefined}
+        onOpenEmployeePolicy={onOpenEmployeePolicy}
+        onOpenEmployeeDeductions={onOpenEmployeeDeductions}
+        onOpenSettlements={onOpenSettlements}
       />
 
       {payrollScreen === 'overview' && payrollCloseReport?.monthKey === currentMonth && (
@@ -2015,6 +2044,9 @@ export function createSalaryView(runtime) {
           monthKey={currentMonth}
           closeDateLabel={payrollMonthEndLabel}
           rows={liveSalaryRows}
+          previousPeriodReady={!shouldReviewPreviousPayrollPeriod}
+          attendanceReady={attendanceLoaded}
+          dateReady={isPayrollLockDateEligible}
           eligible={canLockSelectedPayrollPeriod && payrollLockBlockers.length === 0}
           blockers={payrollLockBlockers}
           missingPolicies={missingStoredPolicies}

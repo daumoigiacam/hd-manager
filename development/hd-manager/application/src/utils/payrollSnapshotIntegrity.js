@@ -40,6 +40,7 @@ export const inspectPayrollSnapshot = (snapshot = {}) => {
   const invalidFields = [];
   if(snapshot?.salaryDetails?.commissionCalculation?.ready===false)invalidFields.push('commission.reconciliation_required');
   if(snapshot?.salaryDetails?.customerDebtReconciliationReady===false)invalidFields.push('customerDebt.reconciliation_required');
+  if(snapshot?.salaryDetails?.payrollSupplementReady===false)invalidFields.push('payrollSupplement.reconciliation_required');
   const policySnapshot = snapshot?.policySnapshot;
   const calculationSnapshot = snapshot?.calculationSnapshot;
   if (isRecord(policySnapshot)) {

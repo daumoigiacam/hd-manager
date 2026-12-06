@@ -2,6 +2,7 @@ import {completePayrollPolicyForMonth} from './payrollPolicyCompletion.js';
 import {buildPayrollPeriodId, buildPayrollSnapshotId, isPayrollPeriodLocked} from './payrollPeriodLock.js';
 import {resolveStoredEmployeePayrollPolicy} from './payrollPolicyHistory.js';
 import {isCompletePayrollSnapshot} from './payrollSnapshotIntegrity.js';
+import {payrollSupplementReady} from './payrollSupplements.js';
 
 const canonical = value => JSON.stringify(value, (_key, item) => item && typeof item === 'object' && !Array.isArray(item)
   ? Object.fromEntries(Object.keys(item).sort().map(key => [key,item[key]])) : item);
@@ -13,6 +14,7 @@ export function assertPayrollSnapshotPolicies(snapshots, employees, companyId, m
     const policy = employee && resolveStoredEmployeePayrollPolicy(employee,monthKey);
     if (!employee || employee.isArchived || employee.companyId !== companyId || !policy
       || canonical(policy) !== canonical(snapshot.policySnapshot)) throw Error('Nhân sự hoặc chính sách lương vừa thay đổi. Tải lại và rà soát bảng lương trước khi chốt.');
+    if (!payrollSupplementReady(employee, monthKey, snapshot.salaryDetails)) throw Error('Chưa đối chiếu đúng phiên bản bảo hiểm, thuế và chuyên cần. Tải lại bảng lương trước khi chốt.');
   }
 }
 
