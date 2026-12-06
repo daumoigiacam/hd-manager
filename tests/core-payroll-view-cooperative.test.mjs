@@ -6,6 +6,7 @@ import {runCooperativeProjection} from '../src/services/cooperativeProjection.js
 import {buildEmployeeReviewSourceIndexes} from '../src/utils/employeeReviewSourceIndex.js';
 import {applyPayrollOpeningDebtToSalaryDetails,getEmployeePayrollOpeningDebt} from '../src/utils/payrollDebtCarryover.js';
 import {applyPayrollSupplements} from '../src/utils/payrollSupplements.js';
+import {applyPayrollCustomerDebtReconciliation,payrollCustomerDebtBasis,getPayrollCustomerDebtSelection} from '../src/utils/payrollCustomerDebt.js';
 const empty={rows:[],evaluations:new Map(),detailsByEmployee:new Map()};
 let debtReads=0;
 const salaryBindings={
@@ -28,6 +29,7 @@ const bindings={...salaryBindings,buildSalaryDetails,EMPTY_PAYROLL_VIEW:empty,
   projectEvaluationSummaryToPayroll:summary=>summary,
   applyEvaluationBonusToSalaryDetails:(details,evaluation)=>details&&({...details,evaluationResult:evaluation,grossSalary:details.grossSalary+(evaluation?.bonus||0),netSalary:details.netSalary+(evaluation?.bonus||0)}),
   getEmployeePayrollOpeningDebt,applyPayrollOpeningDebtToSalaryDetails,applyPayrollSupplements,
+  applyPayrollCustomerDebtReconciliation,payrollCustomerDebtBasis,getPayrollCustomerDebtSelection,
 };
 const prepare=appFunction('buildPayrollViewProjectionSteps',bindings);
 const frozen=readFileSync(new URL('./fixtures/payroll-view-preparation.baseline.mjs',import.meta.url),'utf8');

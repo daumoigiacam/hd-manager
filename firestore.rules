@@ -172,11 +172,30 @@ service cloud.firestore {
         || canManageCompanyPermissions(appId);
     }
 
+    function canSaveEmployeePayrollDebtSelection(appId, oldData, newData) {
+      let previous = oldData.get('payrollCustomerDebtSelection', {});
+      let config = newData.payrollCustomerDebtSelection;
+      let month = config.monthKey;
+      let choice = config.months[month];
+      let companyId = newData.companyId.replace('[^a-zA-Z0-9_-]+', '_').replace('^_+|_+$', '');
+      let period = payrollPeriodPath(appId, 'payroll_' + companyId + '_' + month);
+      return isPayrollManager(appId) && !oldData.get('isArchived', false)
+        && config.keys().hasOnly(['monthKey','revision','months'])
+        && month.matches('^[0-9]{4}-(0[1-9]|1[0-2])$')
+        && config.revision is int && config.revision == previous.get('revision', 0) + 1
+        && config.months.diff(previous.get('months', {})).affectedKeys().hasOnly([month])
+        && choice.keys().hasOnly(['customerIds','revision']) && choice.revision == config.revision
+        && choice.customerIds is list && choice.customerIds.size() == choice.customerIds.toSet().size()
+        && (!existsAfter(period) || !isLockedPayrollStatus(getAfter(period).data.status));
+    }
+
     function canWriteEmployeeDocument(appId, employeeId, oldData, newData, creating) {
       let changed = creating ? newData.keys() : newData.diff(oldData).affectedKeys();
       return request.auth.token.accountType != 'employee' ? false
         : newData.companyId != request.auth.token.companyId ? false
         : (!creating && oldData.companyId != request.auth.token.companyId) ? false
+        : changed.hasAny(['payrollCustomerDebtSelection']) ? (!creating && changed.hasOnly(['payrollCustomerDebtSelection'])
+          && canSaveEmployeePayrollDebtSelection(appId, oldData, newData))
         : !canChangeEmployeeCompanyAuthority(appId, oldData, newData, creating, changed) ? false
         : (changed.hasAny(['payrollSupplementStartMonth','payrollSupplementRevision'])
           && (creating || !employeePayrollInputMatchesEmployee(appId, employeeId, newData))) ? false

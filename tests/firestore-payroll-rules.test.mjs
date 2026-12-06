@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { commitPayrollCustomerDebtSelection } from '../development/hd-manager/application/src/utils/payrollCloseTransaction.js';
 
 import {
   assertFails,
@@ -216,6 +217,25 @@ try {
   }).firestore();
   const anonymousDb = testEnvironment.authenticatedContext('firebase-anonymous', {}).firestore();
   const lock = buildLockDocuments();
+
+  await test('customer debt selection is saved atomically by a manager only in an open period of their company', async () => {
+    const monthKey='2026-12';
+    const employeeRef=database=>doc(database,pathFor(appId,'employees','employee-01'));
+    const input={appId,doc,runTransaction,companyId,employeeId:'employee-01',monthKey,customerIds:['one','two'],expectedRevision:0};
+    await assertFails(commitPayrollCustomerDebtSelection({...input,db:employeeDb}));
+    await assertFails(commitPayrollCustomerDebtSelection({...input,db:otherCompanyDb}));
+    const result=await assertSucceeds(commitPayrollCustomerDebtSelection({...input,db:accountantDb}));
+    assert.deepEqual(result.months[monthKey],{revision:1,customerIds:['one','two']});
+    assert.deepEqual((await getDoc(employeeRef(ownerDb))).data().payrollCustomerDebtSelection,result);
+    await assert.rejects(commitPayrollCustomerDebtSelection({...input,db:ownerDb}),/Danh sách đã được cập nhật/);
+    await assertFails(updateDoc(employeeRef(ownerDb),{payrollCustomerDebtSelection:{...result,revision:2,months:{
+      ...result.months,[monthKey]:{revision:2,customerIds:[]},'2026-11':{revision:2,customerIds:[]}
+    }}}));
+    await testEnvironment.withSecurityRulesDisabled(async context=>setDoc(doc(context.firestore(),pathFor(appId,'payrollPeriods',`payroll_${companyId}_${monthKey}`)),{id:`payroll_${companyId}_${monthKey}`,companyId,monthKey,status:'LOCKED'}));
+    await assert.rejects(commitPayrollCustomerDebtSelection({...input,expectedRevision:1,db:ownerDb}),/Kỳ lương đã chốt/);
+    await assertFails(updateDoc(employeeRef(ownerDb),{payrollCustomerDebtSelection:{...result,revision:2,months:{[monthKey]:{revision:2,customerIds:[]}}}}));
+    await testEnvironment.withSecurityRulesDisabled(async context=>deleteDoc(doc(context.firestore(),pathFor(appId,'payrollPeriods',`payroll_${companyId}_${monthKey}`))));
+  });
 
   await test('linked salary financial vouchers cannot be forged, changed or deleted directly, even by an owner', async () => {
     const financialRef = doc(ownerDb, pathFor(appId, 'expenses', 'server-salary-voucher'));
@@ -588,8 +608,8 @@ try {
       assert.equal(record.exists(), false);
     });
   });
-  assert.equal(passed, 23);
-  console.log(`\nFirestore payroll rules: ${passed}/23 integration cases PASS`);
+  assert.equal(passed, 24);
+  console.log(`\nFirestore payroll rules: ${passed}/24 integration cases PASS`);
 } finally {
   await testEnvironment.cleanup();
 }

@@ -104,6 +104,8 @@ export function calculateCommissionPolicy(policy,revenue,{monthKey='',preview=fa
 export function commissionPolicySavePatch(employee,form,{canEdit=true}={}) {
   if(!canEdit||!form)return {};
   const policy=commissionPolicyFromDraft(form);
+  const existing=policy.status==='draft'?employee?.commissionPolicyDraft:employee?.commissionPolicy;
+  if(existing&&JSON.stringify(policy)===JSON.stringify(normalizeCommissionPolicy(existing)))return {};
   if(policy.status==='draft')return {commissionPolicyDraft:policy};
   const newer=(employee?.payrollPolicies||employee?.salaryPolicyHistory||[]).some(record=>!record.supersededAt&&record.effectiveFrom>policy.effectiveFrom);
   if(newer)fail('Có chính sách lương đã lưu với ngày áp dụng muộn hơn. Chọn kỳ áp dụng mới để không ghi đè lịch sử hoặc lịch chính sách hiện có.');

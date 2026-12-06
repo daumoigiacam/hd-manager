@@ -25,6 +25,7 @@ export function createSalaryView(runtime) {
   reportPayrollTarget,
   payrollScreen, setPayrollScreen, payrollFilterOpen,
   onPayrollMonthChange, onOpenEmployeePolicy, onOpenEmployeeDeductions, onOpenSettlements,
+  onSavePayrollCustomerDebtSelection,
   currentCompany,
   currentUser,
   currentEmployee,
@@ -1296,6 +1297,7 @@ export function createSalaryView(runtime) {
         onOpenAdvance={(selectedPayrollEmployeeId === currentEmployeeId ? canCreateOwnSalaryAdvanceRequest : canCreateSalaryAdvanceForOthersInPeriod) ? openAdvanceRequestModal : undefined}
         onOpenEmployeePolicy={onOpenEmployeePolicy}
         onOpenEmployeeDeductions={onOpenEmployeeDeductions}
+        onSavePayrollCustomerDebtSelection={canManagePayrollByRole && !isPayrollLocked ? onSavePayrollCustomerDebtSelection : undefined}
         onOpenSettlements={onOpenSettlements}
       />
 

@@ -3,6 +3,7 @@ import {buildPayrollPeriodId, buildPayrollSnapshotId, isPayrollPeriodLocked} fro
 import {resolveStoredEmployeePayrollPolicy} from './payrollPolicyHistory.js';
 import {isCompletePayrollSnapshot} from './payrollSnapshotIntegrity.js';
 import {payrollSupplementReady} from './payrollSupplements.js';
+import {getPayrollCustomerDebtSelection} from './payrollCustomerDebt.js';
 
 const canonical = value => JSON.stringify(value, (_key, item) => item && typeof item === 'object' && !Array.isArray(item)
   ? Object.fromEntries(Object.keys(item).sort().map(key => [key,item[key]])) : item);
@@ -15,7 +16,33 @@ export function assertPayrollSnapshotPolicies(snapshots, employees, companyId, m
     if (!employee || employee.isArchived || employee.companyId !== companyId || !policy
       || canonical(policy) !== canonical(snapshot.policySnapshot)) throw Error('Nhân sự hoặc chính sách lương vừa thay đổi. Tải lại và rà soát bảng lương trước khi chốt.');
     if (!payrollSupplementReady(employee, monthKey, snapshot.salaryDetails)) throw Error('Chưa đối chiếu đúng phiên bản bảo hiểm, thuế và chuyên cần. Tải lại bảng lương trước khi chốt.');
+    const selection = getPayrollCustomerDebtSelection(employee, monthKey);
+    if ((selection?.revision || 0) !== (snapshot.salaryDetails.customerDebtSelectionRevision || 0)
+      || canonical(selection?.customerIds || []) !== canonical(snapshot.salaryDetails.customerDebtSelectedIds || [])) {
+      throw Error('Danh sách khách cấn trừ vừa thay đổi. Tải lại bảng lương trước khi chốt.');
+    }
   }
+}
+
+export async function commitPayrollCustomerDebtSelection({db, appId, doc, runTransaction, companyId, employeeId, monthKey, customerIds, expectedRevision}) {
+  const periodId = buildPayrollPeriodId(companyId, monthKey);
+  if (!periodId || !employeeId || !Array.isArray(customerIds) || customerIds.some(id => typeof id !== 'string' || !id.trim())) {
+    throw Error('Kỳ lương, nhân sự hoặc danh sách khách hàng không hợp lệ.');
+  }
+  const employeeRef = doc(db, 'artifacts', appId, 'public', 'data', 'employees', employeeId);
+  const periodRef = doc(db, 'artifacts', appId, 'public', 'data', 'payrollPeriods', periodId);
+  return runTransaction(db, async transaction => {
+    const [employeeDoc, periodDoc] = await Promise.all([transaction.get(employeeRef), transaction.get(periodRef)]);
+    if (periodDoc.exists() && isPayrollPeriodLocked(periodDoc.data())) throw Error('Kỳ lương đã chốt.');
+    const employee = employeeDoc.exists() && employeeDoc.data();
+    if (!employee || employee.isArchived || employee.companyId !== companyId) throw Error('Nhân sự không còn trong công ty.');
+    const previous = employee.payrollCustomerDebtSelection;
+    if ((previous?.revision || 0) !== expectedRevision) throw Error('Danh sách đã được cập nhật. Mở lại sổ cấn trừ để đối chiếu.');
+    const revision = expectedRevision + 1;
+    const config = { monthKey, revision, months: { ...previous?.months, [monthKey]: { revision, customerIds: [...new Set(customerIds)].sort() } } };
+    transaction.update(employeeRef, { payrollCustomerDebtSelection: config });
+    return config;
+  });
 }
 
 export function assertPayrollCloseSnapshots({snapshots, employees, companyId, monthKey}) {

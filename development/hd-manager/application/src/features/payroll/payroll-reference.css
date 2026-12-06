@@ -72,6 +72,12 @@
 .pr-lines [data-tone="ready"] dd { color: var(--pr-green); }
 .pr-lines [data-tone="review"] dd { color: var(--pr-red); }
 .pr-lines [data-tone="carry"] dd { color: var(--pr-amber); }
+.pr-debt-choice { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 44px; padding: 8px 0; border-bottom: 1px solid var(--pr-line); cursor: pointer; }
+.pr-debt-choice input { width: 18px; height: 18px; margin: 0; accent-color: var(--pr-green); }
+.pr-debt-choice span { grid-column: 2; overflow-wrap: anywhere; }
+.pr-debt-choice strong { text-align: right; font-variant-numeric: tabular-nums; }
+.pr-debt-save { display: grid; gap: 8px; padding-top: 12px; }
+.pr-debt-save p { margin: 0; }
 .pr-section-tag, .pr-group-label { color: var(--pr-green); font-size: 12px; font-weight: 700; text-transform: uppercase; }
 .pr-section-tag { margin: 12px 0 0; }
 .pr-section-tag[data-tone="review"], .pr-group-label[data-tone="review"] { color: var(--pr-red); }

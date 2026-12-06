@@ -1,7 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { ArrowDownToLine, ChevronDown, ChevronLeft, ChevronRight, Check, FileText, LockKeyhole, Search } from 'lucide-react';
 import { buildPayrollCsv, getPayrollCarryoverRows, getPayrollEmployeeState, getPayrollMonthRange, shiftPayrollMonth, summarizePayrollWorkspace } from './payrollWorkspaceModel.js';
-import { getPayrollEarnedIncome } from '../../utils/payrollCustomerDebt.js';
+import { getPayrollEarnedIncome, getSelectedPayrollCustomerDebt } from '../../utils/payrollCustomerDebt.js';
 import { deliverShareText } from '../../utils/shareDelivery.js';
 import './payroll-reference.css';
 
@@ -61,11 +61,65 @@ function downloadPayrollFile(name, text, type) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+function DebtCustomerSelection({ employee, monthKey, sources, details, ready, onSave }) {
+  const [draft, setDraft] = useState(null);
+  const [message, setMessage] = useState('');
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+  const ids = sources.map(source => source.customerId).filter(Boolean);
+  const savedIds = details.customerDebtSelectedIds;
+  const chosen = new Set(draft?.ids || savedIds || ids);
+  const selectedIds = ids.filter(id => chosen.has(id));
+  const enabled = ready && !saving && ids.length > 0;
+  const update = next => {
+    setMessage('');
+    setDraft({ ids: next, revision: draft?.revision ?? employee.payrollCustomerDebtSelection?.revision ?? 0 });
+  };
+  const selectedBalance = getSelectedPayrollCustomerDebt(sources, selectedIds);
+  const difference = selectedBalance - Number(details.previousCustomerDebtBalance || 0);
+  const save = async () => {
+    if (!draft || !enabled || savingRef.current) return;
+    savingRef.current = true;
+    setSaving(true);
+    try {
+      await onSave({ employeeId: employee.id, monthKey, customerIds: selectedIds, expectedRevision: draft.revision });
+      setDraft(null);
+      setMessage('Đã lưu danh sách khách cấn trừ cho kỳ này.');
+    } catch (error) {
+      setMessage(error?.message || 'Chưa lưu được danh sách khách cấn trừ.');
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
+  };
+  return <Card title="Công nợ theo khách hàng" action={ids.length > 0 && <button type="button" className="pr-text-button"
+    disabled={!enabled} onClick={() => update(selectedIds.length === ids.length ? [] : ids)}>{selectedIds.length === ids.length ? 'Bỏ chọn tất cả' : 'Chọn tất cả'}</button>}>
+    {sources.map(source => <label key={source.customerId || source.customerName} className="pr-debt-choice">
+      {source.customerId && <input type="checkbox" disabled={!enabled} checked={chosen.has(source.customerId)} onChange={event => {
+        const next = new Set(selectedIds);
+        if (event.target.checked) next.add(source.customerId);
+        else next.delete(source.customerId);
+        update([...next]);
+      }} />}
+      <span>{source.customerName || source.customerId}</span><strong>{money(source.balance)}</strong>
+    </label>)}
+    {!sources.length && <p>Kỳ này chưa có chi tiết công nợ theo khách hàng.</p>}
+    {draft && <div className="pr-debt-save">
+      <Lines rows={[[`Công nợ đã chọn · ${selectedIds.length} khách`, money(selectedBalance)],
+        [difference < 0 ? 'Dự kiến hoàn qua lương' : 'Dự kiến khấu trừ qua lương', money(Math.abs(difference))]]} />
+      <p>Áp dụng cho kỳ {monthTitle(monthKey).toLowerCase()}. Bỏ chọn có thể hoàn khoản đã khấu trừ kỳ trước vào lương. Số dư của khách vẫn theo sổ nợ.</p>
+      <button type="button" className="pr-button pr-primary" disabled={!enabled} onClick={save}>{saving ? 'Đang lưu…' : 'Lưu khách cấn trừ'}</button>
+    </div>}
+    {message && <p role="status">{message}</p>}
+  </Card>;
+}
+
 export default function PayrollWorkspace({
   screen, onScreenChange, rows, monthKey, onMonthChange, isLocked,
   periods, carryovers, employees, companyId, canManage, canViewCompany, canReviewClose,
   closeDateLabel, previousPeriodNotice, policyNotice, onCloseRequest,
   onEmployeeOpen, selectedEmployeeId, onOpenAdvance, onOpenEmployeePolicy, onOpenEmployeeDeductions, onOpenSettlements,
+  onSavePayrollCustomerDebtSelection,
   filterOpen = false, attendanceReady = false, missingPolicyIds = [], dataReady = false,
 }) {
   const [listTab, setListTab] = useState('all');
@@ -205,15 +259,17 @@ export default function PayrollWorkspace({
   }
 
   if (screen === 'debtLedger' && selectedRow) return <section className="pr-screen pr-content" data-payroll-screen="debt-ledger">
-    <Tiles items={[['Phát sinh khấu trừ', money(d.badDebt)], ['Đã hoàn lại', money(d.customerDebtCredit), 'ready'], ['Công nợ phụ trách', money(debtBalance), 'carry']]} />
-    <Card title="Công nợ theo khách hàng">
-      <Lines rows={debtSources.map(source => [source.customerName || source.customerId, money(source.balance)])} />
+    <Tiles items={[['Phát sinh khấu trừ', money(d.badDebt)], ['Hoàn cấn trừ', money(d.customerDebtCredit), 'ready'], ['Công nợ dùng cấn trừ', money(debtBalance), 'carry']]} />
+    {!isLocked && onSavePayrollCustomerDebtSelection ? <DebtCustomerSelection key={`${companyId}:${selectedEmployeeId}:${monthKey}`}
+      employee={selectedEmployee} monthKey={monthKey} sources={debtSources} details={d} ready={dataReady} onSave={onSavePayrollCustomerDebtSelection} /> : <Card title="Công nợ theo khách hàng">
+      <Lines rows={debtSources.map(source => [source.customerName || source.customerId, money(source.balance),
+        d.customerDebtSelectedIds ? (d.customerDebtSelectedIds.includes(source.customerId) ? 'Đã chọn' : 'Ngoài cấn trừ') : undefined])} />
       {!debtSources.length && <p>Kỳ này chưa có chi tiết công nợ theo khách hàng.</p>}
-    </Card>
+    </Card>}
     <Card title="Đối chiếu theo kỳ"><Lines rows={[
       ['Công nợ kỳ trước', money(d.previousCustomerDebtBalance), d.customerDebtSourcePeriodId ? 'Theo kỳ đã chốt' : undefined],
       ['Phát sinh kỳ này', money(d.badDebt)],
-      ['Đã hoàn do khách trả', money(d.customerDebtCredit)],
+      ['Hoàn cấn trừ qua lương', money(d.customerDebtCredit)],
       ['Nợ lương chuyển kỳ sau', money(d.endingDebt)],
     ]} /></Card>
     <Card className="pr-notice"><p>Số đã hoàn và số chuyển kỳ lấy từ kết quả đối chiếu của bảng lương. Chi tiết hiển thị theo khách hàng.</p></Card>
@@ -283,6 +339,7 @@ export default function PayrollWorkspace({
             <Lines rows={[...deductionRows.slice(0, -1), ...(d.badDebt ? [['Công nợ khách hàng', money(d.badDebt)]] : []), deductionRows.at(-1)]} />
           </Card>
         </>}
+        {!carry && debtSources.length > 0 && <button type="button" className="pr-button pr-secondary pr-wide" onClick={() => onScreenChange('debtLedger')}>Xem sổ cấn trừ <ChevronRight size={16} /></button>}
         {!isLocked && bankNumber && <Card><div className="pr-bank"><span className="pr-avatar">{selectedEmployee.salaryBankId || 'NH'}</span><span><strong>{selectedEmployee.salaryBankName || selectedEmployee.salaryBankId || 'Ngân hàng'} •••• {bankNumber.slice(-3)}</strong><small>Tài khoản nhận lương</small></span></div></Card>}
         {!isLocked && onOpenAdvance && <button type="button" className="pr-text-button" onClick={() => onOpenAdvance(selectedEmployee.id)}>Tạo lệnh ứng</button>}
         {onOpenEmployeePolicy && <button type="button" className="pr-text-button" onClick={() => onOpenEmployeePolicy(selectedEmployee.id)}>Mở cấu hình lương trong Nhân sự</button>}

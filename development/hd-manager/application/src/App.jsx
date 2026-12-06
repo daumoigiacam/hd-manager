@@ -4,8 +4,8 @@ import {deliverShareFiles} from './utils/shareDelivery.js';
 import { drawRoundedRect, wrapCanvasText } from './utils/canvasDrawing.js';
 import { drawSalesInvoiceShareCanvas, loadSalesInvoiceShareFonts } from './features/invoice-templates/salesInvoiceShareCanvas.js';
 import {hasCompanySettingsReadAccess,getSettingsReadCollections} from './services/settingsReadAccess.js';
-import {commitMissingPayrollPolicy,assertPayrollCloseSnapshots,assertPayrollSnapshotPolicies} from './utils/payrollCloseTransaction.js';
-import {applyPayrollCustomerDebtReconciliation,payrollCustomerDebtBasis,getPayrollSequenceBlocker} from './utils/payrollCustomerDebt.js';
+import {commitMissingPayrollPolicy,assertPayrollCloseSnapshots,assertPayrollSnapshotPolicies,commitPayrollCustomerDebtSelection} from './utils/payrollCloseTransaction.js';
+import {applyPayrollCustomerDebtReconciliation,payrollCustomerDebtBasis,getPayrollSequenceBlocker,getPayrollCustomerDebtSelection} from './utils/payrollCustomerDebt.js';
 import {applyPayrollSupplements, buildPayrollSupplementPolicy, payrollSupplementPolicyKey} from './utils/payrollSupplements.js';
 import {buildCommissionCalculation,assertCommissionCalculationReady} from './utils/commissionRevenue.js';
 import {orderCreationIntent,assertOrderCreationReplay} from './utils/orderCreationCommand.js';
@@ -17167,6 +17167,17 @@ function ApplicationView({offlineWorkspace,initialWorkspaceTab,initialWorkspaceI
     } catch (error) {return {success:false,message:getFriendlyFirebaseErrorMessage(error,'Chưa lưu được chính sách lương.')}}
   };
 
+  const handleSavePayrollCustomerDebtSelection = async ({ employeeId, monthKey, customerIds, expectedRevision }) => {
+    if (isVpsStagingMode || !firebaseUser || !db || !myCompanyId || !canCurrentUserManagePayrollByRole()) {
+      throw Error('Cần phiên trực tuyến của chủ doanh nghiệp hoặc kế toán để lưu cấn trừ.');
+    }
+    const config = await commitPayrollCustomerDebtSelection({ db, appId, doc, runTransaction,
+      companyId: myCompanyId, employeeId, monthKey: normalizePayrollMonthKey(monthKey), customerIds, expectedRevision });
+    setRawEmployees(previous => previous.map(emp => emp.id === employeeId && emp.companyId === myCompanyId
+      && (emp.payrollCustomerDebtSelection?.revision || 0) <= config.revision ? { ...emp, payrollCustomerDebtSelection: config } : emp));
+    return config;
+  };
+
   const handleLockPayrollPeriod = async ({ period, snapshots } = {}) => {
     if (isVpsStagingMode) {
       return { success: false, message: 'VPS payroll generate/approve/lock UI is not yet mapped to the HR payroll contract; no Firebase write was attempted.' };
@@ -22146,6 +22157,7 @@ function ApplicationView({offlineWorkspace,initialWorkspaceTab,initialWorkspaceI
         onAddFinancial={addFinancialRecord} onEditFinancial={handleEditFinancialRecord} onDeleteFinancial={handleDeleteFinancialRecord} onUpdatePerformance={updatePerformance}
         onApproveAdvance={handleApproveAdvance} onRejectAdvance={handleRejectAdvance} onDeleteAdvance={handleDeleteAdvance}
         onCompletePayrollPolicy={handleCompletePayrollPolicy} onLockPayrollPeriod={handleLockPayrollPeriod} onAdjustLockedPayroll={handleAdjustLockedPayroll} onPreparePayrollAutoLockPlan={handlePreparePayrollAutoLockPlan} onLoadPayrollPeriodSnapshots={handleLoadPayrollPeriodSnapshots}
+        onSavePayrollCustomerDebtSelection={isVpsStagingMode ? undefined : handleSavePayrollCustomerDebtSelection}
         onSubscribePayrollSupplements={isVpsStagingMode ? undefined : subscribePayrollSupplementPolicies}
         onAddEmployee={handleAddEmployee} onEditEmployee={handleEditEmployee} onLoadEmployeePrivateDetails={loadEmployeePrivateDetails} onDeleteEmployee={handleDeleteEmployee} onAddEmployeeReview={handleAddEmployeeReview}
         onOverrideCheckIn={handleCheckIn} onOverrideCheckOut={handleCheckOut}
@@ -22688,7 +22700,7 @@ function MainAppView({
   onChangeDate,
   autoWifiCheckInStatus = '', onAutoWifiStatus, onAutoWifiAttendanceRecorded,
   onCheckIn, onCheckOut, onLeave, onLogout, onGetIdentityToken, onResetEmployeePassword, onApproveOwnerResetRequest, onSwitchToCustomerLogin, onAddCustomer, onEditCustomer, onDeleteCustomer, onDeductCustomerPoints, onAddCustomerLoan, onEditCustomerLoan, onDeleteCustomerLoan, onAddOrder, onEditOrder, onUpdateOrderInvoiceTemplate, onDeleteOrder, onApproveOrderZaloSend, onUpdateOrderZaloMessage, onSyncPayosPaymentStatus, onEnsureOrderPayosPayment, onAddOrderRequest, onEditOrderRequest, onDeleteOrderRequest, onGetCustomerProductPreference, onSaveCustomerProductPreference, onSyncCustomerFixedProductDefaults, onAddWarehouseImport, onEditWarehouseImport, onDeleteWarehouseImport, onAddWarehouseStockCount, onPostInventoryOpeningBalance, onEditWarehouseStockCount, onDeleteWarehouseStockCount, onAddWarehouseDispatch, onEditWarehouseDispatch, onDeleteWarehouseDispatch, onAddAsset, onEditAsset, onDeleteAsset, onAddAssetCostLog, onEditAssetCostLog, onDeleteAssetCostLog, onAddDeliveryReport, onUpdateDeliveryReport, onSaveDeliveryCommand, onResolveDeliveryReportIssue, onAddPayment, onEditPayment, onDeletePayment, onAddExpense, onEditExpense, onDeleteExpense, onAddAdvanceRequest, onEditAttendance, onAddFinancial, onEditFinancial, onDeleteFinancial, onUpdatePerformance, onApproveAdvance, onRejectAdvance, onDeleteAdvance, onAddEmployee, onEditEmployee, onLoadEmployeePrivateDetails, onDeleteEmployee, onAddEmployeeReview, onOverrideCheckIn, onOverrideCheckOut, onAddProduct, onEditProduct, onDeleteProduct, onAddHoliday, onDeleteHoliday,
-  onUpdateCompanySettings, onCompletePayrollPolicy, onLockPayrollPeriod, onAdjustLockedPayroll, onPreparePayrollAutoLockPlan, onLoadPayrollPeriodSnapshots, onSubscribePayrollSupplements, onResetCompanyDemoData, onCreateCompanyBackup, onRestoreCompanyBackup,
+  onUpdateCompanySettings, onCompletePayrollPolicy, onLockPayrollPeriod, onAdjustLockedPayroll, onPreparePayrollAutoLockPlan, onLoadPayrollPeriodSnapshots, onSubscribePayrollSupplements, onSavePayrollCustomerDebtSelection, onResetCompanyDemoData, onCreateCompanyBackup, onRestoreCompanyBackup,
   onAddPricingInput, onEditPricingInput, onDeletePricingInput, onSavePricingRules, onSavePricingScenario,
   onAddMessage, onMarkVpsNotificationsRead, onCreateZaloCampaign, onCancelZaloCampaign, onRetryZaloCampaignQueueItem, onProcessZaloInboxMessage, onSendAiZaloReply, onIgnoreZaloInboxMessage, onMarkNeedHumanZaloInboxMessage, onToggleCustomerAiReply, onSaveAiReplyRule, onArchiveAiReplyRule,
   onUpdateZaloOrderRequest, onConvertZaloOrderRequest,
@@ -24846,6 +24858,7 @@ case 'asset_management': return <AssetManagementView readIdentity={currentReadOw
           payrollScreen={payrollScreen}
           setPayrollScreen={setPayrollScreen}
           onPayrollMonthChange={setPayrollDisplayedMonth}
+          onSavePayrollCustomerDebtSelection={onSavePayrollCustomerDebtSelection}
           onOpenEmployeePolicy={canAccess('employees') && canRoleAction('employees', 'edit_employee') && canRoleAction('employees', 'edit_employee_salary_policy') ? employeeId => {
             setQuickActionIntent(NavigationIntentService.create('employees', { type: 'open_employee_payroll_policy', employeeId }));
             setActiveTab('employees');
@@ -48311,7 +48324,8 @@ const buildPayrollViewProjectionSteps = function* ({
   for (const emp of payrollPolicyEmployees || []) {
     const base=buildSalaryDetails(emp.id,payrollPolicyEmployees,attendance,financials,performance,customers,orders,payments,holidays,currentMonth,{customerDebtByRecord});
     if (base) base.customerDebtSources=customerDebtSourcesByEmployee.get(emp.id) || [];
-    const reconciled = applyPayrollCustomerDebtReconciliation(base,payrollCustomerDebtBasis(payrollPeriods,payrollCompanyId,currentMonth,emp.id));
+    const reconciled = applyPayrollCustomerDebtReconciliation(base,payrollCustomerDebtBasis(payrollPeriods,payrollCompanyId,currentMonth,emp.id),
+      getPayrollCustomerDebtSelection(emp,currentMonth));
     const withEvaluation = applyEvaluationBonusToSalaryDetails(reconciled, evaluations.get(emp.id));
     const withSupplements = applyPayrollSupplements(withEvaluation, emp, currentMonth, payrollSupplementPolicies[emp.id], attendanceLoaded);
     detailsByEmployee.set(emp.id, applyPayrollOpeningDebtToSalaryDetails(withSupplements, openingDebt.get(emp.id) || 0));
