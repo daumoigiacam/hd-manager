@@ -28,7 +28,7 @@ const orderListTime = new Intl.DateTimeFormat('vi-VN', {hour: '2-digit', minute:
 // all actor/company/business data continues to arrive through current props.
 // Generated binding contract is checked against the real source AST.
 export function createOrderManagementView(runtime) {
-  const {EMPTY_ORDER_VIEW_PROJECTION,GEMINI_PROXY_ENABLED,PAYMENT_QR_IMAGE_FETCH_TIMEOUT_MS,PremiumStatusBadge,RETURN_GOODS_STATUS_LABELS,areLooseQuantityValuesClose,buildCustomerLedger,buildCustomerLedgerMap,buildLineItemProductSearchText,buildOrderTransferMemo,buildOrderViewModel,buildOrderViewProjectionSteps,buildPayosPaymentQrImageSource,buildSalesOrderShareFilename,capitalizeFirst,collapseLookupText,debugShareImageCache,findBestEntityMatch,formatCompactDateLabel,formatCurrency,formatDateLabel,formatDateTimeLabel,formatInputCurrency,formatNumber,formatOrderCode,formatReturnGoodsQty,getCachedOrderShareAsset,getCustomerBranchProductConfigSource,getDeliveryReportWeightStatus,getEntityTimestamp,getFriendlyFirebaseErrorMessage,getOrderLineQuantityValue,getOrderLineSizeLabel,getOrderLineUnitPriceValue,getOrderLineWeightKgValue,getOrderOutstandingBalance,getOrderPayosPaymentSource,getOrderReturnGoodsRecords,getOrderReturnProductSummary,getOrderSalesEmpId,getPaymentDateKey,getPaymentMethodLabel,getProductShortName,getShareChannelLabel,getTodayString,getTransactionBillingPresentation,isEmployeeSalesPosition,isTimeoutLikeError,normalizeAiOrderDate,normalizeLookupText,normalizeOrderPaymentSnapshot,parseDateInputValue,parseInputCurrency,parseLooseMoneyValue,parseLooseQuantityValue,requestNotebookOrderDraftsFromGemini,resolveCustomerProductBillingConfiguration,resolveEntityDateKey,scheduleOrderShareWarmup,shareBlobFile,summarizeOrderReturnGoods,toDateInputString,toTitleCase,toTitleCasePreservingSpacing,useAutoDismissMessage,useDismissSearchOnOutsideClick,warmLocalPaymentQrDataUrlCache,warmOrderShareAssetCache,warmPaymentQrImageDataUrlCache} = runtime;
+  const {EMPTY_ORDER_VIEW_PROJECTION,GEMINI_PROXY_ENABLED,PAYMENT_QR_IMAGE_FETCH_TIMEOUT_MS,PremiumStatusBadge,RETURN_GOODS_STATUS_LABELS,areLooseQuantityValuesClose,buildCustomerLedger,buildCustomerLedgerMap,buildLineItemProductSearchText,buildOrderTransferMemo,buildOrderViewModel,buildOrderViewProjectionSteps,buildPayosPaymentQrImageSource,buildSalesOrderShareFilename,capitalizeFirst,collapseLookupText,debugShareImageCache,findBestEntityMatch,formatCompactDateLabel,formatCurrency,formatDateLabel,formatDateTimeLabel,formatInputCurrency,formatNumber,formatOrderCode,formatReturnGoodsQty,getCachedOrderShareAsset,getCustomerBranchProductConfigSource,getDeliveryReportWeightStatus,getEntityTimestamp,getFriendlyFirebaseErrorMessage,getOrderLineQuantityValue,getOrderLineSizeLabel,getOrderLineUnitPriceValue,getOrderLineWeightKgValue,getOrderOutstandingBalance,getOrderPayosPaymentSource,getOrderReturnGoodsRecords,getOrderReturnProductSummary,getOrderSalesEmpId,getOrderShareBalances,getPaymentDateKey,getPaymentMethodLabel,getProductShortName,getShareChannelLabel,getTodayString,getTransactionBillingPresentation,isEmployeeSalesPosition,isTimeoutLikeError,normalizeAiOrderDate,normalizeLookupText,normalizeOrderPaymentSnapshot,parseDateInputValue,parseInputCurrency,parseLooseMoneyValue,parseLooseQuantityValue,requestNotebookOrderDraftsFromGemini,resolveCustomerProductBillingConfiguration,resolveEntityDateKey,scheduleOrderShareWarmup,shareBlobFile,summarizeOrderReturnGoods,toDateInputString,toTitleCase,toTitleCasePreservingSpacing,useAutoDismissMessage,useDismissSearchOnOutsideClick,warmLocalPaymentQrDataUrlCache,warmOrderShareAssetCache,warmPaymentQrImageDataUrlCache} = runtime;
   function OrderManagementView({ orderDateSlot, orderSummarySlot, workspaceHeader = false, warehouseSourcesReady=true,onPrimaryReady,readIdentity='',isAccounting, employee, currentCompany, employees, customers, orders, allCompanyOrders = null, orderRequests = [], payments, customerLedgerMap: prefetchedCustomerLedgerMap = null, products, warehouseDispatches = [], deliveryReports = [], zaloSendQueue = [], onAddOrder, onEditOrder, onApproveOrderZaloSend, onUpdateOrderZaloMessage, onSyncPayosPaymentStatus, onEnsureOrderPayosPayment, onToggleArchiveOrder, onDeleteOrder, onAddPayment, onAddCustomer, onAddExpense, onResolveDeliveryReportIssue, onOpenCustomerZaloLink, canCreateManualOrder = false, canCreateOrderFromImage = false, canCreateOrderFromWarehouse = false, canEditOrder = false, canEditOrderQuantityPrice = false, canDeleteOrder = false, canSharePaymentQr = false, canRecordOrderPayment = false, canResolveDeliveryIssues = false, canChargeLostDeliveryGoods = false, searchStore = null, searchKeyword: externalSearchKeyword, setSearchKeyword: setExternalSearchKeyword, showSearchBox: externalShowSearchBox, setShowSearchBox: setExternalShowSearchBox, showFilterPanel: externalShowFilterPanel, setShowFilterPanel: setExternalShowFilterPanel, quickActionIntent = null, onQuickActionHandled = () => {} }) {
   const [showAddOrder, setShowAddOrder] = useState(false); 
   const [showOrderSourcePicker, setShowOrderSourcePicker] = useState(false);
@@ -1201,26 +1201,9 @@ export function createOrderManagementView(runtime) {
 
   const buildOrderZaloMessage = (order) => {
     if (!order) return '';
-    const customer = order.customer || customers.find(c => c.id === order.customerId) || {};
+    const customer = customers.find(c => c.id === order.customerId) || order.customer || {};
     const orderCode = formatOrderCode(order.id);
-    const ledger = customer?.id ? buildCustomerLedger(customer, orders, payments) : null;
-    const ledgerOrder = ledger?.orders?.find(item => item.id === order.id) || null;
-    const orderAmount = parseLooseMoneyValue(ledgerOrder?.amount ?? order.amount);
-    const storedPaidAmount = Math.max(
-      parseLooseMoneyValue(order.appliedAmount),
-      parseLooseMoneyValue(order.paidAmount),
-      parseLooseMoneyValue(order.collectedAmount)
-    );
-    const paidAmount = Math.max(
-      parseLooseMoneyValue(ledgerOrder?.appliedAmount),
-      storedPaidAmount
-    );
-    const outstandingAmount = Math.max(0, ledgerOrder
-      ? parseLooseMoneyValue(ledgerOrder.outstandingAmount)
-      : parseLooseMoneyValue(order.outstandingAmount ?? (orderAmount - paidAmount)));
-    const currentCustomerDebt = ledger ? Math.max(0, parseLooseMoneyValue(ledger.currentDebt)) : outstandingAmount;
-    const oldDebt = Math.max(0, currentCustomerDebt - outstandingAmount);
-    const totalToPay = Math.max(0, outstandingAmount + oldDebt);
+    const { orderAmount, paidAmount, outstandingAmount, oldDebt, totalToCollect } = getOrderShareBalances(order, customer, orders, payments);
     const itemLines = (order.items || []).map(formatOrderItemBillingLine);
     const lines = [
       `Kính gửi: ${customer.name || 'Quý khách'}`,
@@ -1231,7 +1214,7 @@ export function createOrderManagementView(runtime) {
       ...(paidAmount > 0 ? [`Đã thu: ${formatCurrency(paidAmount)} đ`] : []),
       `Còn nợ đơn này: ${formatCurrency(outstandingAmount)} đ`,
       `Nợ cũ: ${formatCurrency(oldDebt)} đ`,
-      `Số tiền cần thanh toán: ${formatCurrency(totalToPay)} đ`,
+      `Số tiền cần thanh toán: ${formatCurrency(totalToCollect)} đ`,
       `Nội dung chuyển khoản: ${buildOrderTransferMemo(order) || `TT ${orderCode}`}`,
       'Vui lòng quét mã QR SePay được gửi kèm bên dưới để app tự đối soát công nợ.'
     ].filter(line => line !== null && line !== undefined);

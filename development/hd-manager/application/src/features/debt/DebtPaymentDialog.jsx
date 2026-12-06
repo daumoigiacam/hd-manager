@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React from 'react';
 
 export default function DebtPaymentDialog({
   heading, detail, payment, onChange, onSubmit, onClose, saving, ready, status,
@@ -40,45 +40,4 @@ export default function DebtPaymentDialog({
       </div>
     </div>
   );
-}
-
-export function CustomerDebtReceipt({
-  name, balanceLabel, initialDate, ready, collectorName, onClose, onSave,
-  onSaved, onSavingChange, formatAmount, parseAmount, parseValue, explainError,
-}) {
-  const [payment, setPayment] = useState(() => ({
-    clientMutationId: `p_${crypto.randomUUID()}`,
-    kind: 'receipt', amount: '', date: initialDate, method: 'Chuyển khoản',
-  }));
-  const submitting = useRef(false);
-  const [saving, setSaving] = useState(false);
-  const [status, setStatus] = useState('');
-  const submit = async event => {
-    event.preventDefault();
-    if (!ready || submitting.current) return;
-    const amount = parseValue(payment.amount);
-    if (!Number.isFinite(amount) || amount <= 0) {
-      setStatus('Vui lòng nhập số tiền lớn hơn 0.');
-      return;
-    }
-    submitting.current = true;
-    onSavingChange(true);
-    setSaving(true);
-    setStatus('');
-    try {
-      const result = await onSave({ ...payment, amount });
-      if (!result) throw new Error('Chưa nhận được xác nhận tiếp nhận khoản thu.');
-      onSaved(result);
-    } catch (error) {
-      setStatus(explainError(error, 'Không thể ghi nhận khoản thu. Vui lòng thử lại.'));
-    } finally {
-      submitting.current = false;
-      onSavingChange(false);
-      setSaving(false);
-    }
-  };
-  return <DebtPaymentDialog heading="Thu nợ" detail={`${name} · Còn phải thu ${balanceLabel}`}
-    payment={payment} onChange={setPayment} onSubmit={submit} onClose={onClose}
-    saving={saving} ready={ready} status={status} collectorName={collectorName}
-    formatAmount={formatAmount} parseAmount={parseAmount} />;
 }

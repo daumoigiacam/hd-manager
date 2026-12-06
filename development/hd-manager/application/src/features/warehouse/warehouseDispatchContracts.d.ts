@@ -162,13 +162,6 @@ export interface DispatchDeliveryReport {
 
 export interface DispatchPresentationGroup<Row extends DispatchPresentationRow> {
   key: string;
-  shipmentKey: string;
-  customerId: string;
   customerName: string;
-  driverId: string;
-  driverName: string;
-  hasAssignedDriver: boolean;
-  deliveryStatus: { key: string; label: string };
-  firstRowId: string;
   rows: Row[];
 }

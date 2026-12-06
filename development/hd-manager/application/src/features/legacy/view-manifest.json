@@ -404,6 +404,7 @@
         "getOrderReturnGoodsRecords",
         "getOrderReturnProductSummary",
         "getOrderSalesEmpId",
+        "getOrderShareBalances",
         "getPaymentDateKey",
         "getPaymentMethodLabel",
         "getProductShortName",

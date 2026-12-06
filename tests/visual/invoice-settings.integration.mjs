@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
 import zxing from '@zxing/library';
@@ -9,11 +10,23 @@ const baseUrl = process.env.HD_MANAGER_INVOICE_APP_URL || 'http://127.0.0.1:5207
 const claims = { uid: 'emp_admin', identityId: 'emp_admin', appUserId: 'emp_admin', companyId: 'comp_preview', companyName: 'Công ty HD Preview', accountType: 'employee', role: 'super_admin', name: 'Quản trị Demo', phone: '0909000001' };
 const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
 const token = `hd-preview-auth-v1:${encodeURIComponent(JSON.stringify(claims))}`;
+const scenario = process.argv[2] || 'partial';
+const total = 1878000;
+const collected = { partial: 60000, unpaid: 0, 'old-debt': 60000, settled: total, 'one-dong': total - 1 }[scenario];
+assert.notEqual(collected, undefined, `Unknown payment scenario: ${scenario}`);
+const oldDebt = scenario === 'old-debt' ? 200000 : 0;
+const due = total - collected + oldDebt;
+const money = amount => `${amount.toLocaleString('vi-VN')} đ`;
+const payment = { id: 'p_invoice', companyId: 'comp_preview', customerId: 'c_invoice', amount: collected, date: today, createdAt: `${today}T10:00:00+07:00`, matchedOrderId: 'o_invoice', approvalStatus: 'approved', allocationMode: 'matched_order_first' };
 const store = {
   companies: { comp_preview: { id: 'comp_preview', name: 'Công ty HD Preview', ownerPhone: '0909000001', bankId: 'STB', bankName: 'Sacombank', bankAccountName: 'HOANG VAN DUC', bankAccountNumber: '050086470672', invoiceTemplateId: 'template-07' } },
-  customers: { c_invoice: { id: 'c_invoice', companyId: 'comp_preview', name: 'Khách kiểm thử hóa đơn', phone: '0909123456', address: 'Bình Dương', isArchived: false } },
+  customers: { c_invoice: { id: 'c_invoice', companyId: 'comp_preview', name: 'Khách kiểm thử hóa đơn', phone: '0909123456', address: 'Bình Dương', isArchived: false, openingDebtAmount: oldDebt, openingDebtDate: '2000-01-01' } },
   products: { p_invoice: { id: 'p_invoice', companyId: 'comp_preview', name: 'Gà Móc Sạch Cắt Chân', price: 60000, image: '/invoice/white-chicken-farm.webp', isArchived: false } },
-  orders: { o_invoice: { id: 'o_invoice', companyId: 'comp_preview', customerId: 'c_invoice', date: today, createdAt: `${today}T09:00:00+07:00`, amount: 1818000, discount: 0, customerExtraExpense: 0, status: 'unpaid', reviewStatus: 'approved', isArchived: false, items: [{ productId: 'p_invoice', description: 'Gà Móc Sạch Cắt Chân', quantity: 30.3, quantityUnit: 'Kg', unitPrice: 60000, amount: 1818000 }] } },
+  orders: { o_invoice: { id: 'o_invoice', companyId: 'comp_preview', customerId: 'c_invoice', date: today, createdAt: `${today}T09:00:00+07:00`, amount: 1818000, paidAmount: 120000, discount: 0, customerExtraExpense: 0, status: 'unpaid', reviewStatus: 'approved', isArchived: false, items: [{ productId: 'p_invoice', description: 'Gà Móc Sạch Cắt Chân', quantity: 30.3, quantityUnit: 'Kg', unitPrice: 60000, amount: 1818000 }] } },
+  payments: collected > 0 ? { p_invoice: payment } : {
+    p_invoice: { ...payment, amount: 60000, isArchived: true },
+    p_pending: { ...payment, id: 'p_pending', amount: 30000, approvalStatus: 'pending_handover' },
+  },
 };
 const browser = await chromium.launch({ executablePath: browserPath, headless: true });
 try {
@@ -23,6 +36,26 @@ try {
   page.on('pageerror', (error) => errors.push(error.message));
   await page.addInitScript(({ initialToken, initialStore }) => {
     window.__initial_auth_token = initialToken;
+    window.__invoiceCanvasDraws = [];
+    const textByCanvas = new WeakMap();
+    const originalFillText = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (value, x, y, ...args) {
+      const entries = textByCanvas.get(this.canvas) || [];
+      entries.push({ value: String(value), y });
+      textByCanvas.set(this.canvas, entries);
+      return originalFillText.call(this, value, x, y, ...args);
+    };
+    const originalToBlob = HTMLCanvasElement.prototype.toBlob;
+    HTMLCanvasElement.prototype.toBlob = function (callback, ...args) {
+      const entries = textByCanvas.get(this);
+      return originalToBlob.call(this, async blob => {
+        if (blob && entries?.some(entry => entry.value === 'Còn phải thu')) {
+          const digest = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
+          window.__invoiceCanvasDraws.push({ entries, digest: Array.from(new Uint8Array(digest)) });
+        }
+        callback(blob);
+      }, ...args);
+    };
     localStorage.setItem('hd_performance_monitor', 'true');
     window.__invoiceShareCalls = [];
     Object.defineProperty(navigator, 'canShare', { configurable: true, value: ({ files }) => Boolean(files?.length) });
@@ -32,7 +65,7 @@ try {
         name: file.name,
         size: file.size,
         mime: file.type,
-        signature: Array.from(new Uint8Array(await file.slice(0, 8).arrayBuffer()))
+        digest: Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer())))
       }))));
     } });
     if (!localStorage.getItem('hd-manager-local-db-v2-clean-preview')) {
@@ -107,7 +140,7 @@ try {
         .map((record) => ({ createdAt: record.createdAt, sourceKey: record.sourceKey, bytes: record.payload?.blob?.size || 0 })));
     };
   }));
-  assert.ok(updatedShareCache.some((record) => record.createdAt >= editStartedAt && record.sourceKey.includes('green-receipt-v4') && record.bytes > 5000), `Background preparation must persist the updated invoice, not the previous version: ${JSON.stringify(updatedShareCache)}`);
+  assert.ok(updatedShareCache.some((record) => record.createdAt >= editStartedAt && record.sourceKey.includes('green-receipt-v6') && record.bytes > 5000), `Background preparation must persist the updated invoice, not the previous version: ${JSON.stringify(updatedShareCache)}`);
   const pngDataUrl = await page.evaluate(() => new Promise((resolve, reject) => {
     const request = indexedDB.open('hd-manager-share-image-cache');
     request.onerror = () => reject(request.error);
@@ -116,7 +149,7 @@ try {
       records.onerror = () => reject(records.error);
       records.onsuccess = () => {
         const record = records.result
-          .filter((item) => item.scope === 'sales_order_invoice' && item.entityId === 'o_invoice' && item.sourceKey.includes('green-receipt-v4'))
+          .filter((item) => item.scope === 'sales_order_invoice' && item.entityId === 'o_invoice' && item.sourceKey.includes('green-receipt-v6'))
           .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0))[0];
         if (!record?.payload?.blob) return reject(new Error('Missing green invoice PNG'));
         const reader = new FileReader();
@@ -126,7 +159,26 @@ try {
       };
     };
   }));
-  await writeFile('test-results/invoice-templates/green-share-invoice.png', Buffer.from(pngDataUrl.split(',')[1], 'base64'));
+  const png = Buffer.from(pngDataUrl.split(',')[1], 'base64');
+  const pngDigest = Array.from(createHash('sha256').update(png).digest());
+  const fileSuffix = scenario === 'partial' ? '' : `-${scenario}`;
+  const invoiceDraw = await page.evaluate(digest => window.__invoiceCanvasDraws.find(draw => draw.digest.join(',') === digest), pngDigest.join(','));
+  const readSummaryValue = label => {
+    const row = invoiceDraw?.entries.find(entry => entry.value === label);
+    return row && invoiceDraw.entries.find(entry => entry !== row && entry.y === row.y)?.value;
+  };
+  assert.equal(readSummaryValue('Tổng đơn này'), money(total));
+  assert.equal(readSummaryValue('Đã thu'), money(collected));
+  assert.equal(readSummaryValue('Công nợ cũ'), money(oldDebt));
+  const labels = invoiceDraw.entries.map(entry => entry.value);
+  assert.equal(labels.includes('Còn nợ đơn này'), false);
+  const bannerPosition = labels.indexOf('Còn phải thu');
+  assert.ok(bannerPosition >= 0);
+  const bannerEnd = labels.indexOf(due > 0 ? 'Quét để chuyển khoản' : 'Cảm ơn quý khách!', bannerPosition + 1);
+  assert.ok(bannerEnd > bannerPosition);
+  const banner = labels.slice(bannerPosition + 1, bannerEnd);
+  assert.ok(banner.includes(money(due)) || banner.includes(due.toLocaleString('vi-VN')) && banner.includes('đ'), JSON.stringify(banner));
+  assert.equal(labels.includes('Quét để chuyển khoản'), due > 0);
   const { qrPixels, frame, card, corners } = await page.evaluate(async (invoiceDataUrl) => {
     const image = new Image();
     image.src = invoiceDataUrl;
@@ -161,10 +213,21 @@ try {
   assert.ok(top[3] === 255 && top[1] > top[0] && top[1] < 155, 'The green header must begin just inside the frame.');
   for (const pixel of whiteEdges) assert.deepEqual(pixel, [255, 255, 255, 255], 'The white card must begin just inside the frame.');
   for (const pixel of corners) assert.equal(pixel[3], 0, 'Each PNG corner must be transparent outside the rounded frame.');
-  const qrPayload = new QRCodeReader().decode(new BinaryBitmap(new HybridBinarizer(
-    new RGBLuminanceSource(Uint8ClampedArray.from(qrPixels.luminance), qrPixels.width, qrPixels.height)
-  )), new Map([[DecodeHintType.TRY_HARDER, true]])).getText();
-  assert.ok(qrPayload.includes('970403') && qrPayload.includes('050086470672') && qrPayload.includes('1878000') && qrPayload.includes('TT HDNVOICE'), `The refreshed invoice QR must encode the printed bank account, edited amount and transfer memo: ${qrPayload}`);
+  if (due > 0) {
+    const qrPayload = new QRCodeReader().decode(new BinaryBitmap(new HybridBinarizer(
+      new RGBLuminanceSource(Uint8ClampedArray.from(qrPixels.luminance), qrPixels.width, qrPixels.height)
+    )), new Map([[DecodeHintType.TRY_HARDER, true]])).getText();
+    const fields = new Map();
+    for (let offset = 0; offset < qrPayload.length;) {
+      const size = Number(qrPayload.slice(offset + 2, offset + 4));
+      fields.set(qrPayload.slice(offset, offset + 2), qrPayload.slice(offset + 4, offset + 4 + size));
+      offset += 4 + size;
+    }
+    assert.equal(fields.get('54'), String(due));
+    assert.match(fields.get('38'), /970403.*050086470672/);
+    assert.match(fields.get('62'), /TT HDNVOICE/);
+  }
+  await writeFile(`test-results/invoice-templates/green-share-invoice${fileSuffix}.png`, png);
   const shareClickStartedAt = await page.evaluate(() => performance.now());
   await page.getByRole('button', { name: 'Chia sẻ hóa đơn' }).click();
   await page.waitForFunction(() => window.__invoiceShareCalls.length > 0, null, { timeout: 30000 });
@@ -174,7 +237,7 @@ try {
   assert.match(sharedFile.name, /hoa-don-ban-hang\.png$/);
   assert.equal(sharedFile.mime, 'image/png');
   assert.ok(sharedFile.size > 5000);
-  assert.deepEqual(sharedFile.signature, [137, 80, 78, 71, 13, 10, 26, 10]);
+  assert.deepEqual(sharedFile.digest, pngDigest);
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.locator('[data-hd-shell="enterprise"]').waitFor({ timeout: 30000 });
   await page.waitForFunction(() => {
@@ -200,6 +263,7 @@ try {
   await page.waitForFunction(() => window.__invoiceShareCalls.length > 0, null, { timeout: 30000 });
   const reloadShareOpenMs = await page.evaluate((startedAt) => window.__invoiceShareCalledAt - startedAt, reloadShareStartedAt);
   assert.ok(reloadShareOpenMs < 1500, `Persisted invoice share should open promptly after reload, observed ${Math.round(reloadShareOpenMs)}ms.`);
+  assert.deepEqual((await page.evaluate(() => window.__invoiceShareCalls.at(-1)))[0].digest, pngDigest);
   assert.deepEqual(errors, []);
-  console.log(`Invoice settings integration: green share/cache, QR decode, compact order detail and reload passed; cache prepared in ${cacheWarmMs}ms; share opened in ${Math.round(shareOpenMs)}ms from memory and ${Math.round(reloadShareOpenMs)}ms after reload.`);
+  console.log(`Invoice share ${scenario}: total ${total}, collected ${collected}, old debt ${oldDebt}, due ${due}; PNG and ${due > 0 ? 'QR amount' : 'absence of a payable QR'} verified. Cache prepared in ${cacheWarmMs}ms; share opened in ${Math.round(shareOpenMs)}ms and ${Math.round(reloadShareOpenMs)}ms after reload.`);
 } finally { await browser.close(); }

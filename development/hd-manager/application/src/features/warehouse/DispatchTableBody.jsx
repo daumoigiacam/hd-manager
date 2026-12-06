@@ -1,15 +1,16 @@
 import React from 'react';
-import { Trash2 } from 'lucide-react';
+import { Pencil, Trash2 } from 'lucide-react';
 import './dispatch-table.css';
 
 /**
  * @typedef {Object} DispatchTableRow
  * @property {string} id
- * @property {string=} customerName
  * @property {string=} productShortName
  * @property {string=} productName
  * @property {string=} note
- * @property {string=} assignedDriverId
+ * @property {string=} assignedDriverName
+ * @property {string=} deliveryStatusKey
+ * @property {string=} deliveryStatusLabel
  * @property {string=} quantityUnit
  * @property {string=} unit
  * @property {number=} pieceCount
@@ -19,7 +20,7 @@ import './dispatch-table.css';
  * @property {boolean=} isMergedDispatchRow
  * @property {boolean=} __pendingFirebaseSync
  */
-/** @typedef {{ rows: DispatchTableRow[], rowSpan: number, driverName: string, customerName?: string, hasAssignedDriver: boolean, deliveryStatus: { key: string, label: string } }} DispatchTableGroup */
+/** @typedef {{ rows: DispatchTableRow[], customerName: string }} DispatchTableGroup */
 /**
  * @typedef {Object} DispatchTableBodyProps
  * @property {DispatchTableGroup[]} visibleDispatchGroups
@@ -51,46 +52,44 @@ export default React.memo(/** @param {DispatchTableBodyProps} props */ function 
                 ) : visibleDispatchGroups.flatMap(group => group.rows.map((row, groupRowIndex) => {
                   const isSelectedEditorRow = selectedDisplayRowId === row.id || selectedSourceRowId === row.id;
                   const isPendingSync = row.__pendingFirebaseSync === true;
-                  const shouldShowGroupCells = groupRowIndex === 0;
-                  const groupRowSpan = group.rowSpan;
-                  const rowDriverName = group.driverName;
+                  const firstCustomerRow = groupRowIndex === 0;
+                  const canEditCustomer = canEditDispatchCellField('customerId');
+                  const reference = row.id.slice(-8);
+                  const deliveryLabel = row.deliveryStatusLabel || 'Chưa giao';
                   return (
-                    <React.Fragment key={row.id}>
                     <tr
-                      data-continuation={shouldShowGroupCells ? undefined : true}
+                      key={row.id}
+                      data-continuation={!firstCustomerRow || undefined}
                       data-delete-action={showDeleteAction || undefined}
                       className={`hd-dispatch-table__row ${isPendingSync ? 'hd-dispatch-table__row--pending' : isSelectedEditorRow ? 'hd-dispatch-table__row--selected' : row.isMergedDispatchRow ? 'hd-dispatch-table__row--merged' : ''}`}
                     >
-                      {shouldShowGroupCells && (
-                      <td rowSpan={groupRowSpan} className="hd-dispatch-table__cell hd-dispatch-table__cell--driver">
+                      <td className="hd-dispatch-table__cell hd-dispatch-table__cell--driver">
                         <button
                           type="button"
                           onClick={(event) => openDispatchCellEditor(row, 'assignedDriverId', event)}
                           disabled={isPendingSync || !canEditDispatchCellField('assignedDriverId')}
                           className="hd-dispatch-table__cell-button"
-                          title={rowDriverName || undefined}
-                          aria-label={`Sửa người giao phiếu xuất của ${group.customerName || row.customerName || 'khách hàng'}`}
+                          title={row.assignedDriverName || undefined}
+                          aria-label={`Sửa người giao phiếu xuất ${reference} của ${group.customerName} · ${deliveryLabel}`}
                         >
-                          {group.hasAssignedDriver && <span className="hd-dispatch-table__driver-name">{rowDriverName}</span>}
-                          <span className="hd-dispatch-table__delivery-status" data-status={group.deliveryStatus.key}>
-                            {group.deliveryStatus.label || 'Chưa giao'}
+                          {row.assignedDriverName && <span className="hd-dispatch-table__driver-name">{row.assignedDriverName}</span>}
+                          <span className="hd-dispatch-table__delivery-status" data-status={row.deliveryStatusKey || 'pending'}>
+                            {deliveryLabel}
                           </span>
                         </button>
                       </td>
-                      )}
-                      {shouldShowGroupCells && (
-                      <td rowSpan={groupRowSpan} className="hd-dispatch-table__cell hd-dispatch-table__cell--customer">
-                        <button
+                      <td className="hd-dispatch-table__cell hd-dispatch-table__cell--customer">
+                        {(firstCustomerRow || canEditCustomer) && <button
                           type="button"
                           onClick={(event) => openDispatchCellEditor(row, 'customerId', event)}
-                          disabled={isPendingSync || !canEditDispatchCellField('customerId')}
-                          className="hd-dispatch-table__cell-button hd-dispatch-table__cell-button--customer"
-                          title={canEditDispatchCellField('customerId') ? 'Bấm để sửa khách hàng' : undefined}
+                          disabled={isPendingSync || !canEditCustomer}
+                          className={`hd-dispatch-table__cell-button ${firstCustomerRow ? 'hd-dispatch-table__cell-button--customer' : 'hd-dispatch-table__cell-button--customer-edit'}`}
+                          title={canEditCustomer ? 'Bấm để sửa khách hàng' : undefined}
+                          aria-label={firstCustomerRow ? undefined : `Sửa khách hàng của phiếu xuất ${reference}`}
                         >
-                          {group.customerName || row.customerName || ''}
-                        </button>
+                          {firstCustomerRow ? group.customerName : <Pencil size={14} aria-hidden="true" />}
+                        </button>}
                       </td>
-                      )}
                       <td className="hd-dispatch-table__cell hd-dispatch-table__cell--product">
                         <button
                           type="button"
@@ -100,7 +99,7 @@ export default React.memo(/** @param {DispatchTableBodyProps} props */ function 
                           title={canEditDispatchCellField('productId') ? 'Bấm để sửa loại hàng' : undefined}
                         >
                           <span className="block font-medium tracking-tight">{row.productShortName || getCompactProductName(null, row.productName || '')}</span>
-                          <span className="hd-dispatch-table__note hd-dispatch-table__reference" title={row.id}>Phiếu {row.id.slice(-8)}</span>
+                          <span className="hd-dispatch-table__note hd-dispatch-table__reference" title={row.id}>Phiếu {reference}</span>
                           {row.note && <span className="hd-dispatch-table__note">{row.note}</span>}
                           {isPendingSync && <span className="hd-dispatch-table__pending-label">Chờ máy chủ xác nhận</span>}
                         </button>
@@ -130,13 +129,12 @@ export default React.memo(/** @param {DispatchTableBodyProps} props */ function 
                       {showDeleteAction && <td className="hd-dispatch-table__cell hd-dispatch-table__cell--delete">
                         <button type="button" className="hd-dispatch-table__delete" onClick={() => onRequestDelete(row)}
                           disabled={isPendingSync} aria-haspopup="dialog"
-                          aria-label={`Xóa phiếu xuất ${row.id.slice(-8)} của ${group.customerName || row.customerName || 'khách hàng'}`}
+                          aria-label={`Xóa phiếu xuất ${reference} của ${group.customerName}`}
                           title="Xóa phiếu xuất">
                           <Trash2 size={17} aria-hidden="true" />
                         </button>
                       </td>}
                     </tr>
-                    </React.Fragment>
                   );
                 }))}
               </tbody>

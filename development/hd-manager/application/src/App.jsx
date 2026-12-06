@@ -312,7 +312,6 @@ import {
 import { buildWarehouseDispatchProductOptions } from './utils/warehouseDispatchProductOptions.js';
 import {
   buildWarehouseDispatchPresentationGroups,
-  getWarehouseDispatchPresentationGroupId,
   resolveWarehouseDispatchDeliveryStatus,
 } from './utils/warehouseDispatchGrouping.js';
 import {
@@ -3792,11 +3791,10 @@ const isOrderPaymentQrFingerprintAligned = (order = {}, company = null, amountOv
   return Boolean(expectedCode && storedCode && expectedCode === storedCode);
 };
 
-const getOrderSharePaymentDueAmount = (order = {}, customers = [], orders = [], payments = []) => {
-  if (!order?.id) return 0;
-  const customer = order.customer || customers.find(item => item?.id === order.customerId) || {};
+const getOrderShareBalances = (order, customer, orders, payments) => {
   const shareOrders = upsertOrderIntoShareCollection(orders, order);
-  const ledger = customer?.id ? buildCustomerLedger(customer, shareOrders, payments) : null;
+  const ledgerCustomer = customer?.id ? customer : order.customerId;
+  const ledger = ledgerCustomer ? buildCustomerLedger(ledgerCustomer, shareOrders, payments) : null;
   const ledgerOrder = ledger?.orders?.find(item => item?.id === order.id) || null;
   const orderAmount = parseLooseMoneyValue(
     ledgerOrder?.amount
@@ -3804,25 +3802,27 @@ const getOrderSharePaymentDueAmount = (order = {}, customers = [], orders = [], 
       ?? order.totalAmount
       ?? order.finalAmount
       ?? order.grandTotal
-      ?? 0
+      ?? (order.items || []).reduce((sum, item) => sum + getTransactionBillingPresentation(item).amount, 0)
   );
-  const paidAmount = Math.max(
-    parseLooseMoneyValue(ledgerOrder?.appliedAmount),
-    parseLooseMoneyValue(order.appliedAmount),
-    parseLooseMoneyValue(order.paidAmount),
-    parseLooseMoneyValue(order.collectedAmount)
-  );
-  const outstandingAmount = Math.max(
-    0,
-    parseLooseMoneyValue(
-      ledgerOrder?.outstandingAmount
-        ?? order.outstandingAmount
-        ?? (orderAmount - paidAmount)
-    )
-  );
-  const currentDebt = ledger ? Math.max(0, parseLooseMoneyValue(ledger.currentDebt)) : outstandingAmount;
-  const oldDebt = Math.max(0, currentDebt - outstandingAmount);
-  return Math.max(0, Math.round(outstandingAmount + oldDebt));
+  // The ledger replays posted payments and corrections. Mixing its balance with
+  // a saved order snapshot can report a payment that the balance never deducted.
+  const paidAmount = Math.min(orderAmount, ledgerOrder
+    ? parseLooseMoneyValue(ledgerOrder.appliedAmount)
+    : Math.max(
+      parseLooseMoneyValue(order.appliedAmount),
+      parseLooseMoneyValue(order.paidAmount),
+      parseLooseMoneyValue(order.collectedAmount),
+      orderAmount - parseLooseMoneyValue(order.outstandingAmount === '' ? orderAmount : order.outstandingAmount ?? orderAmount)
+    ));
+  const outstandingAmount = orderAmount - paidAmount;
+  const oldDebt = Math.max(0, parseLooseMoneyValue(ledger?.currentDebt) - parseLooseMoneyValue(ledgerOrder?.outstandingAmount));
+  return { orderAmount, paidAmount, outstandingAmount, oldDebt, totalToCollect: outstandingAmount + oldDebt };
+};
+
+const getOrderSharePaymentDueAmount = (order = {}, customers = [], orders = [], payments = []) => {
+  if (!order?.id) return 0;
+  const customer = customers.find(item => item?.id === order.customerId) || order.customer;
+  return getOrderShareBalances(order, customer, orders, payments).totalToCollect;
 };
 
 const isOrderSharePaymentAmountAligned = (order = {}, amount = 0) => {
@@ -3831,7 +3831,7 @@ const isOrderSharePaymentAmountAligned = (order = {}, amount = 0) => {
   // usable and never call SePay with a zero-value payment request.
   if (expected <= 0) return true;
   const stored = Math.max(0, Math.round(parseLooseMoneyValue(order.paymentAmount || 0)));
-  return stored > 0 && Math.abs(stored - expected) <= 1;
+  return stored === expected;
 };
 
 const isOrderPaymentSourceAlignedWithTransferProfile = (order = {}, company = null) => {
@@ -4858,7 +4858,7 @@ const drawSalesInvoiceShareImage = async ({
     } = {}) => {
   if (!order) throw new Error('Chưa chọn hóa đơn để chia sẻ.');
 
-  const customer = order.customer || customers.find(item => item.id === order.customerId) || {};
+  const customer = customers.find(item => item.id === order.customerId) || order.customer || {};
   const transferProfile = getInvoiceTransferProfile(company);
   const orderCode = formatOrderCode(order.id);
   const items = Array.isArray(order.items) ? order.items : [];
@@ -4866,34 +4866,13 @@ const drawSalesInvoiceShareImage = async ({
     name: item.description || item.productName || 'Sản phẩm',
     ...getTransactionBillingPresentation(item),
   }));
-  const itemSubtotal = billingRows.reduce((sum, item) => sum + item.amount, 0);
-  const shareOrders = upsertOrderIntoShareCollection(orders, order);
-  const ledger = customer?.id ? buildCustomerLedger(customer, shareOrders, payments) : null;
-  const ledgerOrder = ledger?.orders?.find(item => item.id === order.id) || null;
+  const { orderAmount, paidAmount, outstandingAmount, oldDebt, totalToCollect } = getOrderShareBalances(order, customer, orders, payments);
   const explicitCustomerFee = parseLooseMoneyValue(order.customerExtraExpense ?? 0);
   const fallbackCustomerFee = order.extraExpensePayer === 'buyer'
     ? parseLooseMoneyValue(order.extraExpenseAmount ?? 0)
     : 0;
   const customerFeeAmount = explicitCustomerFee > 0 ? explicitCustomerFee : fallbackCustomerFee;
   const customerFeeName = `${order.extraExpenseName || 'Phụ phí'}`.trim() || 'Phụ phí';
-  const orderAmount = parseLooseMoneyValue(ledgerOrder?.amount ?? order.amount ?? itemSubtotal);
-  const ledgerOutstandingAmount = ledgerOrder
-    ? parseLooseMoneyValue(ledgerOrder.outstandingAmount)
-    : null;
-  const storedPaidAmount = Math.max(
-    parseLooseMoneyValue(order.appliedAmount),
-    parseLooseMoneyValue(order.paidAmount),
-    parseLooseMoneyValue(order.collectedAmount)
-  );
-  const paidAmount = Math.max(
-    parseLooseMoneyValue(ledgerOrder?.appliedAmount),
-    storedPaidAmount,
-    Math.max(0, orderAmount - Math.max(0, ledgerOutstandingAmount ?? parseLooseMoneyValue(order.outstandingAmount ?? (orderAmount - storedPaidAmount))))
-  );
-  const outstandingAmount = Math.max(0, ledgerOutstandingAmount ?? parseLooseMoneyValue(order.outstandingAmount ?? (orderAmount - paidAmount)));
-  const currentDebt = ledger ? Math.max(0, parseLooseMoneyValue(ledger.currentDebt)) : outstandingAmount;
-  const oldDebt = Math.max(0, currentDebt - outstandingAmount);
-  const totalToCollect = Math.max(0, outstandingAmount + oldDebt);
   const customerName = getCustomerDisplayName({
     ...customer,
     name: customer.name || order.customerNameSnapshot || order.customerName,
@@ -4904,10 +4883,8 @@ const drawSalesInvoiceShareImage = async ({
   const customerAddress = order.customerBranchAddress || order.branchAddress || customer.address
     || customer.shippingAddress || order.customerAddressSnapshot || '';
   const savedPaymentSourceForQr = getOrderPayosPaymentSource(order);
-  const savedPaymentAmount = Math.max(0, Math.round(parseLooseMoneyValue(order.paymentAmount || 0)));
-  const canUseSavedPaymentSourceForQr = Boolean(savedPaymentSourceForQr)
-    && savedPaymentAmount > 0
-    && Math.abs(savedPaymentAmount - Math.round(totalToCollect)) <= 1;
+  const canUseSavedPaymentSourceForQr = totalToCollect > 0 && Boolean(savedPaymentSourceForQr)
+    && isOrderSharePaymentAmountAligned(order, totalToCollect);
   const paymentOrderForQr = {
     ...order,
     currentPaymentDueAmount: totalToCollect,
@@ -4917,7 +4894,9 @@ const drawSalesInvoiceShareImage = async ({
     paymentAmount: totalToCollect,
     outstandingAmount: totalToCollect
   };
-  const localPaymentSourceForQr = buildOrderLocalPaymentQrPayload(paymentOrderForQr, company, { preferStoredSource: false });
+  const localPaymentSourceForQr = totalToCollect > 0
+    ? buildOrderLocalPaymentQrPayload(paymentOrderForQr, company, { preferStoredSource: false })
+    : '';
   const paymentSourceForQr = localPaymentSourceForQr || (canUseSavedPaymentSourceForQr ? savedPaymentSourceForQr : '');
   const remotePaymentSourceForQr = (canUseSavedPaymentSourceForQr ? savedPaymentSourceForQr : '') || localPaymentSourceForQr;
   const qrAccountNumber = extractPaymentAccountNumberFromQrSource(paymentSourceForQr);
@@ -4929,7 +4908,7 @@ const drawSalesInvoiceShareImage = async ({
   const transferAccountName = transferProfile.accountName || order.receivingBankAccountName || 'Chưa cài đặt chủ tài khoản';
   const qrUrl = buildPayosPaymentQrImageSource(remotePaymentSourceForQr);
   const codeOnlyQrUrl = buildCodeOnlyPaymentQrImageSource(qrUrl);
-  if (!paymentSourceForQr && !qrUrl) {
+  if (totalToCollect > 0 && !paymentSourceForQr && !qrUrl) {
     throw new Error('Hóa đơn chưa có mã QR SePay. Vui lòng tạo QR SePay trước khi chia sẻ.');
   }
 
@@ -4988,7 +4967,7 @@ const drawSalesInvoiceShareImage = async ({
     remoteQrSpan.end({ status: 'skipped', reason: qrImage ? 'local_qr_ready' : 'no_remote_source' });
   }
 
-  if (!qrImage) {
+  if (totalToCollect > 0 && !qrImage) {
     throw new Error('Không tải được mã QR SePay để đưa vào ảnh hóa đơn. Vui lòng kiểm tra mạng rồi chia sẻ lại.');
   }
 
@@ -5108,20 +5087,19 @@ const drawSalesInvoiceShareImage = async ({
       ...(customerFeeAmount > 0 ? [{ label: customerFeeName, value: money(customerFeeAmount) }] : []),
       { label: 'Tổng đơn này', value: money(orderAmount) },
       { label: 'Đã thu', value: money(paidAmount), collected: true },
-      { label: 'Còn nợ đơn này', value: money(outstandingAmount) },
       { label: 'Công nợ cũ', value: money(oldDebt) },
     ],
     outstanding: outstandingAmount,
     paid: paidAmount,
     remaining: totalToCollect,
     remainingValue: money(totalToCollect),
-    transfer: {
+    transfer: qrImage ? {
       bankName: transferBankName,
       accountName: transferAccountName,
       accountNumber: accountNumber || 'Chưa cài đặt số tài khoản',
       memo: transferMemo || orderCode,
       qr: { image: qrImage, crop: getQrCodeCropBox(qrImage, qrImageIsLocal) },
-    },
+    } : null,
   });
 
   const renderSpan = createPerformanceSpan('share_invoice.render', { orderId: order.id });
@@ -5293,7 +5271,7 @@ const writePersistentShareImageAsset = async ({
   });
 };
 
-const SALES_INVOICE_SHARE_LAYOUT_VERSION = 'green-receipt-v4';
+const SALES_INVOICE_SHARE_LAYOUT_VERSION = 'green-receipt-v6';
 const ORDER_SHARE_ASSET_CACHE_LIMIT = 32;
 const ORDER_SHARE_ASSET_CACHE_TTL_MS = SHARE_IMAGE_CACHE_TTL_MS;
 const orderShareAssetCache = new Map();
@@ -5597,7 +5575,9 @@ const warmOrderShareAssetCache = async ({
       paymentDueAmount,
       paymentAmount: paymentDueAmount
     };
-    const localQrPayload = buildOrderLocalPaymentQrPayload(localQrOrder, company, { preferStoredSource: false });
+    const localQrPayload = paymentDueAmount > 0
+      ? buildOrderLocalPaymentQrPayload(localQrOrder, company, { preferStoredSource: false })
+      : '';
     if (localQrPayload) warmLocalPaymentQrDataUrlCache(localQrPayload, { width: 520 });
     const paymentQrFingerprintAligned = isOrderPaymentQrFingerprintAligned(
       orderForShare,
@@ -20289,7 +20269,7 @@ function ApplicationView({offlineWorkspace,initialWorkspaceTab,initialWorkspaceI
   const isOrderPaymentAmountAligned = (order = {}, amount = 0) => {
     const expected = Math.max(0, Math.round(parseLooseMoneyValue(amount)));
     const stored = Math.max(0, Math.round(parseLooseMoneyValue(order.paymentAmount || 0)));
-    return expected > 0 && stored > 0 && Math.abs(stored - expected) <= 1;
+    return expected > 0 && stored === expected;
   };
 
   const handleSyncPayosPaymentStatus = async (orderId) => {
@@ -23953,16 +23933,6 @@ function MainAppView({
       canViewAssigned: canRoleAction('debt', 'view_assigned_debt'),
       isDriver, employeeId: employee?.id,
     });
-  const recordCustomerDebtPayment = useCommittedCallback((customerId, draft) => {
-    const customer = customers.find(item => item.id === customerId);
-    if (!canRecordCustomerDebtPaymentFor(customer)) throw new Error('Tài khoản này không có quyền thu nợ của khách hàng.');
-    const ledger = reconciledLedgerMap[customerId];
-    if (!mainLedgerReady) throw new Error('Đang xác minh đối chiếu. Vui lòng xác nhận lại khi hoàn tất.');
-    if (!(ledger?.currentDebt > 0) || ledger.creditBalance > 0) throw new Error('Khách hàng không còn khoản nợ cần thu.');
-    const amount = parseLooseMoneyValue(draft.amount);
-    if (!Number.isFinite(amount) || amount <= 0) throw new Error('Vui lòng nhập số tiền lớn hơn 0.');
-    return runDebtMutation(onAddPayment, [buildDebtReceiptPayment({ customerId, amount, draft, employee, isDriver })]);
-  });
   const handleOpenCustomerDebtLedger = (customerId) => {
     if (!customerId || !canAccess('debt')) return false;
     setDebtFocusCustomerId(customerId);
@@ -24784,7 +24754,7 @@ return <AttendanceView currentEmployee={employee} isCompanyAccount={isCompanyAcc
           onResetEmployeePassword={onResetEmployeePassword}
         />
       );
-      case 'customers': return <CustomerCRMView localRuntime={localCustomerRuntime} localFirstRequired={localCustomerRequired} localOnline={localCustomerOnline} localSetupError={localCustomerSetupError} localPrincipalId={localCustomerPrincipalId} key={dashboardPrivacyScope} onDirectoryReady={()=>onWorkingModuleReady?.('customers')} lookupDataReady={areHomeSourcesCommitted({tenantId:currentUser?.companyId,state:serverConfirmedCollectionState,collections:['products']})} directoryDataReady={customerDirectoryAccessReady} directoryFinancesReady={customerDirectoryFinancesReady} financialDataReady={mainLedgerReady&&areHomeSourcesCommitted({tenantId:currentUser?.companyId,state:serverConfirmedCollectionState,collections:FOREGROUND_REALTIME_COLLECTIONS_BY_TAB.customers})} financialReadCache={customerFinancialReadCache} financialReadError={mainLedgerProjection.error} onRetryFinancialRead={retryMainCustomerLedgers} customerDirectoryMode={customerDirectoryMode} financialReadAllowed={hasRetainedModuleSources({tenantId:currentUser?.companyId,ownerKey:currentReadOwnerKey,state:serverConfirmedCollectionState,collections:FOREGROUND_REALTIME_COLLECTIONS_BY_TAB.customers})} supplementsRequested={customerSupplementsRequested} onRequestSupplements={onCustomerSupplementsRequested} privacyScope={dashboardPrivacyScope} employee={employee} currentCompany={currentCompany} customers={customers} orders={orders} payments={payments} expenses={expenses} paymentReconciliations={paymentReconciliations} customerPoints={customerPoints} customerLoans={customerLoans} products={products} warehouseImports={warehouseImports} warehouseDispatches={warehouseDispatches} onAddCustomer={onAddCustomer} onEditCustomer={onEditCustomer} onDeleteCustomer={onDeleteCustomer} onAddCustomerLoan={onAddCustomerLoan} onEditCustomerLoan={onEditCustomerLoan} onDeleteCustomerLoan={onDeleteCustomerLoan} onOpenCustomerDebt={handleOpenCustomerDebtLedger} onCustomerDetailTitleChange={setCustomerDetailTitle} customerManagementSlot={customerManagementSlot} customerContactSlot={customerContactSlot} canRecordCustomerDebtPaymentFor={canRecordCustomerDebtPaymentFor} onRecordCustomerDebtPayment={recordCustomerDebtPayment} onDeductCustomerPoints={isOwnerAccount ? onDeductCustomerPoints : undefined} onOpenOrder={handleOpenCustomerOrderDetail} canOpenOrderDetails={canAccess('orders')} onCreateCustomerOrderRequest={canAccess('order_requests') && canRoleAction('order_requests', 'create_order_request') ? handleCreateCustomerOrderRequest : undefined} employees={employees} isSuperAdmin={isSuperAdmin} canViewAllCustomers={isOwnerAccount || canRoleAction('customers', 'view_all_customers')} canViewSupplierImports={Boolean(tabPermissions.warehouse_import && (isOwnerAccount || isSuperAdmin || canRoleAction('warehouse_import', 'view_warehouse_import')))} canViewAssignedCustomers={canRoleAction('customers', 'view_customers') || canRoleAction('customers', 'view_assigned_customers')} canEditCustomer={canRoleAction('customers', 'add_edit_customer')} canDeleteCustomerPermission={canRoleAction('customers', 'delete_customer')} canAddCustomerPermission={canRoleAction('customers', 'add_edit_customer')} canBulkImportCustomersPermission={canRoleAction('customers', 'import_customer_data')} canReassignCustomerManagerPermission={canRoleAction('customers', 'add_edit_customer')} canManageFixedProducts={canRoleAction('customers', 'fixed_products')} canManageCustomerPrices={canRoleAction('customers', 'customer_price_overrides')} canManageDriverDebtPermission={canRoleAction('customers', 'driver_debt_permission')} canViewCustomerLoyalty={canRoleAction('customers', 'customer_loyalty_points')} canViewCustomerLoans={isOwnerAccount || canRoleAction('customers', 'view_customer_loans') || canRoleAction('customers', 'add_edit_customer')} canCreateCustomerLoan={isOwnerAccount || canRoleAction('customers', 'create_customer_loan') || canRoleAction('customers', 'add_edit_customer')} canReturnCustomerLoan={isOwnerAccount || canRoleAction('customers', 'return_customer_loan') || canRoleAction('customers', 'add_edit_customer')} canEditCustomerLoan={isOwnerAccount || canRoleAction('customers', 'edit_customer_loan') || canRoleAction('customers', 'add_edit_customer')} canDeleteCustomerLoan={isOwnerAccount || canRoleAction('customers', 'delete_customer_loan')} canManageCustomerDebtLimit={canConfigureCustomerDebtLimit} canViewCustomerDebtLimitAlerts={canRoleAction('customers', 'view_customer_debt_limit_alerts') || canRoleAction('debt', 'view_debt_limit_alerts')} canViewCustomerPhone={isOwnerAccount || canRoleAction('customers', 'view_customer_phone')} canCopyCustomerPhone={isOwnerAccount || canRoleAction('customers', 'copy_customer_phone')} canCallCustomerPhone={isOwnerAccount || canRoleAction('customers', 'call_customer_phone')} canViewCustomerLocation={isOwnerAccount || canRoleAction('customers', 'view_customer_location')} canCopyCustomerLocation={isOwnerAccount || canRoleAction('customers', 'copy_customer_location')} canOpenCustomerMaps={isOwnerAccount || canRoleAction('customers', 'open_customer_maps')} canEditCustomerPhoneAddress={isOwnerAccount || canRoleAction('customers', 'edit_customer_phone_address')} canEditCustomerLocation={isOwnerAccount || canRoleAction('customers', 'edit_customer_location')} canViewCustomerDebt={isOwnerAccount || canRoleAction('customers', 'view_customer_debt') || canRoleAction('debt', 'view_debt') || canRoleAction('debt', 'view_all_debt') || canRoleAction('debt', 'view_assigned_debt')} canViewCustomerStats={isOwnerAccount || canRoleAction('customers', 'view_customer_stats')} canViewCustomerOrderHistory={isOwnerAccount || canRoleAction('customers', 'view_customer_order_history')} canViewCustomerPaymentHistory={isOwnerAccount || canRoleAction('customers', 'view_customer_payment_history')} searchStore={customerSearchStore} searchKeyword={customerSearchKeyword} setSearchKeyword={setCustomerSearchKeyword} showSearchBox={customerSearchOpen} setShowSearchBox={setCustomerSearchOpen} showFilterPanel={customerFilterOpen} setShowFilterPanel={setCustomerFilterOpen} quickActionIntent={activeTab === 'customers' ? quickActionIntent : null} onQuickActionHandled={handleQuickActionHandled} searchInHeader />;
+      case 'customers': return <CustomerCRMView localRuntime={localCustomerRuntime} localFirstRequired={localCustomerRequired} localOnline={localCustomerOnline} localSetupError={localCustomerSetupError} localPrincipalId={localCustomerPrincipalId} key={dashboardPrivacyScope} onDirectoryReady={()=>onWorkingModuleReady?.('customers')} lookupDataReady={areHomeSourcesCommitted({tenantId:currentUser?.companyId,state:serverConfirmedCollectionState,collections:['products']})} directoryDataReady={customerDirectoryAccessReady} directoryFinancesReady={customerDirectoryFinancesReady} financialDataReady={mainLedgerReady&&areHomeSourcesCommitted({tenantId:currentUser?.companyId,state:serverConfirmedCollectionState,collections:FOREGROUND_REALTIME_COLLECTIONS_BY_TAB.customers})} financialReadCache={customerFinancialReadCache} financialReadError={mainLedgerProjection.error} onRetryFinancialRead={retryMainCustomerLedgers} customerDirectoryMode={customerDirectoryMode} financialReadAllowed={hasRetainedModuleSources({tenantId:currentUser?.companyId,ownerKey:currentReadOwnerKey,state:serverConfirmedCollectionState,collections:FOREGROUND_REALTIME_COLLECTIONS_BY_TAB.customers})} supplementsRequested={customerSupplementsRequested} onRequestSupplements={onCustomerSupplementsRequested} privacyScope={dashboardPrivacyScope} employee={employee} currentCompany={currentCompany} customers={customers} orders={orders} payments={payments} expenses={expenses} paymentReconciliations={paymentReconciliations} customerPoints={customerPoints} customerLoans={customerLoans} products={products} warehouseImports={warehouseImports} warehouseDispatches={warehouseDispatches} onAddCustomer={onAddCustomer} onEditCustomer={onEditCustomer} onDeleteCustomer={onDeleteCustomer} onAddCustomerLoan={onAddCustomerLoan} onEditCustomerLoan={onEditCustomerLoan} onDeleteCustomerLoan={onDeleteCustomerLoan} onOpenCustomerDebt={handleOpenCustomerDebtLedger} onCustomerDetailTitleChange={setCustomerDetailTitle} customerManagementSlot={customerManagementSlot} customerContactSlot={customerContactSlot} canRecordCustomerDebtPaymentFor={canRecordCustomerDebtPaymentFor} onDeductCustomerPoints={isOwnerAccount ? onDeductCustomerPoints : undefined} onOpenOrder={handleOpenCustomerOrderDetail} canOpenOrderDetails={canAccess('orders')} onCreateCustomerOrderRequest={canAccess('order_requests') && canRoleAction('order_requests', 'create_order_request') ? handleCreateCustomerOrderRequest : undefined} employees={employees} isSuperAdmin={isSuperAdmin} canViewAllCustomers={isOwnerAccount || canRoleAction('customers', 'view_all_customers')} canViewSupplierImports={Boolean(tabPermissions.warehouse_import && (isOwnerAccount || isSuperAdmin || canRoleAction('warehouse_import', 'view_warehouse_import')))} canViewAssignedCustomers={canRoleAction('customers', 'view_customers') || canRoleAction('customers', 'view_assigned_customers')} canEditCustomer={canRoleAction('customers', 'add_edit_customer')} canDeleteCustomerPermission={canRoleAction('customers', 'delete_customer')} canAddCustomerPermission={canRoleAction('customers', 'add_edit_customer')} canBulkImportCustomersPermission={canRoleAction('customers', 'import_customer_data')} canReassignCustomerManagerPermission={canRoleAction('customers', 'add_edit_customer')} canManageFixedProducts={canRoleAction('customers', 'fixed_products')} canManageCustomerPrices={canRoleAction('customers', 'customer_price_overrides')} canManageDriverDebtPermission={canRoleAction('customers', 'driver_debt_permission')} canViewCustomerLoyalty={canRoleAction('customers', 'customer_loyalty_points')} canViewCustomerLoans={isOwnerAccount || canRoleAction('customers', 'view_customer_loans') || canRoleAction('customers', 'add_edit_customer')} canCreateCustomerLoan={isOwnerAccount || canRoleAction('customers', 'create_customer_loan') || canRoleAction('customers', 'add_edit_customer')} canReturnCustomerLoan={isOwnerAccount || canRoleAction('customers', 'return_customer_loan') || canRoleAction('customers', 'add_edit_customer')} canEditCustomerLoan={isOwnerAccount || canRoleAction('customers', 'edit_customer_loan') || canRoleAction('customers', 'add_edit_customer')} canDeleteCustomerLoan={isOwnerAccount || canRoleAction('customers', 'delete_customer_loan')} canManageCustomerDebtLimit={canConfigureCustomerDebtLimit} canViewCustomerDebtLimitAlerts={canRoleAction('customers', 'view_customer_debt_limit_alerts') || canRoleAction('debt', 'view_debt_limit_alerts')} canViewCustomerPhone={isOwnerAccount || canRoleAction('customers', 'view_customer_phone')} canCopyCustomerPhone={isOwnerAccount || canRoleAction('customers', 'copy_customer_phone')} canCallCustomerPhone={isOwnerAccount || canRoleAction('customers', 'call_customer_phone')} canViewCustomerLocation={isOwnerAccount || canRoleAction('customers', 'view_customer_location')} canCopyCustomerLocation={isOwnerAccount || canRoleAction('customers', 'copy_customer_location')} canOpenCustomerMaps={isOwnerAccount || canRoleAction('customers', 'open_customer_maps')} canEditCustomerPhoneAddress={isOwnerAccount || canRoleAction('customers', 'edit_customer_phone_address')} canEditCustomerLocation={isOwnerAccount || canRoleAction('customers', 'edit_customer_location')} canViewCustomerDebt={isOwnerAccount || canRoleAction('customers', 'view_customer_debt') || canRoleAction('debt', 'view_debt') || canRoleAction('debt', 'view_all_debt') || canRoleAction('debt', 'view_assigned_debt')} canViewCustomerStats={isOwnerAccount || canRoleAction('customers', 'view_customer_stats')} canViewCustomerOrderHistory={isOwnerAccount || canRoleAction('customers', 'view_customer_order_history')} canViewCustomerPaymentHistory={isOwnerAccount || canRoleAction('customers', 'view_customer_payment_history')} searchStore={customerSearchStore} searchKeyword={customerSearchKeyword} setSearchKeyword={setCustomerSearchKeyword} showSearchBox={customerSearchOpen} setShowSearchBox={setCustomerSearchOpen} showFilterPanel={customerFilterOpen} setShowFilterPanel={setCustomerFilterOpen} quickActionIntent={activeTab === 'customers' ? quickActionIntent : null} onQuickActionHandled={handleQuickActionHandled} searchInHeader />;
       case 'order_requests': return shouldShowOrderRequestSetup ? renderMissingSalesSetupGuide('order_requests', quickActionIntent?.type === 'create_order_request' ? quickActionIntent : { type: 'create_order_request' }, 'Chuẩn bị dữ liệu để lên đơn đặt', 'Cần có khách hàng và sản phẩm trước khi lên đơn đặt hàng. App sẽ dẫn bạn tạo nhanh rồi quay lại đây.') : <OrderRequestView requestCacheReady={hasRetainedModuleSources({tenantId:currentUser?.companyId,ownerKey:currentReadOwnerKey,state:serverConfirmedCollectionState,collections:['customers','products','orderRequests','employees']})} dispatchCacheReady={hasRetainedModuleSources({tenantId:currentUser?.companyId,ownerKey:currentReadOwnerKey,state:serverConfirmedCollectionState,collections:['warehouseDispatches']})} onDispatchDemandChange={onRequestDispatchDemandChange} requestDataReady={areHomeSourcesCommitted({tenantId:currentUser?.companyId,state:serverConfirmedCollectionState,collections:['customers','products','orderRequests','employees']})} dispatchDataReady={areHomeSourcesCommitted({tenantId:currentUser?.companyId,state:serverConfirmedCollectionState,collections:['warehouseDispatches']})} employee={employee} employees={employees} customers={customers} products={products} orderRequests={orderRequests} warehouseDispatches={warehouseDispatches} onAddOrderRequest={onAddOrderRequest} onEditOrderRequest={onEditOrderRequest} onDeleteOrderRequest={onDeleteOrderRequest} onEditCustomer={onEditCustomer} onGetCustomerProductPreference={onGetCustomerProductPreference} onSaveCustomerProductPreference={onSaveCustomerProductPreference} onSyncCustomerFixedProductDefaults={onSyncCustomerFixedProductDefaults} headerPanel={orderRequestHeaderPanel} onCloseHeaderPanel={() => setOrderRequestHeaderPanel(null)} canViewAllOrderRequests={canRoleAction('order_requests', 'view_all_order_requests')} canCreateOrderRequest={canRoleAction('order_requests', 'create_order_request')} canEditOrderRequest={canRoleAction('order_requests', 'edit_order_request')} canEditOrderRequestQuantityUnit={canRoleAction('order_requests', 'edit_order_request_quantity_unit')} canEditOrderRequestSizePrice={canRoleAction('order_requests', 'edit_order_request_size_price')} canDeleteOrderRequest={canRoleAction('order_requests', 'delete_order_request')} canSetOrderRequestDeposit={canRoleAction('order_requests', 'set_order_request_deposit')} canEditOrderRequestDeposit={canRoleAction('order_requests', 'edit_order_request_deposit')} canShareOrderRequestSheet={canRoleAction('order_requests', 'share_order_request_sheet')} canFilterOrderRequests={canRoleAction('order_requests', 'filter_order_requests')} quickActionIntent={activeTab === 'order_requests' ? quickActionIntent : null} onQuickActionHandled={handleQuickActionHandled} />;
       case 'warehouse_import':
         if (shouldShowMissingWorkflowSetup({ canCreate: isOwnerAccount || hasCompanyRolePermissionAction({ company: currentCompany, employee, currentUser }, 'warehouse_import', 'create_warehouse_import'), dataReady: workflowDataReadiness.products, hasProducts: hasWorkflowProductData, requiresCustomers: false })) {
@@ -44919,7 +44889,6 @@ function WarehouseDispatchView({ onGoBack, sourceReady = true, isVpsMode = false
       assignedDriverId,
       driverId: assignedDriverId,
       assignedDriverName,
-      dispatchPresentationGroupId: getWarehouseDispatchPresentationGroupId(item),
       deliveryStatusKey: deliveryStatus.key,
       deliveryStatusLabel: deliveryStatus.label,
       assignedDriverNameSnapshot: item.assignedDriverNameSnapshot || assignedDriverName,
@@ -44940,8 +44909,7 @@ function WarehouseDispatchView({ onGoBack, sourceReady = true, isVpsMode = false
   const filteredEditableDispatchRows = hasDispatchListSearch ? preparedDispatchSearch.results : compactEditableDispatchRows;
   const groupedEditableDispatchRows = useMemo(() => buildWarehouseDispatchPresentationGroups({
     rows: filteredEditableDispatchRows,
-    deliveryReports,
-  }), [filteredEditableDispatchRows, deliveryReports]);
+  }), [filteredEditableDispatchRows]);
 
   const historyProjectionScope=[currentCompany?.id,employee?.id,getTodayString()].join('|');
   const historyProjectionEntry=useMemo(()=>warehouseHistoryProjectionCache([warehouseDispatches,customers,products,employees],historyProjectionScope),[warehouseDispatches,customers,products,employees,historyProjectionScope]);
@@ -46258,7 +46226,7 @@ const buildOrderViewProjectionSteps = function* (activeOrders,context) {
 };
 
 const deferredOrderManagementViewModule = createPreloadableModule(() => import('./features/legacy/OrderManagementView.jsx')
-  .then(({createOrderManagementView}) => ({default:createOrderManagementView(Object.freeze({EMPTY_ORDER_VIEW_PROJECTION,GEMINI_PROXY_ENABLED,PAYMENT_QR_IMAGE_FETCH_TIMEOUT_MS,PremiumStatusBadge,RETURN_GOODS_STATUS_LABELS,areLooseQuantityValuesClose,buildCustomerLedger,buildCustomerLedgerMap,buildLineItemProductSearchText,buildOrderTransferMemo,buildOrderViewModel,buildOrderViewProjectionSteps,buildPayosPaymentQrImageSource,buildSalesOrderShareFilename,capitalizeFirst,collapseLookupText,debugShareImageCache,findBestEntityMatch,formatCompactDateLabel,formatCurrency,formatDateLabel,formatDateTimeLabel,formatInputCurrency,formatNumber,formatOrderCode,formatReturnGoodsQty,getCachedOrderShareAsset,getCustomerBranchProductConfigSource,getDeliveryReportWeightStatus,getEntityTimestamp,getFriendlyFirebaseErrorMessage,getOrderLineQuantityValue,getOrderLineSizeLabel,getOrderLineUnitPriceValue,getOrderLineWeightKgValue,getOrderOutstandingBalance,getOrderPayosPaymentSource,getOrderReturnGoodsRecords,getOrderReturnProductSummary,getOrderSalesEmpId,getPaymentDateKey,getPaymentMethodLabel,getProductShortName,getShareChannelLabel,getTodayString,getTransactionBillingPresentation,isEmployeeSalesPosition,isTimeoutLikeError,normalizeAiOrderDate,normalizeLookupText,normalizeOrderPaymentSnapshot,parseDateInputValue,parseInputCurrency,parseLooseMoneyValue,parseLooseQuantityValue,requestNotebookOrderDraftsFromGemini,resolveCustomerProductBillingConfiguration,resolveEntityDateKey,scheduleOrderShareWarmup,shareBlobFile,summarizeOrderReturnGoods,toDateInputString,toTitleCase,toTitleCasePreservingSpacing,useAutoDismissMessage,useDismissSearchOnOutsideClick,warmLocalPaymentQrDataUrlCache,warmOrderShareAssetCache,warmPaymentQrImageDataUrlCache}))})));
+  .then(({createOrderManagementView}) => ({default:createOrderManagementView(Object.freeze({EMPTY_ORDER_VIEW_PROJECTION,GEMINI_PROXY_ENABLED,PAYMENT_QR_IMAGE_FETCH_TIMEOUT_MS,PremiumStatusBadge,RETURN_GOODS_STATUS_LABELS,areLooseQuantityValuesClose,buildCustomerLedger,buildCustomerLedgerMap,buildLineItemProductSearchText,buildOrderTransferMemo,buildOrderViewModel,buildOrderViewProjectionSteps,buildPayosPaymentQrImageSource,buildSalesOrderShareFilename,capitalizeFirst,collapseLookupText,debugShareImageCache,findBestEntityMatch,formatCompactDateLabel,formatCurrency,formatDateLabel,formatDateTimeLabel,formatInputCurrency,formatNumber,formatOrderCode,formatReturnGoodsQty,getCachedOrderShareAsset,getCustomerBranchProductConfigSource,getDeliveryReportWeightStatus,getEntityTimestamp,getFriendlyFirebaseErrorMessage,getOrderLineQuantityValue,getOrderLineSizeLabel,getOrderLineUnitPriceValue,getOrderLineWeightKgValue,getOrderOutstandingBalance,getOrderPayosPaymentSource,getOrderReturnGoodsRecords,getOrderReturnProductSummary,getOrderSalesEmpId,getOrderShareBalances,getPaymentDateKey,getPaymentMethodLabel,getProductShortName,getShareChannelLabel,getTodayString,getTransactionBillingPresentation,isEmployeeSalesPosition,isTimeoutLikeError,normalizeAiOrderDate,normalizeLookupText,normalizeOrderPaymentSnapshot,parseDateInputValue,parseInputCurrency,parseLooseMoneyValue,parseLooseQuantityValue,requestNotebookOrderDraftsFromGemini,resolveCustomerProductBillingConfiguration,resolveEntityDateKey,scheduleOrderShareWarmup,shareBlobFile,summarizeOrderReturnGoods,toDateInputString,toTitleCase,toTitleCasePreservingSpacing,useAutoDismissMessage,useDismissSearchOnOutsideClick,warmLocalPaymentQrDataUrlCache,warmOrderShareAssetCache,warmPaymentQrImageDataUrlCache}))})));
 function OrderManagementView(props) {
   return <PreloadedWorkspace module={deferredOrderManagementViewModule} viewProps={props} label={"Đơn hàng"} />;
 }

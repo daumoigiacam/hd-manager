@@ -1,124 +1,101 @@
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
+import { chromiumLaunchOptions } from '../helpers/chromium-launch-options.mjs';
 
-const baseUrl = process.env.HD_MANAGER_VISUAL_QA_URL || 'http://127.0.0.1:5176/';
+const baseUrl = process.env.HD_MANAGER_VISUAL_QA_URL || 'http://127.0.0.1:5384/';
 const outputDir = process.env.HD_MANAGER_VISUAL_QA_OUTPUT || 'test-results/warehouse-dispatch-grouping-visual';
-const browserPath = process.env.HD_MANAGER_VISUAL_QA_BROWSER_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
-const now = new Date();
-const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-const previewAuthToken = `hd-preview-auth-v1:${encodeURIComponent(JSON.stringify({
-  uid: 'emp_admin',
-  identityId: 'emp_admin',
-  appUserId: 'emp_admin',
-  companyId: 'comp_preview',
-  companyName: 'Công ty HD Preview',
-  accountType: 'employee',
-  role: 'super_admin',
-  name: 'Quản trị Demo',
-  phone: '0909000001',
-}))}`;
-
-const warehouseDispatches = {
-  qa_dispatch_1: {
-    id: 'qa_dispatch_1', companyId: 'comp_preview', date: today, shipmentId: 'qa_shipment_same',
-    customerId: 'c_preview_01', customerNameSnapshot: 'Cửa hàng Lan Anh', productId: 'prod_preview_01',
-    productNameSnapshot: 'Nước giặt HD', assignedDriverId: 'emp_driver_01', assignedDriverNameSnapshot: 'Minh Tài',
-    quantity: 4, quantityUnit: 'Can', weightKg: 0, isArchived: false,
-  },
-  qa_dispatch_2: {
-    id: 'qa_dispatch_2', companyId: 'comp_preview', date: today, shipmentId: 'qa_shipment_same',
-    customerId: 'c_preview_01', customerNameSnapshot: 'Cửa hàng Lan Anh', productId: 'prod_preview_02',
-    productNameSnapshot: 'Khăn giấy Soft', assignedDriverId: 'emp_driver_01', assignedDriverNameSnapshot: 'Minh Tài',
-    quantity: 2, quantityUnit: 'Thùng', weightKg: 0, isArchived: false,
-  },
-  qa_dispatch_3: {
-    id: 'qa_dispatch_3', companyId: 'comp_preview', date: today, shipmentId: 'qa_shipment_same',
-    customerId: 'c_preview_01', customerNameSnapshot: 'Cửa hàng Lan Anh', productId: 'prod_preview_03',
-    productNameSnapshot: 'Bao bì HD', assignedDriverId: 'emp_driver_01', assignedDriverNameSnapshot: 'Minh Tài',
-    quantity: 1, quantityUnit: 'Bao', weightKg: 0, isArchived: false,
-  },
-  qa_dispatch_other: {
-    id: 'qa_dispatch_other', companyId: 'comp_preview', date: today, shipmentId: 'qa_shipment_other',
-    customerId: 'c_preview_01', customerNameSnapshot: 'Cửa hàng Lan Anh', productId: 'prod_preview_01',
-    productNameSnapshot: 'Nước giặt HD', assignedDriverId: 'emp_driver_01', assignedDriverNameSnapshot: 'Minh Tài',
-    quantity: 1, quantityUnit: 'Can', weightKg: 0, isArchived: false,
-  },
+const companyId = 'comp_preview';
+const employeeId = 'emp_admin';
+const date = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
+const claims = { uid: employeeId, identityId: employeeId, appUserId: employeeId, companyId, accountType: 'employee', role: 'super_admin', name: 'Quản trị QA' };
+const token = 'hd-preview-auth-v1:' + encodeURIComponent(JSON.stringify(claims));
+const customers = {
+  ly: { id: 'ly', companyId, name: 'Chị Lý Lò', empId: employeeId },
+  chien: { id: 'chien', companyId, name: 'Anh Chiến Lò', empId: employeeId },
 };
-
-const previewStore = {
-  products: {
-    prod_preview_03: {
-      id: 'prod_preview_03', companyId: 'comp_preview', name: 'Bao bì HD', category: 'Phụ kiện', unit: 'Bao', price: 12000, isArchived: false,
-    },
+const products = {
+  ga: { id: 'ga', companyId, name: 'Lòng Gà', shortName: 'Lòng Gà', unit: 'Bộ', price: 8000 },
+  vit: { id: 'vit', companyId, name: 'Lòng Vịt', shortName: 'Lòng Vịt', unit: 'Bộ', price: 9000 },
+  gm: { id: 'gm', companyId, name: 'Gà Móc', shortName: 'GM', unit: 'Con', price: 65000 },
+};
+const slips = [
+  { id: 'slip_ly_ga', customerId: 'ly', productId: 'ga', quantity: 670, hour: 12 },
+  { id: 'slip_chien', customerId: 'chien', productId: 'gm', quantity: 5, weightKg: 14.3, hour: 11 },
+  { id: 'slip_ly_vit', customerId: 'ly', productId: 'vit', quantity: 224, hour: 10, assignedDriverId: 'emp_driver_01' },
+  { id: 'slip_ly_gm', customerId: 'ly', productId: 'gm', quantity: 10, weightKg: 12.5, hour: 9 },
+];
+const store = { customers, products, warehouseDispatches: Object.fromEntries(slips.map(({ hour, ...row }) => [
+  row.id, {
+    ...row, companyId, date, createdAt: date + 'T' + String(hour).padStart(2, '0') + ':00:00+07:00',
+    shipmentId: 'shipment_' + row.id, customerNameSnapshot: customers[row.customerId].name,
+    productNameSnapshot: products[row.productId].name, quantityUnit: products[row.productId].unit, isArchived: false,
   },
-  warehouseDispatches,
-};
-
-const openDispatchTable = async (page) => {
-  await page.addInitScript(({ authToken, initialStore }) => {
-    window.__initial_auth_token = authToken;
-    window.localStorage.setItem('hd-manager-local-db-v2-clean-preview', JSON.stringify(initialStore));
-  }, { authToken: previewAuthToken, initialStore: previewStore });
-
-  await page.goto(baseUrl, { waitUntil: 'commit', timeout: 20000 });
-  try {
-    await page.waitForSelector('[data-hd-shell="enterprise"]', { timeout: 30000 });
-  } catch (error) {
-    const bodyText = await page.locator('body').innerText().catch(() => '');
-    throw new Error(`Preview shell did not load: ${bodyText.slice(0, 400)}`, { cause: error });
-  }
-  await page.getByRole('button', { name: 'Xuất kho', exact: true }).click();
-  await page.getByRole('columnheader', { name: 'Người giao', exact: true }).waitFor({ timeout: 10000 });
-  await page.getByText('Nước giặt HD', { exact: true }).first().waitFor({ timeout: 10000 });
-};
-
-const inspectTable = async (page) => page.locator('table').evaluate((table) => ({
-  tableScrollWidth: table.scrollWidth,
-  viewportWidth: window.innerWidth,
-  productRows: [...table.querySelectorAll('tbody tr')].filter((row) => row.innerText.trim()).length,
-  groupedDriverCells: [...table.querySelectorAll('tbody td[rowspan="3"]')]
-    .filter((cell) => cell.innerText.includes('Minh Tài')).length,
-  groupedCustomerCells: [...table.querySelectorAll('tbody td[rowspan="3"]')]
-    .filter((cell) => cell.innerText.includes('Cửa hàng Lan Anh')).length,
-  mergedGroupText: [...table.querySelectorAll('tbody td[rowspan="3"]')]
-    .find((cell) => cell.innerText.includes('Minh Tài'))?.innerText || '',
-  productLabels: [...table.querySelectorAll('tbody tr')].map((row) => row.innerText),
-}));
+])), deliveryReports: { report: { id: 'report', companyId, date, dispatchId: 'slip_ly_gm', deliveryStatus: 'delivered' } } };
 
 await mkdir(outputDir, { recursive: true });
-const browser = await chromium.launch({ executablePath: browserPath, headless: true });
-
+const browser = await chromium.launch(chromiumLaunchOptions());
 try {
-  for (const [name, width, height] of [['desktop', 1366, 768], ['mobile', 390, 844]]) {
-    const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 });
-    const page = await context.newPage();
-    const diagnostics = { consoleErrors: [], pageErrors: [] };
-    page.on('console', (message) => {
-      if (message.type() === 'error') diagnostics.consoleErrors.push(message.text());
+  for (const width of [390, 1366]) {
+    const page = await browser.newPage({ viewport: { width, height: 844 }, isMobile: width < 600, hasTouch: width < 600 });
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.addInitScript(({ token, store }) => {
+      window.__initial_auth_token = token;
+      localStorage.setItem('hd-manager-local-db-v2-clean-preview', JSON.stringify(store));
+    }, { token, store });
+    await page.goto(baseUrl, { waitUntil: 'domcontentloaded' });
+    await page.getByRole('button', { name: 'Xuất kho', exact: true }).filter({ visible: true }).first().click();
+    await page.getByRole('button', { name: 'Danh sách', exact: true }).click();
+    const table = page.getByRole('table', { name: 'Danh sách phiếu xuất kho' });
+    const rowFor = id => table.locator('tbody tr').filter({ has: page.locator('[title="' + id + '"]') });
+    const names = () => table.locator('.hd-dispatch-table__cell-button--customer').allTextContents();
+    const rows = () => table.locator('.hd-dispatch-table__reference').evaluateAll(cells => cells.map(cell => cell.title));
+
+    await rowFor('slip_ly_gm').waitFor();
+    assert.deepEqual(await names(), ['Chị Lý Lò', 'Anh Chiến Lò']);
+    assert.deepEqual(await rows(), ['slip_ly_ga', 'slip_ly_vit', 'slip_ly_gm', 'slip_chien']);
+    await rowFor('slip_ly_ga').locator('[data-status="pending"]').waitFor();
+    await rowFor('slip_ly_vit').locator('[data-status="pending"]').waitFor();
+    await rowFor('slip_ly_gm').locator('[data-status="delivered"]').waitFor();
+    assert.ok(await table.evaluate(el => el.scrollWidth <= window.innerWidth));
+    await table.screenshot({ path: outputDir + '/groups-' + width + '.png' });
+
+    const search = page.getByRole('searchbox', { name: 'Tìm kiếm phiếu xuất kho trong ngày' });
+    await search.fill('Lý Lò Lòng Vịt');
+    await page.waitForFunction(() => {
+      const refs = [...document.querySelectorAll('#warehouse-dispatch-results .hd-dispatch-table__reference')];
+      return refs.length === 1 && refs[0].title === 'slip_ly_vit';
     });
-    page.on('pageerror', (error) => diagnostics.pageErrors.push(error.message));
+    assert.deepEqual(await names(), ['Chị Lý Lò']);
+    await search.clear();
+    await rowFor('slip_ly_ga').waitFor();
 
-    await openDispatchTable(page);
-    const table = await inspectTable(page);
-    await page.screenshot({ path: `${outputDir}/${name}.png`, fullPage: false });
-    await page.locator('table').screenshot({ path: `${outputDir}/${name}-table.png` });
+    await rowFor('slip_ly_vit').getByRole('button', { name: /^Sửa khách hàng của phiếu xuất/ }).click();
+    const customerEditor = page.getByRole('dialog', { name: 'Sửa khách hàng' });
+    assert.match(await customerEditor.innerText(), /LÒNG VỊT/i);
+    await customerEditor.getByRole('button', { name: 'Hủy', exact: true }).click();
 
-    assert.equal(table.productRows, 4, `${name}: every dispatch product must keep its own row`);
-    assert.equal(table.groupedDriverCells, 1, `${name}: only the three-product shipment driver cell may merge`);
-    assert.equal(table.groupedCustomerCells, 1, `${name}: only the three-product shipment customer cell may merge`);
-    assert.ok(table.mergedGroupText.includes('Chưa giao'), `${name}: the merged group must show delivery status`);
-    assert.ok(table.productLabels.some((text) => text.includes('Nước giặt HD')));
-    assert.ok(table.productLabels.some((text) => text.includes('Khăn giấy Soft')));
-    assert.ok(table.productLabels.some((text) => text.includes('Bao bì HD')));
-    assert.ok(table.tableScrollWidth <= table.viewportWidth, `${name}: table must not overflow the viewport`);
-    assert.deepEqual(diagnostics.consoleErrors, [], `${name}: browser console must be clean`);
-    assert.deepEqual(diagnostics.pageErrors, [], `${name}: browser must have no page errors`);
+    await rowFor('slip_ly_vit').getByTitle('Bấm để sửa số lượng').click();
+    const quantityEditor = page.getByRole('dialog', { name: 'Sửa số lượng' });
+    assert.equal(await quantityEditor.getByRole('spinbutton').inputValue(), '224');
+    await quantityEditor.getByRole('spinbutton').fill('230');
+    await quantityEditor.getByRole('button', { name: 'Lưu', exact: true }).click();
+    await quantityEditor.waitFor({ state: 'hidden' });
+    await rowFor('slip_ly_vit').getByText(/^230\s+bộ$/i).waitFor();
+    await rowFor('slip_ly_ga').getByText(/^670\s+bộ$/i).waitFor();
 
-    await context.close();
+    await rowFor('slip_ly_vit').getByRole('button', { name: /^Xóa phiếu xuất/ }).click();
+    const deleteDialog = page.getByRole('dialog', { name: 'Xóa phiếu xuất' });
+    assert.match(await deleteDialog.innerText(), /Lòng Vịt/);
+    await deleteDialog.getByRole('button', { name: 'Xóa phiếu', exact: true }).click();
+    await rowFor('slip_ly_vit').waitFor({ state: 'detached' });
+    assert.deepEqual(await rows(), ['slip_ly_ga', 'slip_ly_gm', 'slip_chien']);
+    assert.deepEqual(await names(), ['Chị Lý Lò', 'Anh Chiến Lò']);
+    assert.deepEqual(errors, []);
+    console.log('Dispatch grouping, search, per-slip status, edit and deletion passed at ' + width + ' px.');
+    await page.close();
   }
 } finally {
   await browser.close();
 }
-
-console.log('Warehouse dispatch grouping visual checks passed on desktop and mobile.');
