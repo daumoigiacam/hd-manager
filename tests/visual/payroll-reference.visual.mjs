@@ -106,7 +106,17 @@ try {
     await detail.getByText('Khách nợ QA', { exact: true }).waitFor();
     await shot('debt-detail');
     await detail.getByRole('button', { name: /Xem sổ cấn trừ/ }).click();
-    await screen('debt-ledger').getByText('Khách nợ QA', { exact: true }).waitFor();
+    const ledger = screen('debt-ledger');
+    const customerChoice = ledger.getByRole('checkbox', { name: /Khách nợ QA/ });
+    await customerChoice.uncheck();
+    await ledger.getByText('Dự kiến khấu trừ qua lương').waitFor();
+    await ledger.getByRole('button', { name: 'Lưu khách cấn trừ' }).click();
+    await ledger.getByText('Đã lưu danh sách khách cấn trừ cho kỳ này.').waitFor();
+    assert.equal(await customerChoice.isChecked(), false);
+    await customerChoice.check();
+    await ledger.getByRole('button', { name: 'Lưu khách cấn trừ' }).click();
+    await ledger.getByText('Đã lưu danh sách khách cấn trừ cho kỳ này.').waitFor();
+    assert.equal(await customerChoice.isChecked(), true);
     await shot('debt-ledger');
     await back();
     await back();

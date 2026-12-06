@@ -10,7 +10,7 @@ import { ProfileAccordion, ProfileBonusCards, ProfileDocumentSections, ProfileIn
 import { employeeCommitments, employmentLabels, normalizeEmployeeProfileDetails, profileDate, profileMoney, profileSalary, profileShiftMinutes } from '../employees/employeeProfileDetails.js';
 import CommissionTierEditor from '../employees/CommissionTierEditor.jsx';
 import CommissionPolicyEditor from '../employees/CommissionPolicyEditor.jsx';
-import {commissionPolicyToDraft,commissionPolicySavePatch} from '../../utils/commissionPolicy.js';
+import {commissionPolicyToDraft,commissionPolicySavePatch,createCommissionPolicyDraft,parseCommissionPercent} from '../../utils/commissionPolicy.js';
 import {commissionTiersToDraft,commissionTiersFromDraft,preserveCommissionPolicyFields} from '../../utils/salesCommissionTiers.js';
 import { createPortal } from "react-dom";
 import { copyTextToClipboard } from '../customers/productCRMShared.jsx';
@@ -185,6 +185,7 @@ export function createEmployeeView(runtime) {
   const canWriteCurrentEmployee = editingEmp ? canEditEmployee : canCreateEmployee;
   const canManageDocuments = canEditEmployee && canManageEmployeeDocuments;
   const canManageSalaryPolicy = canWriteCurrentEmployee && canEditEmployeeSalaryPolicy && !isSalesCollaboratorDraft;
+  const canManageCommission = canWriteCurrentEmployee && canEditEmployeeSalaryPolicy;
   const canManageShiftPolicy = canWriteCurrentEmployee && canEditEmployeeShiftPolicy && !isSalesCollaboratorDraft;
   const canManageLatePenaltyPolicy = canWriteCurrentEmployee && canEditEmployeeLatePenaltyPolicy && !isSalesCollaboratorDraft;
   const canManageEarlyOvertimePolicy = canWriteCurrentEmployee && canEditEmployeeEarlyOvertimePolicy && !isSalesCollaboratorDraft;
@@ -698,6 +699,11 @@ export function createEmployeeView(runtime) {
     const positionSet = normalizeEmployeePositionList([normalizedPosition, ...secondaryPositions]);
     const isSalesPayload = positionSet.some(isSalesPosition);
     const isCollaboratorPayload = isSalesCollaboratorPosition(normalizedPosition);
+    let commissionRate = 0;
+    if (isSalesPayload && canEditEmployeeSalaryPolicy) {
+      try { commissionRate = parseCommissionPercent(empData.commissionRate || '0'); }
+      catch (error) { setEmployeeStatus(error.message); return; }
+    }
     let commissionTiers=empData.commissionPolicyForm?(editingEmp?.commissionTiers||[]):[];
     let commissionPolicyPatch={};
     if (canEditEmployeeSalaryPolicy && isSalesPayload && !isCollaboratorPayload && empData.commissionPolicyForm) {
@@ -705,7 +711,7 @@ export function createEmployeeView(runtime) {
       catch(error){setEmployeeStatus(error.message);return;}
     }
     if (canEditEmployeeSalaryPolicy && isSalesPayload && !isCollaboratorPayload && !empData.commissionPolicyForm) {
-      try {commissionTiers=commissionTiersFromDraft(empData.commissionTiers||[],parseCommissionPercentInput(empData.commissionRate));}
+      try {commissionTiers=commissionTiersFromDraft(empData.commissionTiers||[],commissionRate);}
       catch(error){setEmployeeStatus(error.message);return;}
     }
     const roleSalaryComponents = isCollaboratorPayload ? [] : normalizeEmployeeRoleSalaryComponents(empData.roleSalaryComponents, { keepEmpty: true })
@@ -763,7 +769,8 @@ export function createEmployeeView(runtime) {
       responsibilitySalary: isCollaboratorPayload ? 0 : (parseInt(empData.responsibilitySalary)||0),
       experienceSalary: isCollaboratorPayload ? 0 : (parseInt(empData.experienceSalary)||0), 
       commissionBaseMode: isCollaboratorPayload ? 'total_revenue' : (empData.commissionBaseMode || 'above_target'),
-      commissionRate: isSalesPayload ? parseCommissionPercentInput(empData.commissionRate) : 0, 
+      commissionRate,
+      ...(editingEmp?.commissionPolicy !== undefined ? { commissionPolicy: editingEmp.commissionPolicy } : {}),
       ...(commissionTiers.length || Object.hasOwn(editingEmp||{},'commissionTiers') ? {commissionTiers} : {}),
       targetRevenue: isCollaboratorPayload ? 0 : (parseInt(empData.targetRevenue)||0), 
       salesLeaderId,
@@ -1847,7 +1854,7 @@ export function createEmployeeView(runtime) {
                   <div className={`grid ${isSalesCollaboratorDraft ? 'grid-cols-1' : 'grid-cols-2'} gap-2`}>
                     <div>
                       <label className="block text-[10px] font-bold text-emerald-700 uppercase mb-1">% Hoa hồng</label>
-                      <input type="number" step="0.01" placeholder="Ví dụ: 0.3 = 0.3%" value={empData.commissionRate} disabled={!canManageSalaryPolicy || Boolean(empData.commissionPolicyForm)} onChange={e=>setEmpData({...empData, commissionRate: e.target.value})} className="w-full border border-emerald-200 p-2.5 rounded-lg text-sm disabled:bg-emerald-50/60 disabled:text-gray-500"/>
+                      <input aria-label="Tỷ lệ hoa hồng" type="text" inputMode="decimal" placeholder="Ví dụ: 0,3 = 0,3%" value={empData.commissionRate} disabled={!canManageCommission} onChange={e=>setEmpData({...empData, commissionRate: e.target.value})} className="w-full border border-emerald-200 p-2.5 rounded-lg text-sm disabled:bg-emerald-50/60 disabled:text-gray-500"/>
                     </div>
                     {!isSalesCollaboratorDraft && (
                       <div>
@@ -1863,6 +1870,7 @@ export function createEmployeeView(runtime) {
                   </p>
                   </>}
                   {!isSalesCollaboratorDraft && !empData.commissionPolicyForm && <CommissionTierEditor rows={empData.commissionTiers||[]} onChange={commissionTiers=>setEmpData(previous=>({...previous,commissionTiers}))} basePercent={empData.commissionRate} targetRevenue={empData.targetRevenue} disabled={!canManageSalaryPolicy}/>}
+                  {!isSalesCollaboratorDraft && !empData.commissionPolicyForm && canManageCommission && <button type="button" className="personnel-outline" onClick={() => setEmpData(previous => ({ ...previous, commissionPolicyForm: createCommissionPolicyDraft(previous.targetRevenue, parseCommissionPercentInput(previous.commissionRate), previous.salaryPolicyEffectiveFrom || getTodayString()) }))}>Tạo chính sách hoa hồng</button>}
                   {!isSalesCollaboratorDraft && <CommissionPolicyEditor value={empData.commissionPolicyForm} onReset={()=>setEmpData(previous=>({...previous,commissionPolicyForm:commissionPolicyToDraft(editingEmp?.commissionPolicyDraft||editingEmp?.commissionPolicy)}))} onChange={commissionPolicyForm=>setEmpData(previous=>({...previous,commissionPolicyForm}))} targetRevenue={empData.targetRevenue} baseRate={parseCommissionPercentInput(empData.commissionRate)} effectiveFrom={empData.salaryPolicyEffectiveFrom||getTodayString()} disabled={!canManageSalaryPolicy} usedTierIds={[...new Set((editingEmp?.payrollPolicies||editingEmp?.salaryPolicyHistory||[]).flatMap(policy=>policy.values?.commissionPolicy?.tiers?.map(tier=>tier.id)||[]))]}/>}
                   {isSalesAccountDraft && !isEditingOwner && canAssignSalesLeader && (
                     <div className="bg-emerald-50 p-3 rounded-xl border border-emerald-100 space-y-3">

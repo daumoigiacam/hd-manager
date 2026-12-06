@@ -2,6 +2,7 @@ import test from 'node:test';import assert from 'node:assert/strict';import fs f
 import {normalizeSalesCommissionTiers,commissionTiersFromDraft,commissionTiersToDraft,salesCommissionBreakdown,preserveCommissionPolicyFields,MAX_COMMISSION_TIERS} from '../src/utils/salesCommissionTiers.js';
 import {buildEmployeePayrollPolicyUpdate,applyEmployeePayrollPolicyForMonth,captureEmployeePayrollPolicy} from '../src/utils/payrollPolicyHistory.js';
 import {createPayrollEmployeeSnapshot} from '../src/utils/payrollPeriodLock.js';
+import {parseCommissionPercent} from '../src/utils/commissionPolicy.js';
 const tier={minExcessRevenue:500_000_000,rate:0.02},employee={id:'sales-test',companyId:'tenant-test',position:'Kinh doanh',startDate:'2026-01-01',basicSalary:5000000,commissionRate:0.015,targetRevenue:500_000_000};
 const round=value=>Math.round(value*100)/100;
 const source=fs.readFileSync(new URL('../src/App.jsx',import.meta.url),'utf8');
@@ -62,14 +63,15 @@ test('the actual form submit persists canonical tiers and policy history, reject
  const editor=fs.readFileSync(new URL('../src/features/legacy/EmployeeView.jsx',import.meta.url),'utf8');
  const declaration=editor.slice(editor.indexOf('  const handleSubmit = '),editor.indexOf('  const handleUseCurrentAttendanceLocation = '));
  const body=declaration.replace(/^\s*const handleSubmit = /,'').trim().replace(/;$/,'');
- const submit=async(rows,allowed=true)=>{
+ const submit=async(rows,allowed=true,collaborator=false)=>{
   let saved=null;const messages=[];
-  const dependencies={editingEmp:employee,canEditEmployee:true,canCreateEmployee:true,profileDetails:null,
+  const edited=collaborator?{...employee,position:'Cộng tác viên kinh doanh'}:employee;
+  const dependencies={editingEmp:edited,canEditEmployee:true,canCreateEmployee:true,profileDetails:null,
    privateFileInFlight:{current:null},privateProfileTicket:{current:0},setPrivateProfile:()=>{},setShowContractDraft:()=>{},
-   empData:{...employee,name:'Commission configuration test',commissionRate:'1.5',commissionTiers:rows,salaryPolicyEffectiveFrom:'2026-11-01',secondaryPositions:[]},
+   empData:{...edited,name:'Commission configuration test',commissionRate:collaborator?'0,75%':'1.5',commissionTiers:rows,salaryPolicyEffectiveFrom:'2026-11-01',secondaryPositions:[]},
    normalizeEmployeePosition:value=>value,normalizeEmployeePositionList:value=>value||[],isOwnerPosition:()=>false,
-   isSalesPosition:value=>value==='Kinh doanh',isSalesCollaboratorPosition:()=>false,canEditEmployeeSalaryPolicy:allowed,
-   commissionTiersFromDraft,parseCommissionPercentInput:value=>Number(String(value).replace(',','.'))/100,setEmployeeStatus:value=>messages.push(value),
+   isSalesPosition:value=>['Kinh doanh','Cộng tác viên kinh doanh'].includes(value),isSalesCollaboratorPosition:value=>value==='Cộng tác viên kinh doanh',canEditEmployeeSalaryPolicy:allowed,
+   commissionTiersFromDraft,parseCommissionPercent,setEmployeeStatus:value=>messages.push(value),
    normalizeEmployeeRoleSalaryComponents:value=>value||[],normalizeAttendanceFixedLocation:()=>null,parseCustomerLocationInput:()=>null,isVpsMode:false,
    getPositionShiftDefaults:()=>({shiftName:'Test shift',shiftStart:'08:00',shiftEnd:'17:00'}),normalizeTimeInputValue:value=>value,
    companyDepartmentById:new Map(),normalizeLatePenaltyTiers:()=>[],isOvernightShiftRange:()=>false,parseMinutesInput:()=>0,
@@ -82,6 +84,7 @@ test('the actual form submit persists canonical tiers and policy history, reject
   return {saved,messages};
  };
  const valid=await submit([{minExcessRevenue:'500000000',ratePercent:'2'}]);
+ assert.ok(valid.saved,valid.messages.join(' '));
  assert.deepEqual(valid.saved?.commissionTiers,[tier]);
  assert.deepEqual(applyEmployeePayrollPolicyForMonth(valid.saved,'2026-11').commissionTiers,[tier]);
  assert.deepEqual(applyEmployeePayrollPolicyForMonth(valid.saved,'2026-10').commissionTiers,[]);
@@ -90,6 +93,11 @@ test('the actual form submit persists canonical tiers and policy history, reject
  const contactOnly=await submit([{minExcessRevenue:'500000000',ratePercent:'99'}],false);
  assert(contactOnly.saved);assert.equal(contactOnly.saved.commissionRate,employee.commissionRate);
  assert(!Object.hasOwn(contactOnly.saved,'commissionTiers'));assert(!Object.hasOwn(contactOnly.saved,'payrollPolicies'));
+ const collaborator=await submit([],true,true);
+ assert.ok(collaborator.saved,collaborator.messages.join(' '));
+ assert.equal(collaborator.saved.commissionRate,0.0075);
+ assert.equal(collaborator.saved.commissionBaseMode,'total_revenue');
+ assert.equal(applyEmployeePayrollPolicyForMonth(collaborator.saved,'2026-11').commissionRate,0.0075);
 });
 
 test('percent suffix from the reported UI error is accepted without changing the rate',()=>{assert.deepEqual(commissionTiersFromDraft([{minExcessRevenue:'1000000',ratePercent:'2%'},{minExcessRevenue:'600000000',ratePercent:'2.5%'}],0.015),[{minExcessRevenue:1000000,rate:0.02},{minExcessRevenue:600000000,rate:0.025}]);assert.equal(commissionTiersFromDraft([{minExcessRevenue:'1',ratePercent:'2,5 %'}])[0].rate,0.025);});

@@ -10,6 +10,12 @@ import {inspectPayrollSnapshot} from '../src/utils/payrollSnapshotIntegrity.js';
 import {buildPayrollViewProjectionSteps} from '../src/features/payroll/payrollOriginalDomain.js';
 
 const sample=()=>({...commissionPolicyFromDraft(hdSampleCommissionPolicy('2026-11-01')),status:'active'});
+test('an unchanged commission form does not reapply an older policy over newer salary settings',()=>{
+ const active=sample();
+ const employee={commissionPolicy:active,payrollPolicies:[{effectiveFrom:'2026-12-01'}]};
+ assert.deepEqual(commissionPolicySavePatch(employee,commissionPolicyToDraft(active)),{});
+ assert.throws(()=>commissionPolicySavePatch(employee,{...commissionPolicyToDraft(active),targetRevenue:123000000}),/ngày áp dụng muộn hơn/);
+});
 const employee={id:'sales-a',companyId:'tenant-a',position:'Kinh doanh',name:'Commission QA',commissionRate:0.015,targetRevenue:500e6,startDate:'2026-01-01'};
 const customers=[{id:'customer-a',companyId:'tenant-a',empId:employee.id}];
 const require=createRequire(import.meta.url);

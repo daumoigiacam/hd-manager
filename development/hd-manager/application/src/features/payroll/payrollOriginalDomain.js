@@ -19,6 +19,8 @@ import {applyPayrollCustomerDebtReconciliation} from "../../utils/payrollCustome
 
 import {payrollCustomerDebtBasis} from "../../utils/payrollCustomerDebt.js";
 
+import {getPayrollCustomerDebtSelection} from "../../utils/payrollCustomerDebt.js";
+
 import {applyEvaluationBonusToSalaryDetails} from "../../utils/payrollEvaluationBonus.js";
 
 import {applyPayrollSupplements} from "../../utils/payrollSupplements.js";
@@ -2056,7 +2058,8 @@ const buildPayrollViewProjectionSteps = function* ({
   for (const emp of payrollPolicyEmployees || []) {
     const base=buildSalaryDetails(emp.id,payrollPolicyEmployees,attendance,financials,performance,customers,orders,payments,holidays,currentMonth,{customerDebtByRecord});
     if (base) base.customerDebtSources=customerDebtSourcesByEmployee.get(emp.id) || [];
-    const reconciled = applyPayrollCustomerDebtReconciliation(base,payrollCustomerDebtBasis(payrollPeriods,payrollCompanyId,currentMonth,emp.id));
+    const reconciled = applyPayrollCustomerDebtReconciliation(base,payrollCustomerDebtBasis(payrollPeriods,payrollCompanyId,currentMonth,emp.id),
+      getPayrollCustomerDebtSelection(emp,currentMonth));
     const withEvaluation = applyEvaluationBonusToSalaryDetails(reconciled, evaluations.get(emp.id));
     const withSupplements = applyPayrollSupplements(withEvaluation, emp, currentMonth, payrollSupplementPolicies[emp.id], attendanceLoaded);
     detailsByEmployee.set(emp.id, applyPayrollOpeningDebtToSalaryDetails(withSupplements, openingDebt.get(emp.id) || 0));

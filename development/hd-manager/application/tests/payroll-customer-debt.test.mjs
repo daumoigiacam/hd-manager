@@ -1,12 +1,30 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {applyPayrollCustomerDebtReconciliation,payrollCustomerDebtBasis,getPayrollSequenceBlocker,getPayrollEarnedIncome} from '../src/utils/payrollCustomerDebt.js';
+import {applyPayrollCustomerDebtReconciliation,payrollCustomerDebtBasis,getPayrollSequenceBlocker,getPayrollEarnedIncome,getPayrollCustomerDebtSelection} from '../src/utils/payrollCustomerDebt.js';
 import {applyPayrollOpeningDebtToSalaryDetails} from '../src/utils/payrollDebtCarryover.js';
 import {buildPayrollPeriodId,buildPayrollSnapshotId} from '../src/utils/payrollPeriodLock.js';
 
 const companyId='qa-company',employeeId='qa-sales';
 const salary=(balance,wage=20000000)=>({grossSalary:wage,badDebt:balance,deductionTotal:balance,netSalary:wage-balance});
 const settle=(balance,prior=0,opening=0)=>applyPayrollOpeningDebtToSalaryDetails(applyPayrollCustomerDebtReconciliation(salary(balance),{ready:true,balance:prior,sourcePeriodId:prior?'prior':''}),opening);
+test('selected customers change the payroll balance for only the requested month, including an empty selection',()=>{
+  const selection={customerIds:['first'],revision:1};
+  const record={payrollCustomerDebtSelection:{months:{'2026-11':selection}}};
+  const details={...salary(1000000),customerDebtSources:[{customerId:'first',balance:300000},{customerId:'second',balance:700000}]};
+  const prior={ready:true,balance:500000,sourcePeriodId:'october'};
+  const selected=applyPayrollCustomerDebtReconciliation(details,prior,getPayrollCustomerDebtSelection(record,'2026-11'));
+  assert.equal(selected.customerDebtBalance,300000);
+  assert.equal(selected.customerDebtCredit,200000);
+  assert.equal(selected.netSalary,20200000);
+  assert.equal(selected.grossSalary-selected.deductionTotal,selected.netSalary);
+  assert.deepEqual(selected.customerDebtSelectedIds,['first']);
+  assert.equal(getPayrollCustomerDebtSelection(record,'2026-12'),null);
+  assert.equal(applyPayrollCustomerDebtReconciliation(details,prior).badDebt,500000);
+  const empty=applyPayrollCustomerDebtReconciliation(details,prior,{revision:2,customerIds:[]});
+  assert.equal(empty.badDebt,0);
+  assert.equal(empty.customerDebtCredit,500000);
+  assert.equal(getPayrollEarnedIncome(empty),20000000);
+});
 test('approved example: debt 100m and monthly wage 20m carry 80m then 60m, without charging the same 100m twice',()=>{
   const first=settle(100000000);
   assert.equal(first.endingDebt,80000000);assert.equal(first.netSalary,0);

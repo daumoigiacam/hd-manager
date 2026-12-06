@@ -97,6 +97,10 @@ const buildCalculationSnapshot = (salaryDetails = {}) => ({
     previousCustomerDebtBalance: salaryDetails?.previousCustomerDebtBalance ?? null,
     customerDebtSourcePeriodId: salaryDetails?.customerDebtSourcePeriodId || '',
     customerDebtSources: salaryDetails?.customerDebtSources || [],
+    ...(salaryDetails?.customerDebtSelectionRevision ? {
+      customerDebtSelectedIds: salaryDetails.customerDebtSelectedIds || [],
+      customerDebtSelectionRevision: salaryDetails.customerDebtSelectionRevision
+    } : {}),
     evaluationResult: salaryDetails?.evaluationResult || null,
     ...(salaryDetails?.payrollSupplementReady === true ? {
       payrollSupplementRevision: salaryDetails.payrollSupplementRevision,
