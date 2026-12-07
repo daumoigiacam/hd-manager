@@ -17336,6 +17336,7 @@ function ApplicationView({offlineWorkspace,initialWorkspaceTab,initialWorkspaceI
     snapshotId = '',
     nextNetSalary = 0,
     nextEndingDebt = 0,
+    expectedAdjustmentId,
     reason = ''
   } = {}) => {
     if (isVpsStagingMode) {
@@ -17352,6 +17353,9 @@ function ApplicationView({offlineWorkspace,initialWorkspaceTab,initialWorkspaceI
     }
     if (!normalizedReason) {
       return { success: false, message: 'Vui lòng nhập lý do điều chỉnh để lưu nhật ký kiểm toán.' };
+    }
+    if (![nextNetSalary, nextEndingDebt].every(amount => Number.isSafeInteger(amount) && amount >= 0)) {
+      return { success: false, message: 'Nhập số tiền nguyên, từ 0 đồng trở lên.' };
     }
 
     const adjustedAt = new Date().toISOString();
@@ -17389,13 +17393,15 @@ function ApplicationView({offlineWorkspace,initialWorkspaceTab,initialWorkspaceI
         }
 
         const latestAdjustmentId = currentPeriod?.latestAdjustmentBySnapshot?.[snapshotId] || '';
+        if (expectedAdjustmentId !== undefined && expectedAdjustmentId !== latestAdjustmentId) {
+          throw new Error('Phiếu lương vừa được điều chỉnh. Hãy đóng phiếu và mở lại để xem số tiền mới nhất.');
+        }
         let previousAdjustment = null;
         if (latestAdjustmentId) {
           const previousAdjustmentRef = doc(db, 'artifacts', appId, 'public', 'data', 'payrollAdjustments', latestAdjustmentId);
           const previousAdjustmentSnapshot = await transaction.get(previousAdjustmentRef);
-          if (previousAdjustmentSnapshot.exists()) {
-            previousAdjustment = { id: previousAdjustmentSnapshot.id, ...previousAdjustmentSnapshot.data() };
-          }
+          if (!previousAdjustmentSnapshot.exists()) throw new Error('Chưa tải được phiếu điều chỉnh gần nhất.');
+          previousAdjustment = { id: previousAdjustmentSnapshot.id, ...previousAdjustmentSnapshot.data() };
         }
 
         const carryoverId = buildPayrollDebtCarryoverId(myCompanyId, nextMonthKey, payrollSnapshot.employeeId);
@@ -17416,9 +17422,9 @@ function ApplicationView({offlineWorkspace,initialWorkspaceTab,initialWorkspaceI
           nextEndingDebt,
           reason: normalizedReason,
           adjustedAt,
-          adjustedByEmployeeId: currentUser?.id || currentUser?.employeeId || '',
-          adjustedByName: currentUser?.name || currentUser?.displayName || currentEmployee?.name || '',
-          adjustedByRole: currentEmployee?.position || currentUser?.role || ''
+          adjustedByEmployeeId: appCurrentEmployee?.id || currentUser?.employeeId || currentUser?.id || '',
+          adjustedByName: appCurrentEmployee?.name || currentUser?.name || currentUser?.displayName || '',
+          adjustedByRole: appCurrentEmployee?.position || currentUser?.role || ''
         });
         if (!adjustment) throw new Error('Thông tin điều chỉnh chưa hợp lệ.');
         const auditLog = createPayrollAdjustmentAuditLog(adjustment);

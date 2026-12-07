@@ -5,6 +5,7 @@ import { chromiumLaunchOptions } from '../helpers/chromium-launch-options.mjs';
 import { buildEmployeePayrollPolicyUpdate } from '../../development/hd-manager/application/src/utils/payrollPolicyHistory.js';
 import { createPayrollEmployeeSnapshot, createPayrollPeriodRecord } from '../../development/hd-manager/application/src/utils/payrollPeriodLock.js';
 import { shiftPayrollMonth } from '../../development/hd-manager/application/src/features/payroll/payrollWorkspaceModel.js';
+import { readPreviewJournal } from '../../development/hd-manager/application/src/mocks/preview-journal.js';
 
 const base = process.env.HD_PAYROLL_QA_URL || 'http://127.0.0.1:5384/qa-owner';
 const output = 'test-results/payroll-reference';
@@ -45,6 +46,12 @@ try {
     page.setDefaultTimeout(20000);
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
+    page.on('console', async message => {
+      if (message.type() === 'error' && message.text().includes('HD Manager section render error')) {
+        const stack = await message.args()[2].evaluate(error => error.stack).catch(() => message.text());
+        errors.push(stack);
+      }
+    });
     await page.addInitScript(({ claims, store }) => {
       window.__initial_auth_token = 'hd-preview-auth-v1:' + encodeURIComponent(JSON.stringify(claims));
       const key = 'hd-manager-local-db-v2-clean-preview';
@@ -137,6 +144,71 @@ try {
     await overview.getByRole('button', { name: 'Tháng trước' }).click();
     await overview.locator('.pr-key-value').getByText('130.000 đ', { exact: true }).waitFor();
     assert.match(await overview.innerText(), /Đã chốt/);
+    await overview.getByRole('button', { name: 'Điều chỉnh kỳ lương' }).click();
+    await roster.getByText(driver.name, { exact: true }).click();
+    const adjustButton = detail.getByRole('button', { name: 'Điều chỉnh phiếu lương', exact: true });
+    await adjustButton.click().catch(async error => {
+      console.error(errors, await page.locator('main').innerText());
+      throw error;
+    });
+    const adjustment = page.getByRole('dialog', { name: 'Điều chỉnh phiếu lương đã chốt' });
+    const newNet = adjustment.getByLabel('Thực nhận sau điều chỉnh');
+    const newDebt = adjustment.getByLabel('Dư nợ chuyển kỳ');
+    const reason = adjustment.getByLabel('Lý do điều chỉnh');
+    const saveAdjustment = adjustment.getByRole('button', { name: 'Lưu điều chỉnh' });
+    assert.equal(await newNet.inputValue(), '130000');
+    assert.equal(await newDebt.inputValue(), '0');
+    await reason.fill('Đối chiếu lại phiếu lương');
+    await saveAdjustment.click();
+    await adjustment.getByText('Hãy thay đổi ít nhất một khoản tiền.').waitFor();
+    await newNet.fill('-1000');
+    await saveAdjustment.click();
+    await adjustment.getByText('Nhập số tiền nguyên, từ 0 đồng trở lên.').waitFor();
+    await newNet.fill('0');
+    await newDebt.fill('25000');
+    await saveAdjustment.click();
+    await adjustment.waitFor({ state: 'hidden' }).catch(async error => {
+      console.error(await adjustment.innerText());
+      throw error;
+    });
+    await detail.getByText('Đối chiếu lại phiếu lương', { exact: true }).first().waitFor();
+    await detail.locator('.pr-key-value').getByText('0 đ', { exact: true }).waitFor();
+    await adjustButton.click();
+    assert.equal(await newNet.inputValue(), '0');
+    assert.equal(await newDebt.inputValue(), '25000');
+    await newNet.fill('145000');
+    await newDebt.fill('0');
+    await reason.fill('Bổ sung tiền làm thêm sau đối chiếu');
+    await saveAdjustment.click();
+    await adjustment.waitFor({ state: 'hidden' });
+    await detail.getByText('Bổ sung tiền làm thêm sau đối chiếu', { exact: true }).first().waitFor();
+    await detail.locator('.pr-key-value').getByText('145.000 đ', { exact: true }).waitFor();
+    const entries = await page.evaluate(() => Object.entries(localStorage));
+    const storage = new Map(entries);
+    const storageKey = 'hd-manager-local-db-v2-clean-preview';
+    const saved = readPreviewJournal({
+      getItem: key => storage.get(key),
+      key: index => entries[index][0],
+      length: entries.length,
+    }, storageKey, JSON.parse(storage.get(storageKey)));
+    assert.equal(saved.payrollSnapshots[lockedSnapshot.id].salaryDetails.netSalary, 130000);
+    const correctedPeriod = saved.payrollPeriods[lockedPeriod.id];
+    assert.equal(correctedPeriod.status, 'ADJUSTED');
+    assert.equal(correctedPeriod.totals.totalSalary, 145000);
+    assert.equal(correctedPeriod.totals.totalEndingDebt, 0);
+    assert.equal(correctedPeriod.adjustmentCount, 2);
+    const lastAdjustment = saved.payrollAdjustments[correctedPeriod.lastAdjustmentId];
+    assert.equal(lastAdjustment.beforeSalaryDetails.endingDebt, 25000);
+    assert.equal(lastAdjustment.afterSalaryDetails.endingDebt, 0);
+    const savedAudit = saved.activityLogs['audit_' + lastAdjustment.id];
+    assert.equal(savedAudit.adjustmentId, lastAdjustment.id);
+    assert.equal(savedAudit.actorEmployeeId, admin.uid);
+    const salaryCarry = Object.values(saved.payrollDebtCarryovers).find(item => item.employeeId === driver.id);
+    assert.equal(salaryCarry.amount, 0);
+    assert.equal(salaryCarry.isArchived, true);
+    await back();
+    await back();
+    await overview.locator('.pr-key-value').getByText('145.000 đ', { exact: true }).waitFor();
     await overview.getByRole('button', { name: 'Tháng sau' }).click();
     await overview.locator('.pr-key-value').getByText('265.000 đ', { exact: true }).waitFor();
     await showRoster();
