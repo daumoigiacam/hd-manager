@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import {createPortal} from 'react-dom';
 import {OrderDateNavigator, OrderSummaryMetrics, OrderFilterPanel, getOrderPeriodRange, shiftOrderDay} from '../orders/OrderWorkspacePresentation.jsx';
+import { OrderFeeSheet, OrderReturnSheet } from '../orders/OrderInvoiceAdjustmentSheets.jsx';
 import {createBusinessMutationId} from '../../utils/businessMutationIds.js';
 import { useAppScreenBack } from "../../hooks/useAppScreenBack.js";
 import { useCallback, useSyncExternalStore } from "react";
@@ -64,10 +65,11 @@ export function createOrderManagementView(runtime) {
   const [orderSalesEmpFilter, setOrderSalesEmpFilter] = useState('');
   const [feeEditorOrderId, setFeeEditorOrderId] = useState('');
   const [feeDraft, setFeeDraft] = useState({ name: '', amount: '', payer: 'buyer' });
+  const [feeEditorError, setFeeEditorError] = useState('');
   const [bulkFeeEditorDraftId, setBulkFeeEditorDraftId] = useState('');
   const [bulkFeeDraft, setBulkFeeDraft] = useState({ name: '', amount: '', payer: 'buyer' });
   const [returnEditorOrderId, setReturnEditorOrderId] = useState('');
-  const [returnDraft, setReturnDraft] = useState({ pieces: '', weightKg: '', reason: '', status: 'pending_pickup', discountAmount: '' });
+  const [returnDraft, setReturnDraft] = useState({ itemIndex: 0, pieces: '', weightKg: '', reason: '', status: 'pending_pickup', discountAmount: '' });
   const [returnEditorError, setReturnEditorError] = useState('');
   const returnPendingCommandRef = useRef(null);
   const [orderItemEditor, setOrderItemEditor] = useState({ orderId: '', itemIndex: -1, quantity: '', unitPrice: '' });
@@ -112,6 +114,7 @@ export function createOrderManagementView(runtime) {
       return true;
     }
     if (feeEditorOrderId || returnEditorOrderId) {
+      if (orderSaving) return true;
       setFeeEditorOrderId('');
       setReturnEditorOrderId('');
       return true;
@@ -809,35 +812,42 @@ export function createOrderManagementView(runtime) {
     setFeeDraft({
       name: order.extraExpenseName || 'Vận chuyển',
       amount: order.extraExpenseAmount ?? order.customerExtraExpense ?? '',
-      payer: order.extraExpensePayer || 'buyer'
+      payer: ['shared', 'seller'].includes(order.extraExpensePayer) ? order.extraExpensePayer : 'buyer'
     });
+    setFeeEditorError('');
     setOrderShareStatus('');
   };
 
   const closeOrderFeeEditor = () => {
     setFeeEditorOrderId('');
     setFeeDraft({ name: '', amount: '', payer: 'buyer' });
+    setFeeEditorError('');
+  };
+
+  const getOrderFeePatch = (overrideAmount = null) => {
+    const feeAmount = overrideAmount === null ? parseLooseMoneyValue(feeDraft.amount) : parseLooseMoneyValue(overrideAmount);
+    const payer = feeDraft.payer || 'buyer';
+    const customerFee = payer === 'buyer' ? feeAmount : payer === 'shared' ? Math.ceil(feeAmount / 2) : 0;
+    return {
+      extraExpenseName: feeAmount > 0 ? capitalizeFirst(feeDraft.name || 'Phụ phí') : '',
+      extraExpenseAmount: feeAmount,
+      extraExpensePayer: payer,
+      customerExtraExpense: customerFee,
+      sellerExtraExpense: feeAmount - customerFee
+    };
   };
 
   const saveOrderFeeEditor = async (order, overrideAmount = null) => {
     if (!order || !onEditOrder || !canEditOrderRecord(order)) return;
-    const feeAmount = overrideAmount === null ? parseLooseMoneyValue(feeDraft.amount) : parseLooseMoneyValue(overrideAmount);
-    const payer = feeDraft.payer || 'buyer';
-    const customerFee = payer === 'buyer' ? feeAmount : payer === 'shared' ? feeAmount / 2 : 0;
-    const sellerFee = payer === 'seller' ? feeAmount : payer === 'shared' ? feeAmount / 2 : 0;
+    const patch = getOrderFeePatch(overrideAmount);
 
+    setFeeEditorError('');
     try {
-      const result = await commitOrderEdit(order, buildEditableOrderPayload(order, {
-        extraExpenseName: feeAmount > 0 ? capitalizeFirst(feeDraft.name || 'Phụ phí') : '',
-        extraExpenseAmount: feeAmount,
-        extraExpensePayer: payer,
-        customerExtraExpense: customerFee,
-        sellerExtraExpense: sellerFee
-      }));
-      setOrderShareStatus(result.queued ? 'Đã lưu tạm phụ phí, đang đồng bộ.' : feeAmount > 0 ? 'Đã cập nhật phụ phí.' : 'Đã xóa phụ phí khỏi đơn.');
+      const result = await commitOrderEdit(order, buildEditableOrderPayload(order, patch));
+      setOrderShareStatus(result.queued ? 'Đã lưu tạm phụ phí, đang đồng bộ.' : patch.extraExpenseAmount > 0 ? 'Đã cập nhật phụ phí.' : 'Đã xóa phụ phí khỏi đơn.');
       closeOrderFeeEditor();
     } catch (error) {
-      setOrderShareStatus(getFriendlyFirebaseErrorMessage(error, 'Không thể cập nhật phụ phí.'));
+      setFeeEditorError(getFriendlyFirebaseErrorMessage(error, 'Không thể cập nhật phụ phí.'));
     }
   };
 
@@ -846,14 +856,14 @@ export function createOrderManagementView(runtime) {
   const openOrderReturnEditor = (order) => {
     if (!order || !canEditOrderRecord(order)) return;
     setReturnEditorOrderId(order.id);
-    setReturnDraft({ pieces: '', weightKg: '', reason: '', status: 'pending_pickup', discountAmount: '' });
+    setReturnDraft({ itemIndex: 0, pieces: '', weightKg: '', reason: '', status: 'pending_pickup', discountAmount: '' });
     setReturnEditorError('');
     setOrderShareStatus('');
   };
 
   const closeOrderReturnEditor = () => {
     setReturnEditorOrderId('');
-    setReturnDraft({ pieces: '', weightKg: '', reason: '', status: 'pending_pickup', discountAmount: '' });
+    setReturnDraft({ itemIndex: 0, pieces: '', weightKg: '', reason: '', status: 'pending_pickup', discountAmount: '' });
     setReturnEditorError('');
   };
 
@@ -878,7 +888,12 @@ export function createOrderManagementView(runtime) {
       return;
     }
 
-    const requestKey = JSON.stringify([order.id, pieces, weightKg, reason, status, discountAmount]);
+    const itemIndex = returnDraft.itemIndex;
+    const item = order.items?.[itemIndex];
+    const productSummary = item
+      ? getOrderReturnProductSummary({ items: [item] }) || item.productNameSnapshot || `Sản phẩm ${itemIndex + 1}`
+      : getOrderReturnProductSummary(order);
+    const requestKey = JSON.stringify([order.id, pieces, weightKg, reason, status, discountAmount, itemIndex, item?.productId, productSummary]);
     if (returnPendingCommandRef.current?.key !== requestKey) {
       returnPendingCommandRef.current = {key:requestKey,id:createReturnGoodsRecordId(),createdAt:new Date().toISOString(),baseDiscount:parseLooseMoneyValue(order.discount)};
     }
@@ -894,7 +909,8 @@ export function createOrderManagementView(runtime) {
       pendingPickup: status === 'pending_pickup',
       discountedSale: status === 'discounted_sale',
       discountAmount,
-      productSummary: getOrderReturnProductSummary(order),
+      productSummary,
+      ...(item ? { orderItemIndex: itemIndex, productId: item.productId || '' } : {}),
       orderId: order.id,
       orderCode: formatOrderCode(order.id),
       customerId: order.customerId || order.customer?.id || '',
@@ -907,6 +923,7 @@ export function createOrderManagementView(runtime) {
     const returnSummary = summarizeOrderReturnGoods({ returnGoods: nextReturnGoods });
     const nextDiscount = returnPendingCommandRef.current.baseDiscount + discountAmount;
 
+    setReturnEditorError('');
     try {
       const result = await commitOrderEdit(order, {
         ...buildEditableOrderPayload(order, discountAmount > 0 ? { discount: nextDiscount } : {}),
@@ -2620,6 +2637,7 @@ export function createOrderManagementView(runtime) {
         const detailAddress = branchAddress || detailContact?.address || detailContact?.shippingAddress || selectedOrder.customerAddressSnapshot || '';
         const directionsUrl = buildCustomerDirectionsUrl(branchAddress ? { address: branchAddress } : { ...detailContact, address: detailAddress });
         const detailOrderCode = formatOrderCode(selectedOrder.id);
+        const adjustmentCustomerLine = `#${detailOrderCode} · ${detailName}`;
         const detailPaidAmount = Math.max(0, parseLooseMoneyValue(selectedOrder.appliedAmount));
         const canEditDetailItems = canEditOrderItemRecord(selectedOrder);
         const isSettled = detailOutstanding === 0;
@@ -2824,133 +2842,27 @@ export function createOrderManagementView(runtime) {
               </footer>
             )}
 
-            {returnEditorOrderId === selectedOrder.id && (() => {
-              const returnQtyPreview = formatReturnGoodsQty({
-                pieces: returnDraft.pieces,
-                weightKg: returnDraft.weightKg
-              });
-              const statusOptions = [
-                { id: 'pending_pickup', title: 'Chưa lấy', desc: 'Cảnh báo khách còn nợ hàng trả', tone: 'amber' },
-                { id: 'retrieved', title: 'Đã lấy', desc: 'Đã thu hàng về kho', tone: 'emerald' },
-                { id: 'discounted_sale', title: 'Giảm giá', desc: 'Bán luôn và trừ vào hóa đơn', tone: 'sky' }
-              ];
-
-              return (
-                <div
-                  className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/55 px-3 py-5 pb-[calc(96px+env(safe-area-inset-bottom))] sm:p-4"
-                  onClick={closeOrderReturnEditor}
-                >
-                  <form
-                    onSubmit={(event) => { event.preventDefault(); saveOrderReturnEditor(selectedOrder); }}
-                    onClick={(event) => event.stopPropagation()}
-                    className="max-h-[calc(100dvh-150px)] w-full max-w-md overflow-y-auto rounded-[32px] bg-white p-5 shadow-2xl"
-                  >
-                    <div className="mb-4 flex items-start justify-between gap-3">
-                      <div>
-                        <p className="text-[11px] font-black uppercase tracking-[0.22em] text-amber-600">Trả hàng</p>
-                        <h3 className="mt-1 text-xl font-black text-slate-950">Ghi nhận hàng khách trả</h3>
-                        <p className="mt-1 text-xs font-semibold leading-5 text-slate-500">Nhập số lượng trả, lý do và trạng thái hàng để kho/kinh doanh theo dõi.</p>
-                      </div>
-                      <button type="button" aria-label="Đóng" onClick={closeOrderReturnEditor} className="rounded-full bg-slate-100 p-2 text-slate-500">
-                        <X size={18} />
-                      </button>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-3">
-                      <div>
-                        <label className="mb-1 block text-[11px] font-black uppercase tracking-wide text-slate-500">Số con</label>
-                        <input
-                          inputMode="decimal"
-                          value={returnDraft.pieces}
-                          onChange={(event) => setReturnDraft(prev => ({ ...prev, pieces: event.target.value }))}
-                          className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-center text-lg font-black text-slate-950 outline-none focus:border-amber-400 focus:ring-4 focus:ring-amber-100"
-                          placeholder="0"
-                        />
-                      </div>
-                      <div>
-                        <label className="mb-1 block text-[11px] font-black uppercase tracking-wide text-slate-500">Số kg</label>
-                        <input
-                          inputMode="decimal"
-                          value={returnDraft.weightKg}
-                          onChange={(event) => setReturnDraft(prev => ({ ...prev, weightKg: event.target.value }))}
-                          className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-center text-lg font-black text-slate-950 outline-none focus:border-amber-400 focus:ring-4 focus:ring-amber-100"
-                          placeholder="0"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="mt-3">
-                      <label className="mb-1 block text-[11px] font-black uppercase tracking-wide text-slate-500">Lý do trả</label>
-                      <textarea
-                        value={returnDraft.reason}
-                        onChange={(event) => setReturnDraft(prev => ({ ...prev, reason: event.target.value }))}
-                        className="h-20 w-full resize-none rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-bold leading-5 text-slate-900 outline-none focus:border-amber-400 focus:ring-4 focus:ring-amber-100"
-                        placeholder="Ví dụ: hàng không đạt, thiếu size, khách đổi..."
-                      />
-                    </div>
-
-                    <div className="mt-3">
-                      <label className="mb-2 block text-[11px] font-black uppercase tracking-wide text-slate-500">Tình trạng hàng</label>
-                      <div className="grid grid-cols-3 gap-2">
-                        {statusOptions.map(option => {
-                          const active = returnDraft.status === option.id;
-                          const activeClasses = option.tone === 'emerald'
-                            ? 'border-emerald-400 bg-emerald-50 text-emerald-700'
-                            : option.tone === 'sky'
-                              ? 'border-sky-400 bg-sky-50 text-sky-700'
-                              : 'border-amber-400 bg-amber-50 text-amber-700';
-                          return (
-                            <button
-                              key={option.id}
-                              type="button"
-                              onClick={() => setReturnDraft(prev => ({ ...prev, status: option.id }))}
-                              className={`rounded-2xl border px-2 py-3 text-center transition-all ${active ? activeClasses : 'border-slate-200 bg-white text-slate-500'}`}
-                            >
-                              <span className="block text-[11px] font-black">{option.title}</span>
-                              <span className="mt-1 block text-[9px] font-bold opacity-80">{option.desc}</span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    {returnDraft.status === 'discounted_sale' && (
-                      <div className="mt-3">
-                        <label className="mb-1 block text-[11px] font-black uppercase tracking-wide text-slate-500">Số tiền giảm giá</label>
-                        <input
-                          inputMode="numeric"
-                          value={formatInputCurrency(returnDraft.discountAmount)}
-                          onChange={(event) => setReturnDraft(prev => ({ ...prev, discountAmount: parseInputCurrency(event.target.value) }))}
-                          className="w-full rounded-2xl border border-sky-100 bg-sky-50 px-4 py-3 text-lg font-black text-slate-950 outline-none focus:border-sky-400 focus:ring-4 focus:ring-sky-100"
-                          placeholder="0 đ"
-                        />
-                      </div>
-                    )}
-
-                    <div className="mt-3 rounded-3xl bg-slate-50 p-3 text-center">
-                      <p className="text-[10px] font-black uppercase tracking-wide text-slate-400">Sẽ ghi nhận</p>
-                      <p className="mt-1 text-base font-black text-slate-950">{returnQtyPreview}</p>
-                      <p className="mt-1 text-[11px] font-bold text-slate-500">{RETURN_GOODS_STATUS_LABELS[returnDraft.status] || RETURN_GOODS_STATUS_LABELS.pending_pickup}</p>
-                    </div>
-
-                    {returnEditorError && (
-                      <p className="mt-3 rounded-2xl bg-rose-50 px-3 py-2 text-[12px] font-bold leading-5 text-rose-600">
-                        {returnEditorError}
-                      </p>
-                    )}
-
-                    <div className="mt-5 grid grid-cols-[0.9fr_1.2fr] gap-3">
-                      <button type="button" onClick={closeOrderReturnEditor} className="rounded-2xl bg-slate-100 px-4 py-3 text-sm font-black text-slate-600">
-                        Hủy
-                      </button>
-                      <button type="submit" className="rounded-2xl bg-gradient-to-r from-amber-500 to-emerald-500 px-4 py-3 text-sm font-black text-white shadow-lg shadow-amber-200">
-                        Lưu trả hàng
-                      </button>
-                    </div>
-                  </form>
-                </div>
-              );
-            })()}
+            {returnEditorOrderId === selectedOrder.id && (
+              <OrderReturnSheet
+                customerLine={adjustmentCustomerLine}
+                items={detailItems.map((item, index) => {
+                  const name = getOrderReturnProductSummary({ items: [item] }) || item.productNameSnapshot || `Sản phẩm ${index + 1}`;
+                  const weight = getOrderLineWeightKgValue(item);
+                  const billing = getOrderItemBillingPresentation(item);
+                  const quantity = weight > 0 ? `${formatNumber(weight)} kg`
+                    : billing.actualQuantity > 0 ? `${formatNumber(billing.actualQuantity)} ${billing.actualUnit}`.trim() : '';
+                  return { index, label: quantity ? `${name} · ${quantity}` : name };
+                })}
+                draft={returnDraft}
+                busy={orderSaving}
+                error={returnEditorError}
+                onChange={patch => setReturnDraft(previous => ({ ...previous, ...patch }))}
+                onClose={closeOrderReturnEditor}
+                onSave={() => saveOrderReturnEditor(selectedOrder)}
+                formatInputCurrency={formatInputCurrency}
+                parseInputCurrency={parseInputCurrency}
+              />
+            )}
 
             {orderPaymentDraft.open && orderPaymentDraft.orderId === selectedOrder.id && (() => {
               const draftAmount = parseInputCurrency(orderPaymentDraft.amount);
@@ -3117,106 +3029,22 @@ export function createOrderManagementView(runtime) {
               );
             })()}
 
-            {feeEditorOrderId === selectedOrder.id && (() => {
-              const draftFeeAmount = parseLooseMoneyValue(feeDraft.amount);
-              const draftCustomerFee = feeDraft.payer === 'buyer' ? draftFeeAmount : feeDraft.payer === 'shared' ? draftFeeAmount / 2 : 0;
-              const draftSellerFee = feeDraft.payer === 'seller' ? draftFeeAmount : feeDraft.payer === 'shared' ? draftFeeAmount / 2 : 0;
-              const payerOptions = [
-                { id: 'buyer', title: 'Khách chịu', desc: 'Cộng vào hóa đơn', tone: 'emerald' },
-                { id: 'shared', title: 'Chia đôi', desc: 'Khách và DN cùng chịu', tone: 'sky' },
-                { id: 'seller', title: 'Công ty chịu', desc: 'Ghi vào chi phí', tone: 'rose' }
-              ];
-
-              return (
-                <div className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/55 px-3 py-5 pb-[calc(96px+env(safe-area-inset-bottom))] sm:p-4">
-                  <form onSubmit={(event) => { event.preventDefault(); saveOrderFeeEditor(selectedOrder); }} className="max-h-[calc(100dvh-150px)] w-full max-w-md overflow-y-auto rounded-[32px] bg-white p-5 shadow-2xl">
-                    <div className="mb-4 flex items-start justify-between gap-3">
-                      <div>
-                        <p className="text-[11px] font-black uppercase tracking-[0.22em] text-sky-600">Chi phí khác</p>
-                        <h3 className="mt-1 text-xl font-black text-slate-950">Cấu hình phí đơn hàng</h3>
-                        <p className="mt-1 text-xs font-semibold leading-5 text-slate-500">Nhập rõ tên phí, số tiền và ai chịu phí. App sẽ tự tính vào hóa đơn hoặc chi phí doanh nghiệp.</p>
-                      </div>
-                      <button type="button" aria-label="Đóng" onClick={closeOrderFeeEditor} className="rounded-full bg-slate-100 p-2 text-slate-500">
-                        <X size={18} />
-                      </button>
-                    </div>
-
-                    <div className="space-y-3">
-                      <div>
-                        <label className="mb-1 block text-[11px] font-black uppercase tracking-wide text-slate-500">Tên phí</label>
-                        <input
-                          value={feeDraft.name}
-                          onChange={(event) => setFeeDraft(prev => ({ ...prev, name: capitalizeFirst(event.target.value) }))}
-                          className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-bold text-slate-900 outline-none focus:border-sky-400 focus:ring-4 focus:ring-sky-100"
-                          placeholder="Ví dụ: Vận chuyển, thùng xốp..."
-                        />
-                      </div>
-
-                      <div>
-                        <label className="mb-1 block text-[11px] font-black uppercase tracking-wide text-slate-500">Số tiền phí</label>
-                        <input
-                          inputMode="numeric"
-                          value={formatInputCurrency(feeDraft.amount)}
-                          onChange={(event) => setFeeDraft(prev => ({ ...prev, amount: parseInputCurrency(event.target.value) }))}
-                          className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-lg font-black text-slate-950 outline-none focus:border-sky-400 focus:ring-4 focus:ring-sky-100"
-                          placeholder="0 đ"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="mb-2 block text-[11px] font-black uppercase tracking-wide text-slate-500">Ai chịu phí?</label>
-                        <div className="grid grid-cols-3 gap-2">
-                          {payerOptions.map(option => {
-                            const active = feeDraft.payer === option.id;
-                            const activeClasses = option.tone === 'emerald'
-                              ? 'border-emerald-400 bg-emerald-50 text-emerald-700'
-                              : option.tone === 'rose'
-                                ? 'border-rose-400 bg-rose-50 text-rose-700'
-                                : 'border-sky-400 bg-sky-50 text-sky-700';
-                            return (
-                              <button
-                                key={option.id}
-                                type="button"
-                                onClick={() => setFeeDraft(prev => ({ ...prev, payer: option.id }))}
-                                className={`rounded-2xl border px-2 py-3 text-center transition-all ${active ? activeClasses : 'border-slate-200 bg-white text-slate-500'}`}
-                              >
-                                <span className="block text-[11px] font-black">{option.title}</span>
-                                <span className="mt-1 block text-[9px] font-bold opacity-80">{option.desc}</span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-2 rounded-3xl bg-slate-50 p-2">
-                        <div className="rounded-2xl bg-white px-3 py-2 text-center shadow-sm">
-                          <p className="text-[10px] font-black uppercase text-slate-400">Cộng hóa đơn</p>
-                          <p className="mt-1 text-sm font-black text-emerald-700">{formatCurrency(draftCustomerFee)} đ</p>
-                        </div>
-                        <div className="rounded-2xl bg-white px-3 py-2 text-center shadow-sm">
-                          <p className="text-[10px] font-black uppercase text-slate-400">Chi phí DN</p>
-                          <p className="mt-1 text-sm font-black text-rose-600">{formatCurrency(draftSellerFee)} đ</p>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="mt-5 grid grid-cols-[0.9fr_1.2fr] gap-3">
-                      <button type="button" onClick={closeOrderFeeEditor} className="rounded-2xl bg-slate-100 px-4 py-3 text-sm font-black text-slate-600">
-                        Hủy
-                      </button>
-                      <button type="submit" className="rounded-2xl bg-gradient-to-r from-sky-500 to-emerald-500 px-4 py-3 text-sm font-black text-white shadow-lg shadow-emerald-200">
-                        Lưu phí
-                      </button>
-                    </div>
-                    {hasAnyFee && (
-                      <button type="button" onClick={() => saveOrderFeeEditor(selectedOrder, 0)} className="mt-3 w-full rounded-2xl border border-rose-100 bg-rose-50 px-4 py-3 text-sm font-black text-rose-600">
-                        Xóa phí khỏi đơn
-                      </button>
-                    )}
-                  </form>
-                </div>
-              );
-            })()}
+            {feeEditorOrderId === selectedOrder.id && (
+              <OrderFeeSheet
+                customerLine={adjustmentCustomerLine}
+                draft={feeDraft}
+                preview={buildEditableOrderPayload(selectedOrder, getOrderFeePatch())}
+                busy={orderSaving}
+                error={feeEditorError}
+                onChange={patch => setFeeDraft(previous => ({ ...previous, ...patch }))}
+                onClose={closeOrderFeeEditor}
+                onSave={() => saveOrderFeeEditor(selectedOrder)}
+                onRemove={hasAnyFee ? () => saveOrderFeeEditor(selectedOrder, 0) : undefined}
+                formatInputCurrency={formatInputCurrency}
+                parseInputCurrency={parseInputCurrency}
+                formatCurrency={formatCurrency}
+              />
+            )}
           </div>
         );
       })()}

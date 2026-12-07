@@ -24,6 +24,13 @@ import { configScopeFingerprint } from "../../utils/customerProductAutoSync.js";
 import { PRODUCT_PRICING_UNIT_OPTIONS, getProductPrimaryPricingUnit, normalizeProductPricingUnit, normalizeUnitPriceMap, putUnitPriceIntoMap } from "../../services/productPricingUnits.js";
 import { Plus, Check, X, AlertCircle, ChevronRight, ChevronLeft, UserCircle, Phone, ChevronDown, ChevronUp, MapPin, Search, Package, Trash2, Wallet, CalendarDays, Filter, Receipt, FileText, Download, Loader2, Gift } from "lucide-react";
 import { ListPagination } from "../../design-system/ListPagination.jsx";
+
+const newCustomerDraft = empId => ({
+  customerHonorific: '', name: '', phone: '', address: '', region: '', customerGroup: '', empId: empId || '',
+  zaloGroupLink: '', location: null, locationInput: '', openingBalanceType: 'receivable',
+  debtLimitMode: 'no_debt', debtLimitAmount: '', openingDebtAmount: '', openingDebtNote: '',
+  openingPayableAmount: '', openingPayableNote: '', createLogin: false, loginPassword: '', loginPasswordConfirm: '',
+});
 // Transitional bundle boundary. Only stable local module bindings are injected;
 // all actor/company/business data continues to arrive through current props.
 // Generated binding contract is checked against the real source AST.
@@ -215,7 +222,20 @@ export function createCustomerCRMView(runtime) {
     }),
     [allActiveCustomers, canViewAssignedCustomerList, canViewEveryCustomer, driverAssignedCustomerIdSet, employee?.id, isDeliveryParticipant, isOwnerCustomerAccount, isSales, salesVisibleEmployeeIdSet]
   );
-  const [newCus, setNewCus] = useState({ name: '', phone: '', address: '', customerGroup: '', empId: employee?.id || '', zaloGroupLink: '', location: null, locationInput: '', openingBalanceType: 'receivable', debtLimitMode: 'no_debt', debtLimitAmount: '', openingDebtAmount: '', openingDebtNote: '', openingPayableAmount: '', openingPayableNote: '', createLogin: false, loginPassword: '', loginPasswordConfirm: '' });
+  const [newCus, setNewCus] = useState(() => newCustomerDraft(employee?.id));
+  const newCustomerFieldOptions = useMemo(() => {
+    if (!showAddCustomer) return { groups: [], regions: [] };
+    const groups = new Set();
+    const regions = new Set();
+    for (const customer of activeCustomers) {
+      const group = String(customer.customerGroup || '').trim();
+      const region = String(customer.region || customer.area || '').trim();
+      if (group) groups.add(group);
+      if (region) regions.add(region);
+    }
+    const sortByLabel = (left, right) => left.localeCompare(right, 'vi');
+    return { groups: [...groups].sort(sortByLabel), regions: [...regions].sort(sortByLabel) };
+  }, [activeCustomers, showAddCustomer]);
   const [newCustomerProductIds, setNewCustomerProductIds] = useState([]);
   const [newCustomerProductSearch, setNewCustomerProductSearch] = useState('');
   const activeProductsForPricing = useMemo(() => products.filter(product => !product.isArchived), [products]);
@@ -1521,14 +1541,14 @@ export function createCustomerCRMView(runtime) {
     }
   }, [showAddCustomer]);
 
-  const closeAddCustomerModal = () => {
+  const closeAddCustomerModal = useCallback(() => {
     setShowAddCustomer(false);
     onReturnToDirectory?.();
     setCustomerContactStatus('');
-    setNewCus({ customerHonorific: '', name: '', phone: '', address: '', customerGroup: '', empId: employee?.id || '', zaloGroupLink: '', location: null, locationInput: '', openingBalanceType: 'receivable', debtLimitMode: 'no_debt', debtLimitAmount: '', openingDebtAmount: '', openingDebtNote: '', openingPayableAmount: '', openingPayableNote: '', createLogin: false, loginPassword: '', loginPasswordConfirm: '' });
+    setNewCus(newCustomerDraft(employee?.id));
     setNewCustomerProductIds([]);
     setNewCustomerProductSearch('');
-  };
+  }, [employee?.id, onReturnToDirectory]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
@@ -1544,9 +1564,7 @@ export function createCustomerCRMView(runtime) {
         return;
       }
       if (showAddCustomer) {
-        setShowAddCustomer(false);
-        if(initialAction==='create')onReturnToDirectory?.();
-        setCustomerContactStatus('');
+        if (!customerCreateSubmitRef.current) closeAddCustomerModal();
         markAppBackHandled(event);
         return;
       }
@@ -1577,7 +1595,7 @@ export function createCustomerCRMView(runtime) {
     };
     window.addEventListener(APP_SCREEN_BACK_EVENT, handleScreenBack);
     return () => window.removeEventListener(APP_SCREEN_BACK_EVENT, handleScreenBack);
-  }, [selectedCustomerId, showAddCustomer, showCustomerDebtList, showCustomerEditForm, showCustomerImportModal, showCustomerQuickActions, showFilterPanel, showSearchBox]);
+  }, [closeAddCustomerModal, selectedCustomerId, showAddCustomer, showCustomerDebtList, showCustomerEditForm, showCustomerImportModal, showCustomerQuickActions, showFilterPanel, showSearchBox]);
 
   const handleAddCustomerSubmit = async (e) => {
     e.preventDefault();
@@ -1611,6 +1629,7 @@ export function createCustomerCRMView(runtime) {
       const normalizedLocationFields = normalizeCustomerLocationFields(locationPayload || newCus.locationInput, newCus.address, 'company_new_customer');
       const openingDebtAmount = normalizeCustomerOpeningDebtAmount(newCus.openingDebtAmount);
       const openingPayableAmount = normalizeCustomerOpeningPayableAmount(newCus.openingPayableAmount);
+      const region = newCus.region?.trim();
       await onAddCustomer(finalEmpId, {
         clientMutationId: customerCreateCommandRef.current,
         customerHonorific: newCus.customerHonorific,
@@ -1619,6 +1638,7 @@ export function createCustomerCRMView(runtime) {
         address: newCus.address,
         ...normalizedLocationFields,
         customerGroup: newCus.customerGroup,
+        ...(!localCustomerSource?.queryManaged && region ? { region } : {}),
         zaloGroupLink: `${newCus.zaloGroupLink || ''}`.trim(),
         debtLimitMode: newCus.debtLimitMode || 'no_debt',
         debtLimitAmount: newCus.debtLimitMode === 'limited' ? normalizeCustomerDebtLimitAmount(newCus.debtLimitAmount) : 0,
@@ -1637,10 +1657,6 @@ export function createCustomerCRMView(runtime) {
       });
       closeAddCustomerModal();
       customerCreateCommandRef.current = crypto.randomUUID();
-      setNewCus({ name: '', phone: '', address: '', customerGroup: '', empId: employee?.id || '', zaloGroupLink: '', location: null, locationInput: '', openingBalanceType: 'receivable', debtLimitMode: 'no_debt', debtLimitAmount: '', openingDebtAmount: '', openingDebtNote: '', openingPayableAmount: '', openingPayableNote: '', createLogin: false, loginPassword: '', loginPasswordConfirm: '' });
-      setNewCustomerProductIds([]);
-      setNewCustomerProductSearch('');
-      setCustomerContactStatus('');
       if (customerWorkflowReturnRef.current) {
         const nextStep = customerWorkflowReturnRef.current;
         customerWorkflowReturnRef.current = null;
@@ -2952,7 +2968,20 @@ return (
       )}
 
       {showAddCustomer && (
-        <PreloadedWorkspace module={deferredCustomerCreateRender} viewProps={{context:{AlertCircle,CUSTOMER_HONORIFIC_OPTIONS,Check,ChevronLeft,Loader2,MapPin,Phone,Search,X,activeProductsForPricing,canAddCustomerLocationFields,canManageCustomerDebtLimit,canPickCustomerContact,canSeeCustomerDebt,closeAddCustomerModal,customerContactStatus,formatCustomerLocationForDisplay,formatCustomerNameDraft,formatInputCurrency,getCustomerContactPickerUnavailableMessage,getDuplicateCustomerDisplayName,handleAddCustomerSubmit,handleApplyNewCustomerLocationInput,handleCaptureNewCustomerLocation,handlePickCustomerContact,inferCustomerHonorificFromName,isCapturingNewCustomerLocation,isPickingCustomerContact,isSales,isSavingNewCustomer,localCustomerSource,newCus,newCustomerPhoneDuplicate,newCustomerProductIds,newCustomerProductOptions,newCustomerProductSearch,newCustomerProductSuggestionLimit,newCustomerProductUsageById,parseInputCurrency,salesEmployees:customerManagerChoices(salesEmployees,employees,newCus.empId),selectedNewCustomerProductIdSet,setNewCus,setNewCustomerProductSearch,toTitleCase,toggleNewCustomerProduct}}} label="tạo khách hàng" />
+        <PreloadedWorkspace module={deferredCustomerCreateRender} label="tạo khách hàng" viewProps={{ context: {
+          AlertCircle, CUSTOMER_HONORIFIC_OPTIONS, Check, ChevronDown, ChevronLeft, ChevronRight, Loader2, MapPin, Phone, Search, X,
+          activeProductsForPricing, assignedEmployeeName: employee?.name || employee?.displayName || '',
+          canAddCustomerLocationFields, canManageCustomerDebtLimit, canPickCustomerContact, canSeeCustomerDebt,
+          closeAddCustomerModal, customerContactStatus, customerGroupOptions: newCustomerFieldOptions.groups,
+          customerRegionOptions: newCustomerFieldOptions.regions, formatCustomerLocationForDisplay, formatCustomerNameDraft,
+          formatInputCurrency, getCustomerContactPickerUnavailableMessage, getDuplicateCustomerDisplayName,
+          handleAddCustomerSubmit, handleApplyNewCustomerLocationInput, handleCaptureNewCustomerLocation, handlePickCustomerContact,
+          inferCustomerHonorificFromName, isCapturingNewCustomerLocation, isPickingCustomerContact, isSales, isSavingNewCustomer,
+          localCustomerSource, newCus, newCustomerPhoneDuplicate, newCustomerProductIds, newCustomerProductOptions,
+          newCustomerProductSearch, newCustomerProductSuggestionLimit, parseInputCurrency,
+          salesEmployees: customerManagerChoices(salesEmployees, employees, newCus.empId), selectedNewCustomerProductIdSet,
+          setNewCus, setNewCustomerProductSearch, toTitleCase, toggleNewCustomerProduct
+        } }} />
       )}
 
       {showCustomerImportModal && (

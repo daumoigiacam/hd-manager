@@ -245,7 +245,7 @@ export async function exerciseMasterEmulatorUiCrud({ page, nav, owner, firestore
     const form = await exactlyOne(main.locator('.hd-customer-create-view[aria-label="Tạo khách hàng"]'));
     await select(form.getByRole('combobox', { name: 'Xưng hô khách hàng', exact: true }), '');
     for (const [label, key] of [['Tên khách hoặc công ty', 'name'], ['Số điện thoại khách hàng', 'phone'],
-      ['Địa chỉ giao hàng', 'address'], ['Nhóm khách hàng', 'customerGroup']]) await fill(form.getByRole('textbox', { name: label, exact: true }), fixture.customer[key]);
+      ['Địa chỉ giao hàng', 'address'], ['Nhóm khách hàng', 'customerGroup']]) await fill(form.getByLabel(label, { exact: true }), fixture.customer[key]);
     await select(form.getByRole('combobox', { name: 'Nhân viên phụ trách', exact: true }), fixture.salesId);
     await select(form.getByRole('combobox', { name: 'Hạn mức nợ', exact: true }), 'no_debt');
     await click(form.getByRole('button', { name: 'Lưu khách hàng', exact: true }));

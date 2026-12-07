@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pencil, Trash2 } from 'lucide-react';
+import { Trash2 } from 'lucide-react';
 import './dispatch-table.css';
 
 /**
@@ -83,11 +83,11 @@ export default React.memo(/** @param {DispatchTableBodyProps} props */ function 
                           type="button"
                           onClick={(event) => openDispatchCellEditor(row, 'customerId', event)}
                           disabled={isPendingSync || !canEditCustomer}
-                          className={`hd-dispatch-table__cell-button ${firstCustomerRow ? 'hd-dispatch-table__cell-button--customer' : 'hd-dispatch-table__cell-button--customer-edit'}`}
+                          className={firstCustomerRow ? 'hd-dispatch-table__cell-button hd-dispatch-table__cell-button--customer' : 'hd-dispatch-table__cell-button'}
                           title={canEditCustomer ? 'Bấm để sửa khách hàng' : undefined}
-                          aria-label={firstCustomerRow ? undefined : `Sửa khách hàng của phiếu xuất ${reference}`}
+                          aria-label={firstCustomerRow ? undefined : `Đổi khách cho phiếu xuất ${reference}`}
                         >
-                          {firstCustomerRow ? group.customerName : <Pencil size={14} aria-hidden="true" />}
+                          {firstCustomerRow ? group.customerName : 'Đổi khách'}
                         </button>}
                       </td>
                       <td className="hd-dispatch-table__cell hd-dispatch-table__cell--product">
