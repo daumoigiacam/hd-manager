@@ -51,10 +51,12 @@ try {
     const rowFor = id => table.locator('tbody tr').filter({ has: page.locator('[title="' + id + '"]') });
     const names = () => table.locator('.hd-dispatch-table__cell-button--customer').allTextContents();
     const rows = () => table.locator('.hd-dispatch-table__reference').evaluateAll(cells => cells.map(cell => cell.title));
+    const activateCell = cell => width < 600 ? cell.tap() : cell.click();
 
     await rowFor('slip_ly_gm').waitFor();
     assert.deepEqual(await names(), ['Chị Lý Lò', 'Anh Chiến Lò']);
     assert.deepEqual(await rows(), ['slip_ly_ga', 'slip_ly_vit', 'slip_ly_gm', 'slip_chien']);
+    assert.equal(await table.locator('.hd-dispatch-table__cell--customer svg').count(), 0);
     await rowFor('slip_ly_ga').locator('[data-status="pending"]').waitFor();
     await rowFor('slip_ly_vit').locator('[data-status="pending"]').waitFor();
     await rowFor('slip_ly_gm').locator('[data-status="delivered"]').waitFor();
@@ -71,12 +73,18 @@ try {
     await search.clear();
     await rowFor('slip_ly_ga').waitFor();
 
-    await rowFor('slip_ly_vit').getByRole('button', { name: /^Sửa khách hàng của phiếu xuất/ }).click();
+    const editableSlip = rowFor('slip_ly_vit');
+    await activateCell(editableSlip.getByRole('button', { name: /^Đổi khách cho phiếu xuất/ }));
     const customerEditor = page.getByRole('dialog', { name: 'Sửa khách hàng' });
     assert.match(await customerEditor.innerText(), /LÒNG VỊT/i);
     await customerEditor.getByRole('button', { name: 'Hủy', exact: true }).click();
 
-    await rowFor('slip_ly_vit').getByTitle('Bấm để sửa số lượng').click();
+    await activateCell(editableSlip.getByTitle('Bấm để sửa loại hàng'));
+    const productEditor = page.getByRole('dialog', { name: 'Sửa loại hàng' });
+    assert.equal(await productEditor.getByRole('combobox').inputValue(), 'vit');
+    await productEditor.getByRole('button', { name: 'Hủy', exact: true }).click();
+
+    await activateCell(editableSlip.getByTitle('Bấm để sửa số lượng'));
     const quantityEditor = page.getByRole('dialog', { name: 'Sửa số lượng' });
     assert.equal(await quantityEditor.getByRole('spinbutton').inputValue(), '224');
     await quantityEditor.getByRole('spinbutton').fill('230');
@@ -84,6 +92,15 @@ try {
     await quantityEditor.waitFor({ state: 'hidden' });
     await rowFor('slip_ly_vit').getByText(/^230\s+bộ$/i).waitFor();
     await rowFor('slip_ly_ga').getByText(/^670\s+bộ$/i).waitFor();
+
+    await activateCell(editableSlip.getByTitle('Bấm để sửa từng lần cân'));
+    const weightEditor = page.getByRole('dialog', { name: 'Sửa các lần cân' });
+    assert.match(await weightEditor.innerText(), /LÒNG VỊT/i);
+    await weightEditor.getByLabel('Lần cân 1', { exact: true }).fill('23,4');
+    await weightEditor.getByRole('button', { name: 'Cập nhật', exact: true }).click();
+    await weightEditor.waitFor({ state: 'hidden' });
+    await editableSlip.getByText('23,4 kg', { exact: true }).waitFor();
+    await rowFor('slip_ly_gm').getByText('12,5 kg', { exact: true }).waitFor();
 
     await rowFor('slip_ly_vit').getByRole('button', { name: /^Xóa phiếu xuất/ }).click();
     const deleteDialog = page.getByRole('dialog', { name: 'Xóa phiếu xuất' });

@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
+import { readPreviewJournal } from '../../development/hd-manager/application/src/mocks/preview-journal.js';
+import { seedData } from '../../development/hd-manager/application/src/mocks/seed-data.js';
 
 const baseUrl = process.env.HD_MANAGER_CUSTOMER_CREATE_URL || 'http://127.0.0.1:5179/';
 const browserPath = process.env.HD_MANAGER_VISUAL_QA_BROWSER_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const outputDir = process.env.HD_MANAGER_CUSTOMER_CREATE_OUTPUT || 'test-results/customer-create';
+const formOnly = process.argv.includes('--form-only');
 const claims = {
   uid: 'emp_admin',
   identityId: 'emp_admin',
@@ -33,6 +36,7 @@ try {
     { name: 'desktop-1024', width: 1024, height: 768 },
     { name: 'desktop-1366', width: 1366, height: 768 },
   ]) {
+    if (formOnly && !['mobile-320', 'mobile-390', 'desktop-1366'].includes(viewport.name)) continue;
     const context = await browser.newContext({ viewport, deviceScaleFactor: 1 });
     const page = await context.newPage();
     const pageErrors = [];
@@ -56,6 +60,14 @@ try {
     assert.equal(response?.status(), 200, `${viewport.name}: local preview must return HTTP 200`);
     await page.waitForSelector('[data-hd-shell="enterprise"]', { timeout: 20000 });
     await page.waitForTimeout(1200);
+
+    if (formOnly) {
+      await page.getByRole('button', { name: 'Khách hàng', exact: true }).filter({ visible: true }).first().click();
+      await page.locator('.premium-customer-module').waitFor();
+      await verifyCustomerCreation(page, viewport, pageErrors);
+      await context.close();
+      continue;
+    }
 
     const defaultInputFontSize = await page.locator('.hd-enterprise-app-shell').evaluate(shell => {
       const probe = document.createElement('input');
@@ -503,209 +515,122 @@ try {
     await filterSheet.getByRole('button', { name: 'Áp dụng', exact: true }).click();
     await customerFilterPanel.waitFor({ state: 'hidden', timeout: 10000 });
     await page.locator('[data-customer-summary="true"]').waitFor({ state: 'visible', timeout: 10000 });
-    if (viewport.width < 600) {
-      await page.locator('.hd-contextual-fab-trigger').click();
-      await page.getByRole('menuitem', { name: 'Thêm khách hàng', exact: true }).click();
-    } else {
-      await page.getByRole('button', { name: 'Mở thao tác khách hàng', exact: true }).click();
-      await page.getByRole('button', { name: 'Tạo khách hàng', exact: true }).click();
-    }
-    const createView = page.locator('.hd-customer-create-view');
-    await createView.waitFor({ state: 'visible', timeout: 10000 });
-    await page.waitForTimeout(250);
-
-    const layout = await createView.evaluate((view) => {
-      const phoneRow = view.querySelector('.hd-customer-create-view__phone-row');
-      const phoneInput = phoneRow?.querySelector('input');
-      const contactButton = phoneRow?.querySelector('button');
-      const pairRows = Array.from(view.querySelectorAll('.hd-customer-create-view__paired-row'));
-      const openingBalanceHeader = view.querySelector('.hd-customer-create-view__opening-balance-header');
-      const openingBalanceTitle = openingBalanceHeader?.querySelector(':scope > p');
-      const debtTabs = Array.from(view.querySelectorAll('.hd-customer-create-view__debt-tabs button'));
-      const debtTabList = view.querySelector('.hd-customer-create-view__debt-tabs');
-      const compactField = view.querySelector('.hd-customer-create-view__compact-field');
-      const compactInput = compactField?.querySelector('input, select');
-      const nameInput = view.querySelector('[aria-label="Tên khách hoặc công ty"]');
-      const debtLimitRow = view.querySelector('.hd-customer-create-view__debt-limit-row');
-      const productSection = view.querySelector('.hd-customer-create-view__products');
-      const productHeader = view.querySelector('.hd-customer-create-view__products-header');
-      const productTitle = view.querySelector('.hd-customer-create-view__products-title');
-      const productSearch = view.querySelector('.hd-customer-create-view__product-search');
-      const productGrid = view.querySelector('.hd-customer-create-view__product-grid');
-      const rect = element => element?.getBoundingClientRect();
-      return {
-        position: getComputedStyle(view).position,
-        overlayBackground: getComputedStyle(view).backgroundColor,
-        moduleChildrenVisible: Array.from(view.parentElement?.children || [])
-          .filter(element => element !== view)
-          .filter(element => getComputedStyle(element).display !== 'none').length,
-        phoneTopDelta: Math.abs((rect(phoneInput)?.top || 0) - (rect(contactButton)?.top || 0)),
-        phoneHeightDelta: Math.abs((rect(phoneInput)?.height || 0) - (rect(contactButton)?.height || 0)),
-        pairWidths: pairRows.map(row => Array.from(row.children).map(element => rect(element)?.width || 0)),
-        pairTopDeltas: pairRows.map(row => {
-          const children = Array.from(row.children);
-          return children.length === 2 ? Math.abs((rect(children[0])?.top || 0) - (rect(children[1])?.top || 0)) : 0;
-        }),
-        debtTabWidths: debtTabs.map(button => rect(button)?.width || 0),
-        debtTabTopDelta: debtTabs.length === 2 ? Math.abs((rect(debtTabs[0])?.top || 0) - (rect(debtTabs[1])?.top || 0)) : Infinity,
-        openingBalanceHeaderColumns: openingBalanceHeader ? getComputedStyle(openingBalanceHeader).gridTemplateColumns.split(' ').filter(Boolean).length : 0,
-        openingBalanceHeaderCenterDelta: openingBalanceTitle && debtTabList
-          ? Math.abs(((rect(openingBalanceTitle)?.top || 0) + ((rect(openingBalanceTitle)?.height || 0) / 2)) - ((rect(debtTabList)?.top || 0) + ((rect(debtTabList)?.height || 0) / 2)))
-          : Infinity,
-        nameInputFontSize: nameInput ? getComputedStyle(nameInput).fontSize : '',
-        compactInputFontSize: compactInput ? getComputedStyle(compactInput).fontSize : '',
-        compactInputColor: compactInput ? getComputedStyle(compactInput).color : '',
-        compactFieldBorderTopWidth: compactField ? getComputedStyle(compactField).borderTopWidth : '',
-        compactFieldBorderBottomWidth: compactField ? getComputedStyle(compactField).borderBottomWidth : '',
-        compactFieldBorderRadius: compactField ? getComputedStyle(compactField).borderRadius : '',
-        nameFieldBorderTopWidth: nameInput ? getComputedStyle(nameInput).borderTopWidth : '',
-        nameFieldBorderBottomWidth: nameInput ? getComputedStyle(nameInput).borderBottomWidth : '',
-        nameFieldBorderRadius: nameInput ? getComputedStyle(nameInput).borderRadius : '',
-        hasCompactVisibleLabels: Boolean(view.querySelector('.hd-customer-create-view__compact-field > span')),
-        debtLimitTitle: debtLimitRow?.querySelector('p')?.textContent?.trim() || '',
-        debtLimitColumns: debtLimitRow ? getComputedStyle(debtLimitRow).gridTemplateColumns.split(' ').filter(Boolean).length : 0,
-        hasHeaderEyebrow: Boolean(view.querySelector('.hd-customer-create-view__header span')),
-        addressPlaceholder: view.querySelector('[aria-label="Địa chỉ giao hàng"]')?.getAttribute('placeholder') || '',
-        mapsPlaceholder: view.querySelector('[aria-label="Vị trí Maps"]')?.getAttribute('placeholder') || '',
-        customerGroupPlaceholder: view.querySelector('[aria-label="Nhóm khách hàng"]')?.getAttribute('placeholder') || '',
-        managerEmptyOptionText: view.querySelector('[aria-label="Nhân viên phụ trách"] option[value=""]')?.textContent?.trim() || '',
-        productTitle: productTitle?.textContent?.trim() || '',
-        productHasLegacyDescription: view.textContent.includes('Tick sản phẩm khách thường lấy'),
-        productHeaderCenterDelta: productHeader
-          ? Math.abs(((rect(productTitle)?.top || 0) + ((rect(productTitle)?.height || 0) / 2)) - ((rect(productSearch)?.top || 0) + ((rect(productSearch)?.height || 0) / 2)))
-          : Infinity,
-        productSearchWidth: rect(productSearch)?.width || 0,
-        productSearchBorderWidth: productSearch ? getComputedStyle(productSearch).borderTopWidth : '',
-        productHeaderGap: productHeader ? Number.parseFloat(getComputedStyle(productHeader).columnGap) : Infinity,
-        productSectionWidth: rect(productSection)?.width || 0,
-        productSectionBorderWidth: productSection ? getComputedStyle(productSection).borderTopWidth : '',
-        productSectionBackground: productSection ? getComputedStyle(productSection).backgroundColor : '',
-        productGridColumns: productGrid ? getComputedStyle(productGrid).gridTemplateColumns.split(' ').filter(Boolean).length : 0,
-        productSuggestionLimit: Number(productGrid?.getAttribute('data-suggestion-limit') || 0),
-        productSuggestionCount: productGrid?.querySelectorAll(':scope > button').length || 0,
-        productSuggestionUsage: Array.from(productGrid?.querySelectorAll(':scope > button') || []).map(button => ([
-          Number(button.getAttribute('data-product-usage-quantity') || 0),
-          Number(button.getAttribute('data-product-usage-count') || 0),
-          Number(button.getAttribute('data-product-usage-last-time') || 0),
-        ])),
-        productGridOverflowY: productGrid ? getComputedStyle(productGrid).overflowY : '',
-        productGridMaxHeight: productGrid ? getComputedStyle(productGrid).maxHeight : '',
-        hasZaloGroupField: Boolean(view.querySelector('input[placeholder*="Zalo"]')),
-        heading: view.querySelector('.hd-customer-create-view__header h3')?.textContent?.trim() || '',
-      };
-    });
-
-    assert.notEqual(layout.position, 'fixed', `${viewport.name}: customer creation must be a child view, not a fixed modal`);
-    assert.equal(layout.overlayBackground, 'rgba(0, 0, 0, 0)', `${viewport.name}: child view must not add a dark modal overlay`);
-    assert.equal(layout.moduleChildrenVisible, 0, `${viewport.name}: customer list content must yield to the child view`);
-    const floatingQuickAction = page.locator('.hd-floating-quick-action');
-    assert.equal(await floatingQuickAction.count(), 0, `${viewport.name}: customer module must use its own actions without a duplicate global FAB`);
-    assert.equal(layout.heading, 'Tạo khách hàng', `${viewport.name}: child view must expose a clear title`);
-    assert(layout.phoneTopDelta <= 1 && layout.phoneHeightDelta <= 1, `${viewport.name}: phone and contact picker must share one aligned row`);
-    assert.equal(layout.hasZaloGroupField, false, `${viewport.name}: customer creation must not show the Zalo group field`);
-    assert(layout.pairWidths.length >= 2, `${viewport.name}: address/maps and group/manager pairs must exist`);
-    assert(layout.pairWidths.slice(0, 2).every(widths => widths.length === 2 && Math.abs(widths[0] - widths[1]) <= 1), `${viewport.name}: requested field pairs must use equal columns`);
-    assert(layout.pairTopDeltas.slice(0, 2).every(delta => delta <= 1), `${viewport.name}: requested field pairs must be vertically aligned`);
-    assert.equal(layout.debtTabWidths.length, 2, `${viewport.name}: opening balance must expose exactly two choices`);
-    assert(Math.abs(layout.debtTabWidths[0] - layout.debtTabWidths[1]) <= 1 && layout.debtTabTopDelta <= 1, `${viewport.name}: debt choices must share one equal row`);
-    assert.equal(layout.openingBalanceHeaderColumns, 2, `${viewport.name}: debt title and two-choice control must share one row`);
-    assert(layout.openingBalanceHeaderCenterDelta <= 1, `${viewport.name}: debt title and two-choice control must be vertically aligned`);
-    assert.equal(layout.compactInputFontSize, layout.nameInputFontSize, `${viewport.name}: compact placeholders and customer-name text must use the same font size`);
-    assert.equal(layout.compactInputColor, 'rgb(17, 17, 17)', `${viewport.name}: entered field values must use black text`);
-    assert.equal(layout.hasCompactVisibleLabels, false, `${viewport.name}: compact fields must use centered placeholders instead of separate labels`);
-    assert.equal(layout.compactFieldBorderTopWidth, '0px', `${viewport.name}: compact fields must not use a closed top border`);
-    assert.equal(layout.compactFieldBorderBottomWidth, '1px', `${viewport.name}: compact fields must keep the reference bottom divider`);
-    assert.equal(layout.compactFieldBorderRadius, '0px', `${viewport.name}: compact fields must use straight divider rows`);
-    assert.equal(layout.nameFieldBorderTopWidth, '0px', `${viewport.name}: customer-name field must not use a closed top border`);
-    assert.equal(layout.nameFieldBorderBottomWidth, '1px', `${viewport.name}: customer-name field must keep the reference bottom divider`);
-    assert.equal(layout.nameFieldBorderRadius, '0px', `${viewport.name}: customer-name field must use a straight divider row`);
-    assert.equal(layout.debtLimitTitle, 'Hạn mức nợ', `${viewport.name}: debt limit must use the compact title`);
-    assert.equal(layout.debtLimitColumns, 2, `${viewport.name}: debt-limit title and selector must share one row`);
-    assert.equal(layout.hasHeaderEyebrow, false, `${viewport.name}: customer child-view header must not repeat the customer label`);
-    assert.equal(layout.addressPlaceholder, 'Địa chỉ giao hàng', `${viewport.name}: address title must be a centered faint placeholder`);
-    assert.equal(layout.mapsPlaceholder, 'Maps', `${viewport.name}: Maps title must be a centered faint placeholder`);
-    assert.equal(layout.customerGroupPlaceholder, 'Nhóm KH', `${viewport.name}: customer-group title must be a centered faint placeholder`);
-    assert.equal(layout.managerEmptyOptionText, 'NV phụ trách', `${viewport.name}: manager title must be the empty select prompt`);
-    assert.equal(layout.productTitle, 'SP khách lấy', `${viewport.name}: fixed products must use the requested title`);
-    assert.equal(layout.productHasLegacyDescription, false, `${viewport.name}: fixed-product helper paragraph must be removed`);
-    assert(layout.productHeaderCenterDelta <= 1, `${viewport.name}: product title and search must share one row`);
-    assert(layout.productSearchWidth < layout.productSectionWidth, `${viewport.name}: product search must be narrower than its section`);
-    assert.equal(layout.productSearchBorderWidth, '0px', `${viewport.name}: product search must be borderless`);
-    assert(layout.productHeaderGap <= 8, `${viewport.name}: product title and search must use compact spacing`);
-    assert.equal(layout.productSectionBorderWidth, '0px', `${viewport.name}: product list must not be wrapped in a bordered box`);
-    assert.equal(layout.productSectionBackground, 'rgba(0, 0, 0, 0)', `${viewport.name}: product list must not be wrapped in a tinted box`);
-    assert.equal(layout.productGridColumns, 2, `${viewport.name}: customer products must render in two columns`);
-    assert.equal(layout.productSuggestionLimit, 10, `${viewport.name}: customer product suggestions must be limited to ten items`);
-    assert(layout.productSuggestionCount <= 10, `${viewport.name}: customer product suggestions must not exceed two columns of five items`);
-    assert(layout.productSuggestionUsage.every((usage, index, list) => {
-      if (index === 0) return true;
-      const previous = list[index - 1];
-      if (previous[0] !== usage[0]) return previous[0] >= usage[0];
-      if (previous[1] !== usage[1]) return previous[1] >= usage[1];
-      return previous[2] >= usage[2];
-    }), `${viewport.name}: suggested products must be ordered by real usage`);
-    assert.equal(layout.productGridOverflowY, 'visible', `${viewport.name}: customer product list must not create a nested scrollbar`);
-    assert.equal(layout.productGridMaxHeight, 'none', `${viewport.name}: customer product list must expand with its content`);
-
-    const frame = await createView.evaluate(view => {
-      const rect = selector => view.querySelector(selector).getBoundingClientRect().toJSON();
-      return { actions: rect('.hd-child-view__actions'), header: rect('.hd-child-view__header'),
-        body: rect('.hd-child-view__body'), height: visualViewport.height,
-        main: view.closest('main').getBoundingClientRect().toJSON(),
-        appHeader: document.querySelector('.hd-app-header').getBoundingClientRect().toJSON(),
-        viewportVars: document.documentElement.style.cssText,
-        mainOverflow: getComputedStyle(view.closest('main')).overflowY,
-        bodyOverflow: getComputedStyle(view.querySelector('.hd-child-view__body')).overflowY };
-    });
-    await writeFile(`${outputDir}/${viewport.name}-frame.json`, JSON.stringify(frame, null, 2));
-    assert.equal(frame.mainOverflow, 'clip', `${viewport.name}: parent page must not create a second form scrollbar`);
-    assert.equal(frame.bodyOverflow, 'auto', `${viewport.name}: form fields must have one scrollbar`);
-    assert.ok(frame.actions.bottom <= frame.height + 1, `${viewport.name}: save must remain within the visible viewport`);
-    assert.ok(frame.body.bottom <= frame.actions.top + 1 && frame.body.top >= frame.header.bottom - 1, `${viewport.name}: form content must not overlap header or actions`);
-
-    const groupInput = createView.getByLabel('Nhóm khách hàng', { exact: true });
-    await groupInput.focus();
-    const focusStyle = await groupInput.evaluate(element => ({
-      outlineWidth: getComputedStyle(element).outlineWidth,
-      boxShadow: getComputedStyle(element).boxShadow,
-    }));
-    assert.equal(focusStyle.outlineWidth, '0px', `${viewport.name}: focused fields must not show an outline`);
-    assert.equal(focusStyle.boxShadow, 'none', `${viewport.name}: focused fields must not show a focus ring`);
-
-    await createView.getByRole('button', { name: 'Lấy từ danh bạ điện thoại', exact: true }).click();
-    assert.equal(
-      await createView.getByText('Thiết bị này chưa hỗ trợ chọn danh bạ', { exact: true }).count(),
-      1,
-      `${viewport.name}: unsupported contact picker must show only the requested message`,
-    );
-
-    await page.getByLabel('Số tiền khách nợ công ty', { exact: true }).fill('125000');
-    await page.getByLabel('Ghi chú khách nợ công ty', { exact: true }).fill('Nợ đầu kỳ');
-    await page.getByRole('tab', { name: 'Công ty nợ', exact: true }).click();
-    await page.getByLabel('Số tiền công ty nợ khách', { exact: true }).fill('75000');
-    await page.getByLabel('Ghi chú công ty nợ khách', { exact: true }).fill('Mua hàng đầu kỳ');
-    await page.getByRole('tab', { name: 'Khách nợ', exact: true }).click();
-    assert.equal(await page.getByLabel('Số tiền khách nợ công ty', { exact: true }).inputValue(), '125.000', `${viewport.name}: switching debt side must preserve receivable amount`);
-    assert.equal(await page.getByLabel('Ghi chú khách nợ công ty', { exact: true }).inputValue(), 'Nợ đầu kỳ', `${viewport.name}: switching debt side must preserve receivable note`);
-    await page.getByRole('tab', { name: 'Công ty nợ', exact: true }).click();
-    assert.equal(await page.getByLabel('Số tiền công ty nợ khách', { exact: true }).inputValue(), '75.000', `${viewport.name}: switching debt side must preserve payable amount`);
-    assert.equal(await page.getByLabel('Ghi chú công ty nợ khách', { exact: true }).inputValue(), 'Mua hàng đầu kỳ', `${viewport.name}: switching debt side must preserve payable note`);
-
-    assert.equal(await createView.getByRole('button', { name: 'Lấy từ danh bạ điện thoại', exact: true }).count(), 1, `${viewport.name}: compact contact picker must remain available`);
-    assert.equal(await createView.getByLabel('Địa chỉ giao hàng', { exact: true }).count(), 1, `${viewport.name}: address field must remain available`);
-    assert.equal(await createView.getByLabel('Vị trí Maps', { exact: true }).count(), 1, `${viewport.name}: Maps field must remain available`);
-    assert.equal(await createView.getByLabel('Nhóm khách hàng', { exact: true }).count(), 1, `${viewport.name}: customer-group field must remain available`);
-    assert.equal(await createView.getByLabel('Nhân viên phụ trách', { exact: true }).count(), 1, `${viewport.name}: manager selector must remain available`);
-    assert.deepEqual(pageErrors, [], `${viewport.name}: customer child view must render without page errors`);
-
-    await page.screenshot({ path: `${outputDir}/${viewport.name}.png`, fullPage: false });
-    await createView.getByRole('button', { name: 'Quay lại danh sách khách hàng', exact: true }).click();
-    await createView.waitFor({ state: 'hidden', timeout: 10000 });
-    await page.locator('.premium-customer-module').waitFor({ state: 'visible', timeout: 10000 });
+    await verifyCustomerCreation(page, viewport, pageErrors);
     await context.close();
   }
 } finally {
   await browser.close();
 }
 
-console.log('PASS customer creation child-view QA: compact fields, debt switch, contact fallback and two-column products.');
+console.log('PASS customer creation child-view QA: PDF layout, opening balances, contact fallback, product filtering and persistence.');
+
+async function verifyCustomerCreation(page, viewport, pageErrors) {
+  if (viewport.width < 600) {
+    await page.getByRole('button', { name: 'Tạo nhanh', exact: true }).click();
+    await page.getByText('Thêm khách hàng', { exact: true }).filter({ visible: true }).click();
+  } else {
+    await page.getByRole('button', { name: 'Mở thao tác khách hàng', exact: true }).click();
+    await page.getByRole('button', { name: 'Tạo khách hàng', exact: true }).click();
+  }
+  const createView = page.locator('.hd-customer-create-view');
+  await createView.waitFor({ state: 'visible', timeout: 10000 });
+  await createView.getByRole('heading', { name: 'Khách hàng mới', exact: true }).waitFor();
+  const frame = await createView.evaluate(view => {
+    const rect = target => target?.getBoundingClientRect().toJSON();
+    const header = view.querySelector('.hd-customer-create-banner');
+    const body = view.querySelector('.hd-customer-create-body');
+    const footer = document.querySelector('nav.hd-app-navigation');
+    return {
+      header: rect(header), body: rect(body), footer: rect(footer), width: visualViewport.width,
+      viewportHeight: visualViewport.height, bodyScrollWidth: body.scrollWidth, bodyClientWidth: body.clientWidth,
+      mainOverflow: getComputedStyle(view.closest('main')).overflowY,
+      bodyOverflow: getComputedStyle(body).overflowY,
+    };
+  });
+  await writeFile(`${outputDir}/${viewport.name}-frame.json`, JSON.stringify(frame, null, 2));
+  assert.equal(frame.mainOverflow, 'clip', `${viewport.name}: parent page must yield scroll control to the form`);
+  assert.equal(frame.bodyOverflow, 'auto', `${viewport.name}: form must scroll`);
+  assert(frame.header.x >= -1 && frame.header.right <= frame.width + 1);
+  assert(frame.bodyScrollWidth <= frame.bodyClientWidth + 1);
+  assert(frame.body.top >= frame.header.bottom - 1 && frame.body.bottom <= frame.viewportHeight + 1);
+  if (viewport.width < 600) {
+    assert(frame.header.top <= 1, `${viewport.name}: the create header should start at the top of the app`);
+    assert(Math.abs(frame.body.bottom - frame.footer.top) <= 2, `${viewport.name}: the form should meet the bottom navigation`);
+  }
+  await page.screenshot({ path: `${outputDir}/${viewport.name}.png`, animations: 'disabled' });
+
+  await createView.getByRole('button', { name: 'Lấy từ danh bạ điện thoại', exact: true }).click();
+  await createView.getByText('Thiết bị này chưa hỗ trợ chọn danh bạ', { exact: true }).waitFor();
+  await createView.getByRole('button', { name: 'Vị trí giao hàng', exact: true }).click();
+  await createView.getByLabel('Vị trí Maps', { exact: true }).fill('10.7721,106.6983');
+  await createView.getByRole('button', { name: 'Lưu vị trí Maps' }).click();
+  await createView.getByRole('button', { name: 'Vị trí giao hàng', exact: true }).click();
+
+  await createView.getByLabel('Tên khách hoặc công ty', { exact: true }).fill('Chị Khách Kiểm Thử');
+  const phone = '0983051771';
+  await createView.getByLabel('Số điện thoại khách hàng', { exact: true }).fill('0911222333');
+  await createView.getByRole('alert').getByText(/Số điện thoại này đã có/).waitFor();
+  assert(await createView.getByRole('button', { name: 'Lưu khách hàng ở đầu trang' }).isDisabled());
+  assert(await createView.getByRole('button', { name: 'Lưu khách hàng', exact: true }).isDisabled());
+  await createView.getByLabel('Số điện thoại khách hàng', { exact: true }).fill(phone);
+  await createView.getByLabel('Địa chỉ giao hàng', { exact: true }).fill('123 Đường Mẫu');
+  await createView.getByLabel('Khu vực', { exact: true }).fill('Đồng Xoài');
+  await createView.getByLabel('Nhóm khách hàng', { exact: true }).fill('Quán Ăn');
+  assert.equal(await createView.getByLabel('Nhân viên phụ trách', { exact: true }).inputValue(), 'emp_admin');
+
+  await createView.getByLabel('Số tiền khách nợ công ty', { exact: true }).fill('125000');
+  await createView.getByLabel('Ghi chú khách nợ công ty', { exact: true }).fill('Nợ đầu kỳ');
+  await createView.getByRole('button', { name: 'Mình nợ khách', exact: true }).click();
+  await createView.getByLabel('Số tiền công ty nợ khách', { exact: true }).fill('75000');
+  await createView.getByLabel('Ghi chú công ty nợ khách', { exact: true }).fill('Mua hàng đầu kỳ');
+  await createView.getByRole('button', { name: 'Khách nợ mình', exact: true }).click();
+  assert.equal(await createView.getByLabel('Số tiền khách nợ công ty', { exact: true }).inputValue(), '125.000');
+  assert.equal(await createView.getByLabel('Ghi chú khách nợ công ty', { exact: true }).inputValue(), 'Nợ đầu kỳ');
+  await createView.getByLabel('Hạn mức nợ', { exact: true }).selectOption('limited');
+  await createView.getByLabel('Số tiền cho nợ tối đa', { exact: true }).fill('250000');
+
+  const categories = createView.getByRole('group', { name: 'Nhóm sản phẩm' });
+  const category = categories.getByRole('button').nth(1);
+  const productList = createView.locator('.hd-customer-create-products');
+  await category.click();
+  assert.equal(await category.getAttribute('aria-pressed'), 'true');
+  const product = productList.getByRole('button').first();
+  const productTitle = await product.locator('strong').textContent();
+  await createView.getByRole('button', { name: 'Tìm sản phẩm' }).click();
+  await createView.getByLabel('Tìm SP khách lấy').fill(productTitle);
+  await product.click();
+  assert.equal(await product.getAttribute('aria-pressed'), 'true');
+  await createView.getByRole('heading', { name: 'Sản phẩm khách lấy · 1 đã chọn' }).waitFor();
+  await createView.getByRole('button', { name: 'Tìm sản phẩm' }).click();
+  await categories.getByRole('button', { name: 'Tất cả', exact: true }).click();
+
+  const useHeaderSave = viewport.name.endsWith('390') || viewport.width >= 600;
+  const bottomSave = createView.getByRole('button', { name: 'Lưu khách hàng', exact: true });
+  await bottomSave.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: `${outputDir}/${viewport.name}-products.png`, animations: 'disabled' });
+  await (useHeaderSave ? createView.getByRole('button', { name: 'Lưu khách hàng ở đầu trang' }) : bottomSave).click();
+  await createView.waitFor({ state: 'hidden' });
+  const entries = await page.evaluate(() => Object.entries(localStorage));
+  const map = new Map(entries);
+  const storageKey = 'hd-manager-local-db-v2-clean-preview';
+  const projection = readPreviewJournal({ getItem: key => map.get(key), key: index => entries[index][0], length: entries.length },
+    storageKey, JSON.parse(map.get(storageKey) || '{}'));
+  const saved = Object.values(projection.customers || {}).find(customer => customer.phone === phone);
+  assert(saved, `${viewport.name}: the new customer must be persisted`);
+  assert.equal(saved.customerHonorific, 'chi');
+  assert.equal(saved.empId, 'emp_admin');
+  assert.equal(saved.region, 'Đồng Xoài');
+  assert.equal(saved.customerGroup, 'Quán Ăn');
+  assert.equal(saved.locationLat, 10.7721);
+  assert.equal(saved.locationLng, 106.6983);
+  assert.equal(saved.openingDebtAmount, 125000);
+  assert.equal(saved.openingDebtNote, 'Nợ đầu kỳ');
+  assert.equal(saved.openingPayableAmount, 75000);
+  assert.equal(saved.openingPayableNote, 'Mua hàng đầu kỳ');
+  assert.equal(saved.debtLimitAmount, 250000);
+  assert.equal(saved.debtLimitMode, 'limited');
+  const matchedProduct = Object.values(seedData.products).find(product => product.name === productTitle);
+  assert.deepEqual(saved.customerProductIds, [matchedProduct.id]);
+  assert.deepEqual(pageErrors, [], `${viewport.name}: customer child view should render without page errors`);
+  await page.locator('.premium-customer-module').waitFor({ state: 'visible', timeout: 10000 });
+}

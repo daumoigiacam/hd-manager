@@ -50,7 +50,8 @@
   transition: background-color var(--hd-motion-fast) var(--hd-motion-ease), color var(--hd-motion-fast) var(--hd-motion-ease);
 }
 
-.hd-dispatch-table__cell-button:hover:not(:disabled) { background: var(--hd-color-success-surface); }
+.hd-dispatch-table__cell-button:not(:disabled) { cursor: pointer; }
+.hd-dispatch-table__cell-button:is(:hover, :active):not(:disabled) { background: var(--hd-color-success-surface); }
 .hd-dispatch-table__cell-button:disabled { cursor: default; }
 .hd-dispatch-table__cell-button:focus-visible { outline: 2px solid var(--hd-color-focus); outline-offset: 1px; }
 .hd-dispatch-table__cell-button--customer { min-height: 2.25rem; }
@@ -117,11 +118,10 @@
 .hd-dispatch-card-list .hd-dispatch-table__cell--driver { grid-area: driver; justify-self: end; max-width: 100%; }
 .hd-dispatch-card-list .hd-dispatch-table__cell-button { display: block; min-height: 30px; padding: 0; text-align: left; color: var(--dispatch-ink); }
 .hd-dispatch-card-list .hd-dispatch-table__cell-button--customer { font-size: 15px; line-height: 19px; font-weight: 700; }
-.hd-dispatch-card-list .hd-dispatch-table__cell-button--customer-edit {
-  display: grid;
-  width: 32px;
-  place-items: center;
+.hd-dispatch-card-list [data-continuation] .hd-dispatch-table__cell--customer .hd-dispatch-table__cell-button {
   color: var(--dispatch-green);
+  font-size: 12px;
+  font-weight: 600;
 }
 .hd-dispatch-card-list :is(.hd-dispatch-table__cell--product, .hd-dispatch-table__cell--quantity, .hd-dispatch-table__cell--weight) .hd-dispatch-table__cell-button {
   min-height: var(--hd-touch-target);
@@ -135,7 +135,7 @@
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
-.hd-dispatch-card-list :is(.hd-dispatch-table__cell--product, .hd-dispatch-table__cell--quantity, .hd-dispatch-table__cell--weight) .hd-dispatch-table__cell-button:hover:not(:disabled) {
+.hd-dispatch-card-list :is(.hd-dispatch-table__cell--product, .hd-dispatch-table__cell--quantity, .hd-dispatch-table__cell--weight) .hd-dispatch-table__cell-button:is(:hover, :active):not(:disabled) {
   background: var(--dispatch-soft-green);
   color: var(--dispatch-green);
 }
