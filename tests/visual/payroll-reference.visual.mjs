@@ -59,6 +59,16 @@ try {
       window.__payrollShares = [];
       Object.defineProperty(navigator, 'share', { configurable: true, value: data => window.__payrollShares.push(data) });
     }, { claims: admin, store: draft });
+    // Keep fixture authentication and storage local. Exercise the real HTTP
+    // client for this one command against the intercepted response below.
+    await page.route('**/src/mocks/identity-center-vps.js*', async route => {
+      const response = await route.fetch();
+      const source = await response.text();
+      const replacement = source.replace(/export const requestPayrollPeriodRestore = [^;\n]+;/,
+        "export { requestPayrollPeriodRestore } from '/src/services/identityCenter.js';");
+      assert.notEqual(replacement, source);
+      await route.fulfill({ response, body: replacement });
+    });
     const button = name => page.getByRole('button', { name, exact: true }).filter({ visible: true }).first();
     const screen = name => page.locator('[data-payroll-screen="' + name + '"]');
     const back = () => page.locator('.hd-payroll-reference-header').getByRole('button', { name: 'Quay lại', exact: true }).click();
@@ -209,6 +219,42 @@ try {
     await back();
     await back();
     await overview.locator('.pr-key-value').getByText('145.000 đ', { exact: true }).waitFor();
+    const restoreRequests = [];
+    await page.route(/\/(restoreLockedPayrollPeriod|api\/payroll\/restore-period)$/, async route => {
+      const headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'POST, OPTIONS',
+        'Access-Control-Allow-Headers': 'Authorization, Content-Type' };
+      if (route.request().method() === 'OPTIONS') {
+        await route.fulfill({ status: 204, headers });
+        return;
+      }
+      restoreRequests.push(route.request().postDataJSON());
+      const retry = restoreRequests.length > 1;
+      await route.fulfill({ status: retry ? 200 : 503, headers, json: retry
+        ? { success: true, changedCount: 1 }
+        : { success: false, message: 'Chưa xác nhận được kết quả khôi phục. Hãy thử lại.' } });
+    });
+    const restoreButton = overview.getByRole('button', { name: 'Khôi phục bản đã chốt' });
+    await restoreButton.click();
+    const restoreForm = overview.getByRole('form', { name: 'Khôi phục kỳ lương' });
+    const confirmRestore = restoreForm.getByRole('button', { name: 'Xác nhận khôi phục' });
+    assert.equal(await confirmRestore.isDisabled(), true);
+    await restoreForm.getByRole('button', { name: 'Hủy' }).click();
+    assert.equal(restoreRequests.length, 0);
+    await restoreButton.click();
+    await restoreForm.getByLabel('Lý do khôi phục').fill('Khôi phục theo bảng lương đã duyệt');
+    await shot('restore-period');
+    await confirmRestore.click();
+    await overview.getByRole('status').filter({ hasText: /Chưa xác nhận được kết quả khôi phục/ }).waitFor().catch(async error => {
+      console.error('Payroll restore UI', restoreRequests.length, (await overview.innerText()).slice(0, 1000));
+      throw error;
+    });
+    await confirmRestore.click();
+    await overview.getByRole('status').filter({ hasText: 'Đã khôi phục 1 phiếu theo bản chốt gốc.' }).waitFor();
+    assert.equal(restoreRequests.length, 2);
+    assert.deepEqual(restoreRequests[0], restoreRequests[1]);
+    assert.equal(restoreRequests[0].monthKey, lockedPeriod.monthKey);
+    assert.equal(restoreRequests[0].expectedAdjustmentId, lastAdjustment.id);
+    assert.equal(restoreRequests[0].reason, 'Khôi phục theo bảng lương đã duyệt');
     await overview.getByRole('button', { name: 'Tháng sau' }).click();
     await overview.locator('.pr-key-value').getByText('265.000 đ', { exact: true }).waitFor();
     await showRoster();

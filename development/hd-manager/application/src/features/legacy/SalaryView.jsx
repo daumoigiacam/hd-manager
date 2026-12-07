@@ -58,6 +58,7 @@ export function createSalaryView(runtime) {
   onLockPayrollPeriod,
   onCompletePayrollPolicy,
   onAdjustLockedPayroll,
+  onRestoreLockedPayrollPeriod,
   onPreparePayrollAutoLockPlan,
   onLoadPayrollPeriodSnapshots,
   onSubscribePayrollSupplements,
@@ -1321,6 +1322,12 @@ export function createSalaryView(runtime) {
         onOpenEmployeeDeductions={onOpenEmployeeDeductions}
         onSavePayrollCustomerDebtSelection={canManagePayrollByRole && !isPayrollLocked ? onSavePayrollCustomerDebtSelection : undefined}
         onAdjustLockedSlip={typeof onAdjustLockedPayroll === 'function' ? openPayrollAdjustmentDialog : undefined}
+        lockedPeriod={lockedPayrollPeriod}
+        onRestorePeriod={onRestoreLockedPayrollPeriod ? async (request) => {
+          const result = await onRestoreLockedPayrollPeriod(request);
+          if (result.changedCount > 0) setLockedSnapshotReloadToken(token => token + 1);
+          return result;
+        } : undefined}
         onOpenSettlements={onOpenSettlements}
       />
 

@@ -6,6 +6,7 @@ import * as carry from '../../development/hd-manager/application/src/utils/payro
 import * as integrity from '../../development/hd-manager/application/src/utils/payrollSnapshotIntegrity.js';
 import * as commands from '../../development/hd-manager/application/src/utils/payrollCloseTransaction.js';
 import * as customerDebt from '../../development/hd-manager/application/src/utils/payrollCustomerDebt.js';
+import * as adjustments from '../../development/hd-manager/application/src/utils/payrollAdjustment.js';
 
 const source = readFileSync(new URL('../../development/hd-manager/application/src/App.jsx',import.meta.url),'utf8');
 const tree = parse(source,{sourceType:'module',plugins:['jsx']});
@@ -21,7 +22,7 @@ export function payrollCommandSource(name) {
   return source.slice(found.start,found.end);
 }
 export function createPayrollParentCommands(context) {
-  const env = {...firestore,...locks,...carry,...integrity,...commands,...customerDebt,...context};
-  return Object.fromEntries(['handleLockPayrollPeriod','handleCompletePayrollPolicy'].map(name => [name,
+  const env = {...firestore,...locks,...carry,...integrity,...commands,...customerDebt,...adjustments,...context};
+  return Object.fromEntries(['handleLockPayrollPeriod','handleCompletePayrollPolicy','handleAdjustLockedPayroll'].map(name => [name,
     Function(...Object.keys(env),`return (${payrollCommandSource(name)});`)(...Object.values(env))]));
 }

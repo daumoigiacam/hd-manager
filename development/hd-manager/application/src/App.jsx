@@ -716,6 +716,7 @@ import {
   customerPortalBootstrap,
   customerRedeemPoints,
   customerCreateDebtPayment,
+  requestPayrollPeriodRestore,
   requestAiGenerateContent,
 } from '@hd/identity-center';
 import {
@@ -17496,6 +17497,32 @@ function ApplicationView({offlineWorkspace,initialWorkspaceTab,initialWorkspaceI
     }
   };
 
+  const handleRestoreLockedPayrollPeriod = async ({ monthKey, expectedAdjustmentId, requestId, reason }) => {
+    if (isVpsStagingMode || !firebaseUser || !db || !myCompanyId || !canCurrentUserManagePayrollByRole()) {
+      throw new Error('Cần phiên trực tuyến của chủ doanh nghiệp hoặc kế toán để khôi phục kỳ lương.');
+    }
+    const companyId = myCompanyId;
+    const periodId = buildPayrollPeriodId(companyId, monthKey);
+    const result = await requestPayrollPeriodRestore({
+      idToken: await firebaseUser.getIdToken(), appId, monthKey, expectedAdjustmentId, requestId, reason,
+    });
+    if (result.changedCount > 0 && activeTenantScopeRef.current === companyId) {
+      scheduleCollectionRefresh('payrollPeriods', [0, 1200]);
+      scheduleCollectionRefresh('payrollDebtCarryovers', [0, 1200]);
+      scheduleCollectionRefresh('payrollAdjustments', [0, 1200]);
+      // The receipt already confirms success. A read retry cannot turn it into a failed write.
+      try {
+        const fresh = await firebaseGetDocFromServer(doc(db, 'artifacts', appId, 'public', 'data', 'payrollPeriods', periodId));
+        if (fresh.exists() && fresh.data().companyId === companyId && activeTenantScopeRef.current === companyId) {
+          applyLocalCollectionWrite('payrollPeriods', periodId, { ...fresh.data(), id: periodId }, { merge: false });
+        }
+      } catch {
+        // The scheduled refresh will retry.
+      }
+    }
+    return result;
+  };
+
   const handlePreparePayrollAutoLockPlan = async ({ period, snapshots, sourceSignature = '' } = {}) => {
     if (!payrollAutomationConfig.autoLockEnabled) return { success: false, message: 'Đã tắt khóa lương tự động.' };
     if (isVpsStagingMode) {
@@ -22142,7 +22169,8 @@ function ApplicationView({offlineWorkspace,initialWorkspaceTab,initialWorkspaceI
         onAddAdvanceRequest={handleAddAdvanceRequest} onEditAttendance={handleEditAttendance}
         onAddFinancial={addFinancialRecord} onEditFinancial={handleEditFinancialRecord} onDeleteFinancial={handleDeleteFinancialRecord} onUpdatePerformance={updatePerformance}
         onApproveAdvance={handleApproveAdvance} onRejectAdvance={handleRejectAdvance} onDeleteAdvance={handleDeleteAdvance}
-        onCompletePayrollPolicy={handleCompletePayrollPolicy} onLockPayrollPeriod={handleLockPayrollPeriod} onAdjustLockedPayroll={handleAdjustLockedPayroll} onPreparePayrollAutoLockPlan={handlePreparePayrollAutoLockPlan} onLoadPayrollPeriodSnapshots={handleLoadPayrollPeriodSnapshots}
+        onCompletePayrollPolicy={handleCompletePayrollPolicy} onLockPayrollPeriod={handleLockPayrollPeriod} onAdjustLockedPayroll={handleAdjustLockedPayroll}
+        onRestoreLockedPayrollPeriod={isVpsStagingMode ? undefined : handleRestoreLockedPayrollPeriod} onPreparePayrollAutoLockPlan={handlePreparePayrollAutoLockPlan} onLoadPayrollPeriodSnapshots={handleLoadPayrollPeriodSnapshots}
         onSavePayrollCustomerDebtSelection={isVpsStagingMode ? undefined : handleSavePayrollCustomerDebtSelection}
         onSubscribePayrollSupplements={isVpsStagingMode ? undefined : subscribePayrollSupplementPolicies}
         onAddEmployee={handleAddEmployee} onEditEmployee={handleEditEmployee} onLoadEmployeePrivateDetails={loadEmployeePrivateDetails} onDeleteEmployee={handleDeleteEmployee} onAddEmployeeReview={handleAddEmployeeReview}
@@ -22686,7 +22714,7 @@ function MainAppView({
   onChangeDate,
   autoWifiCheckInStatus = '', onAutoWifiStatus, onAutoWifiAttendanceRecorded,
   onCheckIn, onCheckOut, onLeave, onLogout, onGetIdentityToken, onResetEmployeePassword, onApproveOwnerResetRequest, onSwitchToCustomerLogin, onAddCustomer, onEditCustomer, onDeleteCustomer, onDeductCustomerPoints, onAddCustomerLoan, onEditCustomerLoan, onDeleteCustomerLoan, onAddOrder, onEditOrder, onUpdateOrderInvoiceTemplate, onDeleteOrder, onApproveOrderZaloSend, onUpdateOrderZaloMessage, onSyncPayosPaymentStatus, onEnsureOrderPayosPayment, onAddOrderRequest, onEditOrderRequest, onDeleteOrderRequest, onGetCustomerProductPreference, onSaveCustomerProductPreference, onSyncCustomerFixedProductDefaults, onAddWarehouseImport, onEditWarehouseImport, onDeleteWarehouseImport, onAddWarehouseStockCount, onPostInventoryOpeningBalance, onEditWarehouseStockCount, onDeleteWarehouseStockCount, onAddWarehouseDispatch, onEditWarehouseDispatch, onDeleteWarehouseDispatch, onAddAsset, onEditAsset, onDeleteAsset, onAddAssetCostLog, onEditAssetCostLog, onDeleteAssetCostLog, onAddDeliveryReport, onUpdateDeliveryReport, onSaveDeliveryCommand, onResolveDeliveryReportIssue, onAddPayment, onEditPayment, onDeletePayment, onAddExpense, onEditExpense, onDeleteExpense, onAddAdvanceRequest, onEditAttendance, onAddFinancial, onEditFinancial, onDeleteFinancial, onUpdatePerformance, onApproveAdvance, onRejectAdvance, onDeleteAdvance, onAddEmployee, onEditEmployee, onLoadEmployeePrivateDetails, onDeleteEmployee, onAddEmployeeReview, onOverrideCheckIn, onOverrideCheckOut, onAddProduct, onEditProduct, onDeleteProduct, onAddHoliday, onDeleteHoliday,
-  onUpdateCompanySettings, onCompletePayrollPolicy, onLockPayrollPeriod, onAdjustLockedPayroll, onPreparePayrollAutoLockPlan, onLoadPayrollPeriodSnapshots, onSubscribePayrollSupplements, onSavePayrollCustomerDebtSelection, onResetCompanyDemoData, onCreateCompanyBackup, onRestoreCompanyBackup,
+  onUpdateCompanySettings, onCompletePayrollPolicy, onLockPayrollPeriod, onAdjustLockedPayroll, onRestoreLockedPayrollPeriod, onPreparePayrollAutoLockPlan, onLoadPayrollPeriodSnapshots, onSubscribePayrollSupplements, onSavePayrollCustomerDebtSelection, onResetCompanyDemoData, onCreateCompanyBackup, onRestoreCompanyBackup,
   onAddPricingInput, onEditPricingInput, onDeletePricingInput, onSavePricingRules, onSavePricingScenario,
   onAddMessage, onMarkVpsNotificationsRead, onCreateZaloCampaign, onCancelZaloCampaign, onRetryZaloCampaignQueueItem, onProcessZaloInboxMessage, onSendAiZaloReply, onIgnoreZaloInboxMessage, onMarkNeedHumanZaloInboxMessage, onToggleCustomerAiReply, onSaveAiReplyRule, onArchiveAiReplyRule,
   onUpdateZaloOrderRequest, onConvertZaloOrderRequest,
@@ -24878,6 +24906,7 @@ case 'asset_management': return <AssetManagementView readIdentity={currentReadOw
           canCompletePayrollPolicy={canRoleAction('employees', 'edit_employee_salary_policy')}
           onLockPayrollPeriod={onLockPayrollPeriod}
           onAdjustLockedPayroll={onAdjustLockedPayroll}
+          onRestoreLockedPayrollPeriod={onRestoreLockedPayrollPeriod}
           onPreparePayrollAutoLockPlan={onPreparePayrollAutoLockPlan}
           onLoadPayrollPeriodSnapshots={onLoadPayrollPeriodSnapshots}
           onSubscribePayrollSupplements={onSubscribePayrollSupplements}

@@ -20,10 +20,17 @@ var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: tru
 var stdin_exports = {};
 __export(stdin_exports, {
   HOME_FEED_SOURCES: () => HOME_FEED_SOURCES,
+  buildAdjustedDebtCarryoverPatch: () => buildAdjustedDebtCarryoverPatch,
   buildHomeProductDetail: () => buildHomeProductDetail,
   buildOrderDuplicateSignature: () => buildOrderDuplicateSignature,
+  buildPayrollDebtCarryoverId: () => buildPayrollDebtCarryoverId,
+  buildPayrollPeriodId: () => buildPayrollPeriodId,
   buildSalaryDetails: () => buildSalaryDetails,
+  createPayrollAdjustment: () => createPayrollAdjustment,
+  getNextPayrollMonthKey: () => getNextPayrollMonthKey,
   hasCompanyRolePermissionAction: () => hasCompanyRolePermissionAction,
+  isPayrollPeriodLocked: () => isPayrollPeriodLocked,
+  normalizePayrollMonthKey: () => normalizePayrollMonthKey,
   projectCompanyHome: () => projectCompanyHome,
   resolveCashflowDateKey: () => resolveCashflowDateKey
 });
@@ -1132,6 +1139,7 @@ var PAYROLL_AUTO_LOCK_PLAN_STATUS = Object.freeze({
   NEEDS_REVIEW: "NEEDS_REVIEW",
   LOCKED: "LOCKED"
 });
+var sanitizeDocumentIdPart = (value = "") => `${value || ""}`.trim().replace(/[^a-zA-Z0-9_-]+/g, "_").replace(/^_+|_+$/g, "");
 var normalizePayrollPeriodStatus = (status = "") => {
   const normalized = `${status || ""}`.trim().toUpperCase();
   const knownStatuses = (
@@ -1156,6 +1164,11 @@ var normalizePayrollMonthKey = (value = "") => {
   if (!match) return "";
   const month = Number(match[2]);
   return month >= 1 && month <= 12 ? `${match[1]}-${match[2]}` : "";
+};
+var buildPayrollPeriodId = (companyId = "", monthKey2 = "") => {
+  const safeCompanyId = sanitizeDocumentIdPart(companyId);
+  const safeMonthKey = normalizePayrollMonthKey(monthKey2);
+  return safeCompanyId && safeMonthKey ? `payroll_${safeCompanyId}_${safeMonthKey}` : "";
 };
 var getLockedPayrollPeriod = (periods = [], companyId = "", monthKey2 = "") => {
   const normalizedMonthKey = normalizePayrollMonthKey(monthKey2);
@@ -7364,13 +7377,150 @@ function projectCompanyHome({ sources, tenantId, asOfDay, payrollMonthCache }) {
   for (const period of Object.keys(reports)) reports[period].production = production[period];
   return { inputs, payrollCosts, snapshot, reports, overview: buildOfflineHomeOverview(snapshot, finance) };
 }
+
+// development/hd-manager/application/src/utils/payrollDebtCarryover.js
+var sanitizeIdPart = (value = "") => `${value || ""}`.trim().replace(/[^a-zA-Z0-9_-]+/g, "_").replace(/^_+|_+$/g, "");
+var getNextPayrollMonthKey = (monthKey2 = "") => {
+  const normalizedMonthKey = normalizePayrollMonthKey(monthKey2);
+  if (!normalizedMonthKey) return "";
+  const [year, month] = normalizedMonthKey.split("-").map(Number);
+  const next = new Date(year, month, 1);
+  return `${next.getFullYear()}-${`${next.getMonth() + 1}`.padStart(2, "0")}`;
+};
+var buildPayrollDebtCarryoverId = (companyId = "", targetMonthKey = "", employeeId = "") => {
+  const safeCompanyId = sanitizeIdPart(companyId);
+  const safeTargetMonthKey = normalizePayrollMonthKey(targetMonthKey);
+  const safeEmployeeId = sanitizeIdPart(employeeId);
+  return safeCompanyId && safeTargetMonthKey && safeEmployeeId ? `payroll_debt_${safeCompanyId}_${safeTargetMonthKey}_${safeEmployeeId}` : "";
+};
+
+// development/hd-manager/application/src/utils/payrollAdjustment.js
+var toMoney = (value) => {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? Math.round(parsed) : 0;
+};
+var safeClone = (value) => {
+  if (value === null || typeof value !== "object") return value;
+  if (Array.isArray(value)) return value.map(safeClone);
+  return Object.entries(value).reduce((result, [key, nestedValue]) => {
+    if (nestedValue !== void 0) result[key] = safeClone(nestedValue);
+    return result;
+  }, {});
+};
+var sanitizeIdPart2 = (value = "") => `${value || ""}`.trim().replace(/[^a-zA-Z0-9_-]+/g, "_").replace(/^_+|_+$/g, "");
+var buildPayrollAdjustmentId = (snapshotId = "", createdAt = "") => {
+  const safeSnapshotId = sanitizeIdPart2(snapshotId);
+  const timestamp = new Date(createdAt || Date.now()).getTime();
+  return safeSnapshotId && Number.isFinite(timestamp) ? `payroll_adjustment_${safeSnapshotId}_${timestamp}` : "";
+};
+var createPayrollAdjustment = ({
+  period = (
+    /** @type {Record<string, any>} */
+    {}
+  ),
+  snapshot = (
+    /** @type {Record<string, any>} */
+    {}
+  ),
+  previousAdjustment = null,
+  nextNetSalary = 0,
+  nextEndingDebt = 0,
+  reason = "",
+  adjustedAt = "",
+  adjustedByEmployeeId = "",
+  adjustedByName = "",
+  adjustedByRole = ""
+} = {}) => {
+  const normalizedReason = `${reason || ""}`.trim();
+  const createdAt = `${adjustedAt || (/* @__PURE__ */ new Date()).toISOString()}`;
+  const baseDetails = previousAdjustment?.afterSalaryDetails || snapshot?.salaryDetails;
+  if (!snapshot?.id || !snapshot?.employeeId || !baseDetails || !normalizedReason) return null;
+  const beforeSalaryDetails = safeClone(baseDetails);
+  const afterSalaryDetails = {
+    ...safeClone(baseDetails),
+    netSalary: Math.max(0, toMoney(nextNetSalary)),
+    endingDebt: Math.max(0, toMoney(nextEndingDebt)),
+    adjustedAfterLock: true
+  };
+  const id = buildPayrollAdjustmentId(snapshot.id, createdAt);
+  if (!id) return null;
+  return {
+    id,
+    companyId: snapshot.companyId || period.companyId || "",
+    periodId: snapshot.periodId || period.id || "",
+    monthKey: snapshot.monthKey || period.monthKey || "",
+    snapshotId: snapshot.id,
+    employeeId: snapshot.employeeId,
+    sequence: Math.max(1, Number(previousAdjustment?.sequence || 0) + 1),
+    status: "ADJUSTED",
+    reason: normalizedReason,
+    beforeSalaryDetails,
+    afterSalaryDetails,
+    differences: {
+      netSalary: afterSalaryDetails.netSalary - toMoney(beforeSalaryDetails.netSalary),
+      endingDebt: afterSalaryDetails.endingDebt - Math.max(0, toMoney(beforeSalaryDetails.endingDebt))
+    },
+    adjustedAt: createdAt,
+    adjustedByEmployeeId: `${adjustedByEmployeeId || ""}`,
+    adjustedByName: `${adjustedByName || ""}`,
+    adjustedByRole: `${adjustedByRole || ""}`,
+    previousAdjustmentId: previousAdjustment?.id || "",
+    isArchived: false
+  };
+};
+var buildAdjustedDebtCarryoverPatch = ({
+  adjustment = (
+    /** @type {Record<string, any>} */
+    {}
+  ),
+  existingCarryover = null
+} = {}) => {
+  const targetMonthKey = getNextPayrollMonthKey(adjustment?.monthKey);
+  const id = buildPayrollDebtCarryoverId(adjustment?.companyId, targetMonthKey, adjustment?.employeeId);
+  if (!id) return null;
+  const amount2 = Math.max(0, toMoney(adjustment?.afterSalaryDetails?.endingDebt));
+  if (amount2 <= 0) {
+    return existingCarryover ? {
+      ...existingCarryover,
+      id,
+      amount: 0,
+      status: "cleared_by_adjustment",
+      isArchived: true,
+      adjustedByPayrollAdjustmentId: adjustment.id,
+      updatedAt: adjustment.adjustedAt
+    } : null;
+  }
+  return {
+    ...existingCarryover || {},
+    id,
+    companyId: adjustment.companyId,
+    employeeId: adjustment.employeeId,
+    sourcePeriodId: adjustment.periodId,
+    sourceSnapshotId: adjustment.snapshotId,
+    sourceMonthKey: adjustment.monthKey,
+    targetMonthKey,
+    amount: amount2,
+    status: "adjusted_carry_over",
+    adjustedByPayrollAdjustmentId: adjustment.id,
+    updatedAt: adjustment.adjustedAt,
+    transferredAt: existingCarryover?.transferredAt || adjustment.adjustedAt,
+    isArchived: false
+  };
+};
 // Annotate the CommonJS export names for ESM import in node:
 0 && (module.exports = {
   HOME_FEED_SOURCES,
+  buildAdjustedDebtCarryoverPatch,
   buildHomeProductDetail,
   buildOrderDuplicateSignature,
+  buildPayrollDebtCarryoverId,
+  buildPayrollPeriodId,
   buildSalaryDetails,
+  createPayrollAdjustment,
+  getNextPayrollMonthKey,
   hasCompanyRolePermissionAction,
+  isPayrollPeriodLocked,
+  normalizePayrollMonthKey,
   projectCompanyHome,
   resolveCashflowDateKey
 });
