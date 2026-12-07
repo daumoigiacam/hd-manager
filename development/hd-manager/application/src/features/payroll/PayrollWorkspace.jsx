@@ -119,7 +119,7 @@ export default function PayrollWorkspace({
   periods, carryovers, employees, companyId, canManage, canViewCompany, canReviewClose,
   closeDateLabel, previousPeriodNotice, policyNotice, onCloseRequest,
   onEmployeeOpen, selectedEmployeeId, onOpenAdvance, onOpenEmployeePolicy, onOpenEmployeeDeductions, onOpenSettlements,
-  onSavePayrollCustomerDebtSelection,
+  onSavePayrollCustomerDebtSelection, onAdjustLockedSlip,
   filterOpen = false, attendanceReady = false, missingPolicyIds = [], dataReady = false,
 }) {
   const [listTab, setListTab] = useState('all');
@@ -133,6 +133,7 @@ export default function PayrollWorkspace({
   const selectedRow = rows.find(row => row.emp?.id === selectedEmployeeId);
   const selectedEmployee = selectedRow?.emp;
   const d = selectedRow?.details || {};
+  const canAdjustLockedPeriod = isLocked && canManage && Boolean(onAdjustLockedSlip);
   const carry = Number(d.endingDebt) > 0;
   const month = <MonthControl monthKey={monthKey} onChange={onMonthChange} locked={isLocked} />;
   const history = (periods || []).filter(period => !period.isArchived && period.companyId === companyId
@@ -237,6 +238,7 @@ export default function PayrollWorkspace({
         )}</div>
       </div>
       <div className="pr-content">
+        {canAdjustLockedPeriod && <p>Chọn nhân viên để xem và điều chỉnh phiếu lương đã chốt.</p>}
         {stateOrder.map(state => {
           const members = filtered.filter(row => stateOf(row) === state);
           return members.length > 0 && <section key={state}><h3 className="pr-group-label" data-tone={state}>{stateLabels[state]} ({members.length})</h3>
@@ -313,7 +315,12 @@ export default function PayrollWorkspace({
           <span className="pr-pill" data-tone={state}>{state === 'ready' ? 'Nhận đủ' : stateLabels[state]}</span>
         </div>
         <Tiles items={carry ? [['Lương + hoa hồng', money(earnedIncome), 'ready'], ['Công nợ phụ trách', money(debtBalance), 'carry']]
-          : [['Thu nhập', money(d.grossSalary), 'ready'], ['Khấu trừ', money(d.deductionTotal), 'review']]} /></Card>
+          : [['Thu nhập', money(d.grossSalary), 'ready'], ['Khấu trừ', money(d.deductionTotal), 'review']]} />
+        {selectedRow.latestAdjustment && <Lines rows={[
+          ['Điều chỉnh lần ' + selectedRow.latestAdjustment.sequence, money(d.netSalary), selectedRow.latestAdjustment.reason],
+        ]} />}
+        {canAdjustLockedPeriod && selectedRow.snapshotId && <button type="button" className="pr-button pr-secondary pr-wide" disabled={!dataReady} onClick={() => onAdjustLockedSlip(selectedRow)}>Điều chỉnh phiếu lương</button>}
+        </Card>
 
         {carry ? <>
           <Card title="Công nợ khách phụ trách">
@@ -362,7 +369,9 @@ export default function PayrollWorkspace({
         {['Chấm công', 'Kiểm tra', 'Chốt', 'Chi trả'].map((step, index) => <div key={step} data-current={index === (isLocked ? 3 : attendanceReady ? 1 : 0) || undefined} data-complete={index < (isLocked ? 3 : attendanceReady ? 1 : 0) || undefined}>
           <span>{index < (isLocked ? 3 : attendanceReady ? 1 : 0) ? <Check size={15} /> : index + 1}</span><small>{step}</small>
         </div>)}
-      </div></Card>
+      </div>
+      {canAdjustLockedPeriod && <button type="button" className="pr-button pr-secondary pr-wide" disabled={!dataReady || !rows.some(row => row.snapshotId)} onClick={() => openRoster('all')}>Điều chỉnh kỳ lương</button>}
+      </Card>
       {canManage && <button type="button" className="pr-card pr-policy-link" onClick={() => onScreenChange('policies')}>
         <span className="pr-avatar"><FileText size={18} /></span><span><strong>Chính sách lương</strong><small>Theo hồ sơ từng bộ phận</small></span><ChevronRight size={17} />
       </button>}

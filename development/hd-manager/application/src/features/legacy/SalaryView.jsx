@@ -117,6 +117,7 @@ export function createSalaryView(runtime) {
   const [payrollAdjustmentReason, setPayrollAdjustmentReason] = useState('');
   const [payrollAdjustmentStatus, setPayrollAdjustmentStatus] = useState('');
   const [isSavingPayrollAdjustment, setIsSavingPayrollAdjustment] = useState(false);
+  const payrollAdjustmentInFlight = useRef(false);
   const [lockedSnapshotRows, setLockedSnapshotRows] = useState([]);
   const [lockedSnapshotLoadState, setLockedSnapshotLoadState] = useState('idle');
   const [lockedSnapshotLoadError, setLockedSnapshotLoadError] = useState('');
@@ -161,6 +162,10 @@ export function createSalaryView(runtime) {
     }
     if (showPayrollLockConfirm) {
       setShowPayrollLockConfirm(false);
+      return true;
+    }
+    if (payrollAdjustmentRow) {
+      if (!payrollAdjustmentInFlight.current) setPayrollAdjustmentRow(null);
       return true;
     }
     if (showAdvanceRequestModal) {
@@ -333,7 +338,7 @@ export function createSalaryView(runtime) {
     return () => {
       isActive = false;
     };
-  }, [canViewCompanyPayroll, currentEmployeeId, currentMonth, isPayrollLocked, lockedPayrollPeriod?.id, lockedSnapshotReloadToken]);
+  }, [canViewCompanyPayroll, currentEmployeeId, currentMonth, isPayrollLocked, lockedPayrollPeriod?.id, lockedPayrollPeriod?.lastAdjustmentId, lockedSnapshotReloadToken]);
   const missingPayrollConfigEmployees = useMemo(
     () => ModuleDependencyService.getEmployeesMissingPayrollConfig(visibleSalaryEmployees),
     [visibleSalaryEmployees]
@@ -661,8 +666,8 @@ export function createSalaryView(runtime) {
     }
   };
   const openPayrollAdjustmentDialog = (row) => {
-    if (!row?.snapshotId || !isPayrollLocked || !canManagePayrollByRole) return;
-    setPayrollAdjustmentRow(row);
+    if (!row?.snapshotId || !isPayrollLocked || !canManagePayrollByRole || lockedSnapshotLoadState !== 'loaded') return;
+    setPayrollAdjustmentRow({ ...row, monthKey: currentMonth });
     setPayrollAdjustmentNetSalary(`${Math.max(0, Number(row?.details?.netSalary || 0))}`);
     setPayrollAdjustmentEndingDebt(`${Math.max(0, Number(row?.details?.endingDebt || 0))}`);
     setPayrollAdjustmentReason('');
@@ -671,20 +676,36 @@ export function createSalaryView(runtime) {
 
   const handleSubmitPayrollAdjustment = async (event) => {
     event.preventDefault();
-    if (!payrollAdjustmentRow?.snapshotId || isSavingPayrollAdjustment || typeof onAdjustLockedPayroll !== 'function') return;
+    if (!payrollAdjustmentRow?.snapshotId || payrollAdjustmentRow.monthKey !== currentMonth
+      || !isPayrollLocked || !canManagePayrollByRole || payrollAdjustmentInFlight.current
+      || typeof onAdjustLockedPayroll !== 'function') return;
     const normalizedReason = `${payrollAdjustmentReason || ''}`.trim();
     if (!normalizedReason) {
       setPayrollAdjustmentStatus('Vui lòng nhập lý do điều chỉnh.');
       return;
     }
+    const nextNetSalary = Number(payrollAdjustmentNetSalary);
+    const nextEndingDebt = Number(payrollAdjustmentEndingDebt);
+    if (![payrollAdjustmentNetSalary, payrollAdjustmentEndingDebt].every(value => /^\d+$/.test(value))
+      || ![nextNetSalary, nextEndingDebt].every(Number.isSafeInteger)) {
+      setPayrollAdjustmentStatus('Nhập số tiền nguyên, từ 0 đồng trở lên.');
+      return;
+    }
+    if (nextNetSalary === Number(payrollAdjustmentRow.details.netSalary)
+      && nextEndingDebt === Number(payrollAdjustmentRow.details.endingDebt ?? 0)) {
+      setPayrollAdjustmentStatus('Hãy thay đổi ít nhất một khoản tiền.');
+      return;
+    }
+    payrollAdjustmentInFlight.current = true;
     setIsSavingPayrollAdjustment(true);
-    setPayrollAdjustmentStatus('Đang lưu phiếu điều chỉnh và nhật ký kiểm toán...');
+    setPayrollAdjustmentStatus('Đang lưu phiếu điều chỉnh…');
     try {
       const result = await onAdjustLockedPayroll({
         monthKey: currentMonth,
         snapshotId: payrollAdjustmentRow.snapshotId,
-        nextNetSalary: parseInputCurrency(payrollAdjustmentNetSalary),
-        nextEndingDebt: parseInputCurrency(payrollAdjustmentEndingDebt),
+        nextNetSalary,
+        nextEndingDebt,
+        expectedAdjustmentId: payrollAdjustmentRow.latestAdjustment?.id || '',
         reason: normalizedReason
       });
       if (result?.success === false) {
@@ -694,10 +715,11 @@ export function createSalaryView(runtime) {
       setPayrollAdjustmentRow(null);
       setPayrollAdjustmentStatus('');
       setLockedSnapshotReloadToken(token => token + 1);
-      setPayrollLockStatus('Đã lưu phiếu điều chỉnh chính thức; snapshot gốc không thay đổi.');
+      setPayrollLockStatus('Đã lưu phiếu điều chỉnh.');
     } catch (error) {
       setPayrollAdjustmentStatus(getFriendlyFirebaseErrorMessage(error, 'Không lưu được phiếu điều chỉnh.'));
     } finally {
+      payrollAdjustmentInFlight.current = false;
       setIsSavingPayrollAdjustment(false);
     }
   };
@@ -1052,7 +1074,7 @@ export function createSalaryView(runtime) {
   };
 
   const renderFinancialList = (records, emptyLabel, toneClasses, emp) => {
-    if (!records.length) {
+    if (!Array.isArray(records) || records.length === 0) {
       return <p className="text-xs text-gray-400">{emptyLabel}</p>;
     }
 
@@ -1298,6 +1320,7 @@ export function createSalaryView(runtime) {
         onOpenEmployeePolicy={onOpenEmployeePolicy}
         onOpenEmployeeDeductions={onOpenEmployeeDeductions}
         onSavePayrollCustomerDebtSelection={canManagePayrollByRole && !isPayrollLocked ? onSavePayrollCustomerDebtSelection : undefined}
+        onAdjustLockedSlip={typeof onAdjustLockedPayroll === 'function' ? openPayrollAdjustmentDialog : undefined}
         onOpenSettlements={onOpenSettlements}
       />
 
@@ -1387,12 +1410,12 @@ export function createSalaryView(runtime) {
           const {
             emp,
             details,
-            snapshotId = '',
             policySnapshot = null,
             latestAdjustment = null,
             snapshotNeedsReview = false,
             snapshotMissingFields = []
           } = row;
+          const attendanceEntries = details.attendanceEntries ?? row.snapshot?.calculationSnapshot?.inputs?.attendanceEntries ?? [];
           const isExpanded = expandedEmp === emp.id;
           const isSales = isEmployeeSalesPosition(emp);
           const isSalesCollaborator = isSalesCollaboratorPosition(emp.position);
@@ -1464,18 +1487,6 @@ export function createSalaryView(runtime) {
                       <p className="text-[10px] uppercase text-gray-400">{hasEndingPayrollDebt ? 'Còn nợ chuyển kỳ' : 'Lương còn lại'}</p>
                       <p className={`font-black ${hasEndingPayrollDebt || details.netSalary < 0 ? 'text-red-500' : 'text-emerald-600'}`}>{formatCurrency(hasEndingPayrollDebt ? endingPayrollDebt : details.netSalary)} đ</p>
                     </div>
-                    {isPayrollLocked && canManagePayrollByRole && snapshotId && (
-                      <button
-                        type="button"
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          openPayrollAdjustmentDialog(row);
-                        }}
-                        className="rounded-xl border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[10px] font-black text-amber-800"
-                      >
-                        Điều chỉnh
-                      </button>
-                    )}
                     {isExpanded ? <ChevronUp size={16} className="text-gray-400"/> : <ChevronDown size={16} className="text-gray-400"/>}
                   </div>
                 </div>
@@ -1691,22 +1702,22 @@ export function createSalaryView(runtime) {
                       <div className="min-w-0">
                         <h4 className="font-bold text-gray-800">Danh sách chấm công các ngày đi làm</h4>
                         <p className="mt-1 text-[11px] text-slate-500">
-                          {details.attendanceEntries.length} ngày trong {currentMonthLabel.toLowerCase()}
+                          {attendanceEntries.length} ngày trong {currentMonthLabel.toLowerCase()}
                         </p>
                       </div>
                       <div className="flex shrink-0 items-center gap-2">
                         <span className="rounded-full bg-slate-50 px-3 py-1 text-xs font-black text-slate-600">
-                          {details.attendanceEntries.length}
+                          {attendanceEntries.length}
                         </span>
                         {isAttendanceExpanded ? <ChevronUp size={16} className="text-slate-500" /> : <ChevronDown size={16} className="text-slate-500" />}
                       </div>
                     </button>
                     {isAttendanceExpanded && (
-                      details.attendanceEntries.length === 0 ? (
+                      attendanceEntries.length === 0 ? (
                         <p className="mt-3 text-sm text-gray-400">Chưa có bản ghi chấm công trong {currentMonthLabel.toLowerCase()}.</p>
                       ) : (
                         <div className="mt-3 space-y-2">
-                          {details.attendanceEntries.map(entry => {
+                          {attendanceEntries.map(entry => {
                             const statusMeta = getAttendanceStatusLabel(entry);
                             return (
                               <div key={`${emp.id}_${entry.date}`} className="rounded-xl border border-gray-100 bg-gray-50 p-3">
@@ -1951,17 +1962,21 @@ export function createSalaryView(runtime) {
         onClose={closeEvaluationDetail}
       />}
 
-      {payrollAdjustmentRow && isPayrollLocked && canManagePayrollByRole && (
+      {payrollAdjustmentRow?.monthKey === currentMonth && isPayrollLocked && canManagePayrollByRole && (
         <div className="fixed inset-0 z-[72] flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-sm">
           <form
+            role="dialog"
+            aria-modal="true"
+            aria-label="Điều chỉnh phiếu lương đã chốt"
+            aria-busy={isSavingPayrollAdjustment}
             onSubmit={handleSubmitPayrollAdjustment}
             className="flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden rounded-3xl border border-amber-100 bg-white shadow-2xl"
           >
             <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">
               <div>
-                <p className="text-[10px] font-black uppercase tracking-[0.16em] text-amber-700">Phiếu điều chỉnh chính thức</p>
+                <p className="text-[10px] font-black uppercase tracking-[0.16em] text-amber-700">Điều chỉnh phiếu lương</p>
                 <h3 className="mt-1 text-lg font-black text-slate-900">{payrollAdjustmentRow.emp?.name || 'Nhân sự'}</h3>
-                <p className="mt-1 text-xs text-slate-500">Snapshot gốc vẫn bất biến; thay đổi này được lưu riêng và có audit log.</p>
+                <p className="mt-1 text-xs text-slate-500">{currentMonthLabel} · Ghi nhận lý do và số tiền trước, sau khi điều chỉnh.</p>
               </div>
               <button
                 type="button"
@@ -1976,31 +1991,39 @@ export function createSalaryView(runtime) {
             <div className="space-y-4 overflow-y-auto px-5 py-4">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="mb-1 block text-xs font-bold text-slate-600">Thực nhận sau điều chỉnh</label>
+                  <label htmlFor="payroll-adjustment-net" className="mb-1 block text-xs font-bold text-slate-600">Thực nhận sau điều chỉnh</label>
                   <input
+                    id="payroll-adjustment-net"
                     required
-                    type="tel"
-                    value={formatInputCurrency(payrollAdjustmentNetSalary)}
-                    onChange={event => setPayrollAdjustmentNetSalary(parseInputCurrency(event.target.value))}
+                    type="text"
+                    inputMode="numeric"
+                    disabled={isSavingPayrollAdjustment}
+                    value={payrollAdjustmentNetSalary}
+                    onChange={event => setPayrollAdjustmentNetSalary(event.target.value)}
                     className="w-full rounded-2xl border border-slate-200 px-3 py-3 text-sm font-bold outline-none focus:ring-2 focus:ring-amber-300"
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-bold text-slate-600">Dư nợ chuyển kỳ</label>
+                  <label htmlFor="payroll-adjustment-debt" className="mb-1 block text-xs font-bold text-slate-600">Dư nợ chuyển kỳ</label>
                   <input
+                    id="payroll-adjustment-debt"
                     required
-                    type="tel"
-                    value={formatInputCurrency(payrollAdjustmentEndingDebt)}
-                    onChange={event => setPayrollAdjustmentEndingDebt(parseInputCurrency(event.target.value))}
+                    type="text"
+                    inputMode="numeric"
+                    disabled={isSavingPayrollAdjustment}
+                    value={payrollAdjustmentEndingDebt}
+                    onChange={event => setPayrollAdjustmentEndingDebt(event.target.value)}
                     className="w-full rounded-2xl border border-slate-200 px-3 py-3 text-sm font-bold outline-none focus:ring-2 focus:ring-amber-300"
                   />
                 </div>
               </div>
               <div>
-                <label className="mb-1 block text-xs font-bold text-slate-600">Lý do điều chỉnh</label>
+                <label htmlFor="payroll-adjustment-reason" className="mb-1 block text-xs font-bold text-slate-600">Lý do điều chỉnh</label>
                 <textarea
+                  id="payroll-adjustment-reason"
                   required
                   rows={3}
+                  disabled={isSavingPayrollAdjustment}
                   value={payrollAdjustmentReason}
                   onChange={event => setPayrollAdjustmentReason(event.target.value)}
                   className="w-full resize-none rounded-2xl border border-slate-200 px-3 py-3 text-sm outline-none focus:ring-2 focus:ring-amber-300"
@@ -2008,7 +2031,7 @@ export function createSalaryView(runtime) {
                 />
               </div>
               {payrollAdjustmentStatus && (
-                <p className="rounded-xl border border-amber-100 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800">{payrollAdjustmentStatus}</p>
+                <p role="status" className="rounded-xl border border-amber-100 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800">{payrollAdjustmentStatus}</p>
               )}
             </div>
             <div className="sticky bottom-0 grid grid-cols-2 gap-3 border-t border-slate-100 bg-white px-5 py-4">

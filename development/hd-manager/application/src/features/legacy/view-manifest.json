@@ -907,6 +907,7 @@
         "useState"
       ],
       "browserGlobals": [
+        "Array",
         "Boolean",
         "Date",
         "Error",
