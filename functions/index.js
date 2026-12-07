@@ -978,6 +978,21 @@ const sendProtectedEndpointError = (res, error, fallbackMessage) => {
   });
 };
 
+exports.restoreLockedPayrollPeriod = functions.https.onRequest(async (req, res) => {
+  applyCors(req, res);
+  if (req.method === 'OPTIONS') return res.status(204).send('');
+  if (req.method !== 'POST') return sendJson(res, 405, { success: false, message: 'Chỉ hỗ trợ POST.' });
+  res.set('Cache-Control', 'private, no-store, max-age=0');
+  try {
+    const appId = normalizeAppId(req.body?.appId);
+    const claims = await verifyTenantIdentityRequest(req, appId);
+    const { restorePayrollPeriod } = require('./payrollPeriodRestore.cjs');
+    return sendJson(res, 200, await restorePayrollPeriod({ db, appId, claims, payload: req.body }));
+  } catch (error) {
+    return sendProtectedEndpointError(res, error, 'Chưa xác nhận được kết quả khôi phục kỳ lương. Hãy thử lại.');
+  }
+});
+
 // Identity data lives outside the public app collections. Only Cloud Functions
 // can read password hashes, device secrets, recovery tokens and audit records.
 const identityCenter = createIdentityCenter({

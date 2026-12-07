@@ -40,6 +40,7 @@ const IDENTITY_FUNCTION_NAMES = {
   '/api/customer/bootstrap': 'customerPortalBootstrap',
   '/api/customer/redeem-points': 'customerRedeemPoints',
   '/api/customer/create-debt-payment': 'createCustomerDebtPaymentRequest',
+  '/api/payroll/restore-period': 'restoreLockedPayrollPeriod',
   '/api/ai/generate-content': 'geminiGenerateContent',
 };
 
@@ -450,6 +451,9 @@ const requestIdentityApi = async (path, payload = {}, { idToken = '' } = {}) => 
   }
   return body;
 };
+
+export const requestPayrollPeriodRestore = ({ idToken, ...payload }) =>
+  requestIdentityApi('/api/payroll/restore-period', payload, { idToken });
 
 const rememberIdentitySessionAccount = (result = {}) => rememberIdentityAccountScope({
   ...(result.identity || {}),

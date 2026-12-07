@@ -119,7 +119,7 @@ export default function PayrollWorkspace({
   periods, carryovers, employees, companyId, canManage, canViewCompany, canReviewClose,
   closeDateLabel, previousPeriodNotice, policyNotice, onCloseRequest,
   onEmployeeOpen, selectedEmployeeId, onOpenAdvance, onOpenEmployeePolicy, onOpenEmployeeDeductions, onOpenSettlements,
-  onSavePayrollCustomerDebtSelection, onAdjustLockedSlip,
+  onSavePayrollCustomerDebtSelection, onAdjustLockedSlip, lockedPeriod, onRestorePeriod,
   filterOpen = false, attendanceReady = false, missingPolicyIds = [], dataReady = false,
 }) {
   const [listTab, setListTab] = useState('all');
@@ -127,6 +127,10 @@ export default function PayrollWorkspace({
   const [department, setDepartment] = useState('all');
   const [shareStatus, setShareStatus] = useState('');
   const [showAttendance, setShowAttendance] = useState(false);
+  const [restoreDraft, setRestoreDraft] = useState(null);
+  const [restoring, setRestoring] = useState(false);
+  const [restoreFeedback, setRestoreFeedback] = useState(null);
+  const restoreInFlight = useRef(false);
   const missing = new Set(missingPolicyIds);
   const stateOf = row => missing.has(row.emp?.id) ? 'review' : getPayrollEmployeeState(row);
   const summary = useMemo(() => summarizePayrollWorkspace(rows), [rows]);
@@ -134,6 +138,10 @@ export default function PayrollWorkspace({
   const selectedEmployee = selectedRow?.emp;
   const d = selectedRow?.details || {};
   const canAdjustLockedPeriod = isLocked && canManage && Boolean(onAdjustLockedSlip);
+  const activeRestore = restoreDraft?.monthKey === monthKey && restoreDraft.companyId === companyId ? restoreDraft : null;
+  const isRestored = Boolean(lockedPeriod?.lastRestoration?.at
+    && lockedPeriod.lastRestoration.at === lockedPeriod?.lastAdjustedAt);
+  const showRestore = canManage && isLocked && Boolean(onRestorePeriod && lockedPeriod?.lastAdjustmentId) && !isRestored;
   const carry = Number(d.endingDebt) > 0;
   const month = <MonthControl monthKey={monthKey} onChange={onMonthChange} locked={isLocked} />;
   const history = (periods || []).filter(period => !period.isArchived && period.companyId === companyId
@@ -144,6 +152,28 @@ export default function PayrollWorkspace({
   const carryoverRows = getPayrollCarryoverRows({ carryovers, rows, employees, companyId, monthKey, isLocked });
   const canShareSlip = dataReady && selectedRow && stateOf(selectedRow) !== 'review';
   const label = monthTitle(monthKey);
+
+  const submitRestore = async event => {
+    event.preventDefault();
+    const reason = activeRestore?.reason.trim();
+    if (!reason || restoreInFlight.current || !dataReady || !showRestore) return;
+    restoreInFlight.current = true;
+    setRestoring(true);
+    setRestoreFeedback(null);
+    try {
+      const { expectedAdjustmentId, requestId } = activeRestore;
+      const result = await onRestorePeriod({ monthKey, expectedAdjustmentId, requestId, reason });
+      setRestoreDraft(null);
+      setRestoreFeedback({ monthKey, companyId, message: result.changedCount
+        ? `Đã khôi phục ${result.changedCount} phiếu theo bản chốt gốc.`
+        : 'Số liệu kỳ lương đã khớp bản chốt gốc.' });
+    } catch (error) {
+      setRestoreFeedback({ monthKey, companyId, message: error?.message || 'Chưa xác nhận được kết quả khôi phục. Hãy thử lại.' });
+    } finally {
+      restoreInFlight.current = false;
+      setRestoring(false);
+    }
+  };
 
   const debtSources = (d.customerDebtSources || []).filter(source => Number(source.balance) > 0);
   const debtBalance = Number(d.customerDebtBalance ?? d.badDebt ?? 0);
@@ -371,6 +401,31 @@ export default function PayrollWorkspace({
         </div>)}
       </div>
       {canAdjustLockedPeriod && <button type="button" className="pr-button pr-secondary pr-wide" disabled={!dataReady || !rows.some(row => row.snapshotId)} onClick={() => openRoster('all')}>Điều chỉnh kỳ lương</button>}
+      {showRestore && !activeRestore && <button type="button" className="pr-button pr-secondary pr-wide" disabled={!dataReady}
+        onClick={() => {
+          setRestoreFeedback(null);
+          setRestoreDraft({ monthKey, companyId, expectedAdjustmentId: lockedPeriod.lastAdjustmentId, requestId: crypto.randomUUID(), reason: '' });
+        }}>Khôi phục bản đã chốt</button>}
+      {showRestore && activeRestore && <form className="pr-restore-form" onSubmit={submitRestore} aria-label="Khôi phục kỳ lương">
+        <strong>Khôi phục {label.toLowerCase()}</strong>
+        <p>Đưa thực nhận và nợ chuyển kỳ của các phiếu đã điều chỉnh về số liệu chốt gốc. Lịch sử điều chỉnh vẫn được lưu.</p>
+        <label>Lý do khôi phục
+          <textarea required maxLength={500} value={activeRestore.reason} disabled={restoring}
+            onChange={event => setRestoreDraft({ ...activeRestore, reason: event.target.value })} />
+        </label>
+        <div className="pr-restore-actions">
+          <button type="button" className="pr-button pr-secondary" disabled={restoring} onClick={() => {
+            setRestoreDraft(null);
+            setRestoreFeedback(null);
+          }}>Hủy</button>
+          <button type="submit" className="pr-button pr-primary" disabled={restoring || !dataReady || !activeRestore.reason.trim()}>
+            {restoring ? 'Đang khôi phục…' : 'Xác nhận khôi phục'}
+          </button>
+        </div>
+      </form>}
+      {restoreFeedback?.monthKey === monthKey && restoreFeedback.companyId === companyId
+        ? <p role="status">{restoreFeedback.message}</p>
+        : canManage && isRestored && <p>Đã khôi phục số liệu gốc của kỳ lương.</p>}
       </Card>
       {canManage && <button type="button" className="pr-card pr-policy-link" onClick={() => onScreenChange('policies')}>
         <span className="pr-avatar"><FileText size={18} /></span><span><strong>Chính sách lương</strong><small>Theo hồ sơ từng bộ phận</small></span><ChevronRight size={17} />

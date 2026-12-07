@@ -78,5 +78,6 @@ export const identityListAudit = () => blocked('Legacy Firebase audit lookup');
 export const customerPortalBootstrap = () => blocked('Legacy Firebase customer portal');
 export const customerRedeemPoints = () => blocked('Legacy Firebase customer points');
 export const customerCreateDebtPayment = () => blocked('Legacy Firebase debt payment');
+export const requestPayrollPeriodRestore = () => blocked('Legacy Firebase payroll restore');
 export const requestAiGenerateContent = () => blocked('Legacy Firebase AI proxy');
 export const getIdentityApiUrlForDiagnostics = () => '';
