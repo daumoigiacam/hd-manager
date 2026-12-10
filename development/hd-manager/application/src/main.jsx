@@ -162,7 +162,9 @@ function installResponsiveViewportVars() {
     setViewportProperty('--hd-modal-viewport-height', `${viewportState.modalHeight}px`);
     // Preserve the stable IME baseline, but never position navigation below
     // Safari's currently visible viewport when browser chrome expands again.
-    setViewportProperty('--hd-visible-viewport-height', `${viewportState.modalHeight}px`);
+    const nativeFrameHeight = isNativePlatform() && getPlatform() === 'android' && !keyboardVisibleByViewport
+      && (viewport?.scale ?? 1) === 1 ? viewportHeight : viewportState.modalHeight;
+    setViewportProperty('--hd-visible-viewport-height', `${nativeFrameHeight}px`);
     setViewportProperty('--hd-modal-viewport-top', `${viewportState.modalTop}px`);
     setViewportProperty('--hd-modal-safe-bottom', keyboardVisibleByViewport ? '0px' : 'var(--hd-safe-bottom)');
     root.classList.toggle('hd-keyboard-open', shouldHideBottomNav);

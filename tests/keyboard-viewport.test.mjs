@@ -140,6 +140,11 @@ test('navigation focus does not schedule keyboard layout, while editable blur re
   const previousWrites=writes;events.get('resize')();flush();assert.equal(writes,previousWrites,'unchanged viewport writes no CSS variables');
   assert.equal(properties.get('--hd-native-safe-bottom'),'24px');
   nativeInsetBottom = 48;
+  window.innerHeight = 889;
+  window.visualViewport.height = 891.4;
+  events.get('resize')();
+  flush();
+  assert.equal(properties.get('--hd-visible-viewport-height'),'891.4px','native footer uses the exact visual viewport outside the IME');
   nativeInsetUpdate();
   await new Promise(setImmediate);
   assert.equal(properties.get('--hd-native-safe-bottom'),'48px','same-orientation Android resize remeasures the navigation inset');

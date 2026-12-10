@@ -8,6 +8,15 @@
   --hd-footer-paint: rgb(var(--hd-page-rgb) / .97);
 }
 
+/* The Android WebView's dynamic CSS viewport can lag the measured frame
+   briefly when the system changes the navigation mode. */
+html[data-hd-android-native="true"]:has([data-hd-instant-shell]),
+html[data-hd-android-native="true"] :is(body, #root):has([data-hd-instant-shell]),
+html[data-hd-android-native="true"] .hd-enterprise-app-shell[data-hd-instant-shell] {
+  height: var(--hd-visible-viewport-height, 100dvh) !important;
+  max-height: var(--hd-visible-viewport-height, 100dvh) !important;
+}
+
 html:has([data-hd-instant-shell]),
 body:has([data-hd-instant-shell]),
 [data-hd-instant-shell] > :is(.hd-app-content, .customer-portal-main) {

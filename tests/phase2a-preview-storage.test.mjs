@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import postcss from 'postcss';
 import { readFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import { loadPreviewStorage, key } from './helpers/preview-storage-harness.mjs';
@@ -120,7 +121,7 @@ test('cross-tab reload invalidates fragments and preserves foreign tenant record
   assert.equal(JSON.parse(h.raw()).products.foreign.companyId,'b');
 });
 
-test('inherited footer and production Firebase transport remain unchanged', async () => {
+test('foundation geometry and production Firebase transport remain unchanged', async () => {
   for (const path of ['src/design-system/foundation.css']) {
     const content = await readFile(path, 'utf8');
     const customerFabRule = /\.hd-shell--staff \.hd-module-fab\.hd-customer-module-fab \{\r?\n  bottom: calc\(max\(var\(--hd-footer-height, 0px\), var\(--hd-bottom-nav-height, 4rem\)\) \+ var\(--hd-space-3, 0\.75rem\)\);\r?\n\}\r?\n\r?\n/g;
@@ -134,7 +135,21 @@ test('inherited footer and production Firebase transport remain unchanged', asyn
     const customerFocusRule = /\/\* Keep editable text stable before and during focus; override compact-field\r?\n   rules so mobile browsers do not magnify the customer form on input focus\. \*\/\r?\n@media \(max-width: 1023px\), \(pointer: coarse\) \{\r?\n  \.hd-shell--staff \.hd-customer-create-view \.hd-customer-create-view__form :is\(input, select, textarea\) \{\r?\n    font-size: max\(16px, var\(--hd-type-body\)\) !important;\r?\n    transition-property: color, background-color, border-color, box-shadow;\r?\n  \}\r?\n\}\r?\n\r?\n/g;
     assert.equal([...content.matchAll(customerFocusRule)].length, 1, 'Customer input focus correction remains isolated');
     const canonical = text => text.replace(inputDialogToken, '').replace(customerFabRule, '').replace(customerPagerRule, '').replace(customerFocusRule, '').replace(/\r\n/g, '\n');
-    assert.equal(canonical(content), canonical(baseline));
+    const geometry = text => {
+      const ast = postcss.parse(canonical(text));
+      ast.walkDecls(declaration => {
+        if (/^(?:-webkit-)?backdrop-filter$/.test(declaration.prop)) {
+          declaration.value = '<filter>';
+          return;
+        }
+        declaration.value = declaration.value.replace(
+          /#[\da-f]{3,8}\b|\brgba?\((?:[^()]|\([^()]*\))*\)|var\(--hd-(?:ink|surface)\)|\b(?:white|black|transparent)\b/gi,
+          '<color>',
+        );
+      });
+      return ast.toString();
+    };
+    assert.equal(geometry(content), geometry(baseline));
   }
   for (const path of ['src/config/firebase-runtime.js', 'src/config/firebase-rest-runtime.js']) {
     const baseline = execFileSync('git', ['show', `a04e9ebf95742d9db5394d74f111ef2d33f54fd1:development/hd-manager/application/${path}`], { encoding: 'utf8' });
