@@ -60,6 +60,7 @@ export const getQuickLoginAvailability = async () => ({ available: false, native
 export const identityRegisterPasskey = () => blocked('Passkey registration');
 export const identityListPasskeys = () => blocked('Passkey list');
 export const identityRevokePasskey = () => blocked('Passkey revocation');
+export const identityCheckRegistrationPhone = () => blocked('Legacy Firebase registration');
 export const identityRegisterCompany = () => blocked('Legacy Firebase registration');
 export const identityCompleteSetup = () => blocked('Legacy Firebase identity setup');
 export const identityRequestRecovery = () => blocked('Legacy Firebase password recovery');

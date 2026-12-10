@@ -1072,16 +1072,11 @@ exports.identityPasskey = functions.https.onRequest(runIdentityRequest((req) => 
   ip: req.ip,
 })));
 
-exports.identityRegisterCompany = functions.https.onRequest(runIdentityRequest((req) => identityCenter.registerCompany({
-  companyName: req.body?.companyName,
-  ownerName: req.body?.ownerName,
-  smsToken: req.body?.smsToken,
-  phone: req.body?.phone,
-  password: req.body?.password,
-  device: req.body?.device,
-  appId: req.body?.appId,
-  companySettings: req.body?.companySettings
-})));
+exports.identityRegisterCompany = functions.https.onRequest(runIdentityRequest(req => {
+  const { checkPhoneOnly, companyName, ownerName, smsToken, phone, password, device, appId, companySettings } = req.body || {};
+  if (checkPhoneOnly === true) return identityCenter.checkRegistrationPhone({ phone, appId });
+  return identityCenter.registerCompany({ companyName, ownerName, smsToken, phone, password, device, appId, companySettings });
+}));
 
 exports.identityCompleteSetup = functions.https.onRequest(runIdentityRequest((req) => identityCenter.completeSetup({
   authorization: req.headers.authorization,

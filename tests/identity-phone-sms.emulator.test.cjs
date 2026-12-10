@@ -61,12 +61,37 @@ test('Firebase Auth and Firestore emulators enforce SMS through register, MFA an
     return result.body.idToken;
   };
   const registration = { companyName: 'HD SMS QA', ownerName: 'Người kiểm thử', phone: identifier, password, device, appId };
+  assert.deepEqual(await center.checkRegistrationPhone({ phone, appId }), { success: true, canSendOtp: true });
+  await assert.rejects(center.checkRegistrationPhone({ phone: 'abc', appId }), { statusCode: 400 });
+  const legacyEmployee = db.doc('artifacts/' + appId + '/public/data/employees/legacy-' + identifier);
+  await legacyEmployee.set({ phone, companyId: 'legacy-company', status: 'blocked' });
+  await assert.rejects(center.checkRegistrationPhone({ phone: identifier, appId }), { statusCode: 409, code: 'ACCOUNT_EXISTS' });
+  await legacyEmployee.delete();
+  const legacyAccount = db.doc('artifacts/' + appId + '/public/data/customer_accounts/legacy-' + identifier);
+  await legacyAccount.set({ phone: [identifier.slice(0, 4), identifier.slice(4, 7), identifier.slice(7)].join('.'), companyId: 'legacy-company' });
+  await assert.rejects(center.checkRegistrationPhone({ phone, appId }), { statusCode: 409, code: 'ACCOUNT_EXISTS' });
+  await legacyAccount.delete();
   await assert.rejects(center.registerCompany(registration), { code: 'SMS_PROOF_INVALID' });
   const first = await codeFor();
   assert.notEqual((await rest('signInWithPhoneNumber', { ...first, code: first.code === '000000' ? '999999' : '000000' })).status, 200);
-  const firstToken = await confirm(first);
-  const registered = await center.registerCompany({ ...registration, smsToken: firstToken });
+  const initialToken = await confirm(first);
+  await wait(1100);
+  const competingToken = await confirm(await codeFor());
+  const registrationTokens = [initialToken, competingToken];
+  const attempts = await Promise.allSettled(
+    registrationTokens.map(smsToken => center.registerCompany({ ...registration, smsToken }))
+  );
+  const winner = attempts.findIndex(attempt => attempt.status === 'fulfilled');
+  assert.notEqual(winner, -1);
+  assert.equal(attempts.filter(attempt => attempt.status === 'fulfilled').length, 1);
+  assert.equal(attempts[1 - winner].reason?.code, 'ACCOUNT_EXISTS');
+  const firstToken = registrationTokens[winner];
+  const registered = attempts[winner].value;
   assert.equal(registered.success, true);
+  for (const variant of [identifier, phone, phone.slice(1), identifier.slice(0, 4) + ' ' + identifier.slice(4)]) {
+    await assert.rejects(center.checkRegistrationPhone({ phone: variant, appId }), { statusCode: 409, code: 'ACCOUNT_EXISTS' });
+  }
+  await assert.rejects(center.registerCompany({ ...registration, smsToken: firstToken }), { statusCode: 409, code: 'ACCOUNT_EXISTS' });
   const logged = await rest('signInWithCustomToken', { token: registered.customToken, returnSecureToken: true });
   assert.equal(logged.status, 200);
   const authorization = 'Bearer ' + logged.body.idToken;

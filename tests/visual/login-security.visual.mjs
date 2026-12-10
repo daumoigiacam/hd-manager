@@ -48,6 +48,8 @@ try {
     const page = await context.newPage();
     const errors = [];
     page.on('pageerror', problem => errors.push(problem.message));
+    let otpRequests = 0;
+    page.on('request', request => { if (request.url().includes('accounts:sendVerificationCode')) otpRequests += 1; });
     const shot = name => page.screenshot({ path: output + width + '-' + name + '.png' });
     const start = suffix => page.goto(origin + '/qa-auth' + (suffix || ''), { waitUntil: 'domcontentloaded', timeout: 45000 });
     const button = name => page.getByRole('button', { name, exact: true });
@@ -84,6 +86,35 @@ try {
         await button('Lưu mật khẩu').click();
         await page.getByRole('heading', { name: 'Đã đổi mật khẩu' }).waitFor();
         assert.ok(await page.evaluate(() => testIdentity.recoveryVerified && testIdentity.passwordReset));
+      }
+      if (width === 390) {
+        const beforeSignup = otpRequests;
+        await start('?registration=duplicate');
+        await button('Đăng ký').click();
+        await fillPhone('Số điện thoại');
+        await button('Gửi mã OTP').click();
+        await page.getByRole('dialog', { name: 'Số đã có tài khoản' }).waitFor();
+        assert.equal(otpRequests, beforeSignup);
+        await start('?registration=unavailable');
+        await button('Đăng ký').click();
+        await fillPhone('Số điện thoại');
+        await button('Gửi mã OTP').click();
+        await page.getByRole('alert').getByText(/Chưa kiểm tra được số điện thoại/).waitFor();
+        assert.equal(otpRequests, beforeSignup);
+
+        await start('?registration=available');
+        await page.clock.install();
+        await button('Đăng ký').click();
+        await fillPhone('Số điện thoại');
+        await button('Gửi mã OTP').click();
+        await page.getByRole('heading', { name: 'Nhập mã' }).waitFor();
+        assert.equal(otpRequests, beforeSignup + 1);
+        await page.evaluate(() => { testIdentity.registeredSinceFirstCheck = true; });
+        await page.clock.fastForward(31000);
+        await button('Gửi lại').click();
+        await page.getByRole('dialog', { name: 'Số đã có tài khoản' }).waitFor();
+        assert.equal(await page.evaluate(() => testIdentity.registrationChecks), 2);
+        assert.equal(otpRequests, beforeSignup + 1);
       }
       await start('?security&phone=' + phone);
       await page.getByRole('heading', { name: 'Bảo mật', exact: true }).waitFor();
