@@ -4,8 +4,10 @@ import { readFileSync } from 'node:fs';
 import { parse } from '@babel/parser';
 import { resolveKeyboardViewport, resolveStableViewport } from '../src/utils/keyboardViewport.js';
 
+const viewportEntry = new URL('../development/hd-manager/application/src/main.jsx', import.meta.url);
+
 test('native keyboard geometry does not depend on the active pointer being coarse', () => {
-  const source = readFileSync(new URL('../src/main.jsx', import.meta.url), 'utf8');
+  const source = readFileSync(viewportEntry, 'utf8');
   const tree = parse(source, { sourceType: 'module', plugins: ['jsx'] });
   const installer = tree.program.body.find(node => node.type === 'FunctionDeclaration' && node.id.name === 'installResponsiveViewportVars');
   const properties = new Map();
@@ -24,7 +26,7 @@ test('native keyboard geometry does not depend on the active pointer being coars
   };
   const document = {
     documentElement: { style: { setProperty(key, value) { properties.set(key, value); } }, dataset: {}, classList },
-    body: { classList }, activeElement: { tagName: 'INPUT', getAttribute: () => 'text' },
+    addEventListener() {}, body: { classList }, activeElement: { tagName: 'INPUT', getAttribute: () => 'text' },
   };
   const bindings = {
     window, document, navigator: { maxTouchPoints: 5, userAgent: 'Android' }, globalThis: {},
@@ -42,7 +44,7 @@ test('native keyboard geometry does not depend on the active pointer being coars
 });
 
 test('a focus event queued before rotation cannot leave modal height at the previous orientation', () => {
-  const source = readFileSync(new URL('../src/main.jsx', import.meta.url), 'utf8');
+  const source = readFileSync(viewportEntry, 'utf8');
   const tree = parse(source, { sourceType: 'module', plugins: ['jsx'] });
   const installer = tree.program.body.find(node => node.type === 'FunctionDeclaration' && node.id.name === 'installResponsiveViewportVars');
   const properties = new Map();
@@ -58,7 +60,7 @@ test('a focus event queued before rotation cannot leave modal height at the prev
   };
   const document = {
     documentElement: { style: { setProperty(key, value) { properties.set(key, value); } }, dataset: {}, classList },
-    body: { classList }, activeElement: null,
+    addEventListener() {}, body: { classList }, activeElement: null,
   };
   const bindings = {
     window, document, navigator: { maxTouchPoints: 1, userAgent: 'Android' }, globalThis: {},
@@ -116,7 +118,7 @@ test('desktop resize and browser toolbars do not pretend to be a keyboard', () =
 });
 
 test('navigation focus does not schedule keyboard layout, while editable blur restores geometry and identical resize avoids CSS writes', async () => {
-  const source = readFileSync(new URL('../src/main.jsx', import.meta.url), 'utf8');
+  const source = readFileSync(viewportEntry, 'utf8');
   const tree = parse(source, { sourceType: 'module', plugins: ['jsx'] });
   const installer = tree.program.body.find(node => node.type === 'FunctionDeclaration' && node.id.name === 'installResponsiveViewportVars');
   const properties = new Map(), classes = new Map(), events = new Map(), frames = [];
@@ -129,7 +131,7 @@ test('navigation focus does not schedule keyboard layout, while editable blur re
     requestAnimationFrame(fn) {frames.push(fn);return 1},matchMedia:()=>({matches:true}),addEventListener(n,fn){events.set(n,fn)},
     setTimeout(fn) {nativeInsetUpdate = fn;return 1},clearTimeout(){nativeInsetUpdate = undefined}};
   const document = {documentElement:{style:{getPropertyValue:key=>properties.get(key),setProperty(k,v){writes++;properties.set(k,v)}},dataset:{},classList},
-    body:{classList},activeElement:{tagName:'BUTTON'}};
+    addEventListener(){},body:{classList},activeElement:{tagName:'BUTTON'}};
   const bindings={window,document,navigator:{maxTouchPoints:5,userAgent:'Android'},globalThis:{},
     Capacitor:{getPlatform:()=> 'android',isNativePlatform:()=>true},registerPlugin:()=>({getInsets:async()=>({bottom:nativeInsetBottom})}),resolveStableViewport,resolveKeyboardViewport};
   new Function(...Object.keys(bindings),`${source.slice(installer.start,installer.end)};installResponsiveViewportVars()`)(...Object.values(bindings));
