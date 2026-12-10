@@ -78,3 +78,5 @@ export function onAuthStateChanged(_, callback) {
   queueMicrotask(() => callback(authState.currentUser));
   return () => listeners.delete(callback);
 }
+
+export const onIdTokenChanged = onAuthStateChanged;

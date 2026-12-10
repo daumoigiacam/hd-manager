@@ -82,6 +82,7 @@ body :is(.hd-app-content, .hd-shell-content, .hd-role-reference, .hd-service-wor
 }
 
 body .hd-shell--staff.hd-app-shell[data-mobile-template] {
+  --hd-primary: rgb(var(--hd-primary-rgb));
   --hd-module-header-fill: var(--hd-surface);
 }
 
@@ -170,13 +171,6 @@ body .hd-app-shell .settings-ref .st-profile .st-icon {
   color: var(--hd-primary);
 }
 
-body :is(.hd-enterprise-app-shell, .hd-service-workspace, .hd-role-reference, .hd-auth-reference) *,
-body :is(.hd-enterprise-app-shell, .hd-service-workspace, .hd-role-reference, .hd-auth-reference) *::before,
-body :is(.hd-enterprise-app-shell, .hd-service-workspace, .hd-role-reference, .hd-auth-reference) *::after {
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-}
-
 body .hd-service-workspace {
   --sc-ink: var(--hd-ink);
   --sc-muted: var(--hd-muted);
@@ -185,6 +179,7 @@ body .hd-service-workspace {
   --sc-green: var(--hd-primary);
 }
 body .hd-service-workspace .sc-balance { border-color: var(--hd-line); }
+body .hd-service-workspace.hd-service-overlay { background: var(--hd-page); }
 
 body .hd-app-shell .hd-ledger .hd-ledger-banner,
 body .hd-app-shell .hd-dispatch-reference-header {
@@ -211,3 +206,172 @@ body .hd-app-shell .hd-dispatch-reference-header .hd-dispatch-tabs > button:is(.
 }
 body .hd-app-shell .hd-ledger .hd-ledger-directory-balances > button[aria-pressed="true"] > span { color: inherit; }
 body .hd-role-reference .rp-footer-wash { background: none; }
+
+body .hd-app-shell :is(.hd-header-actions, .hd-header-title-group) > button :is(svg, .text-white) {
+  color: inherit !important;
+}
+
+body .hd-app-shell[data-mobile-template] :is(
+  .hd-pdf-quote-intro p, .hd-pdf-pricing-hero h2, .hd-pdf-pricing-hero p,
+  .hd-attendance-summary > .grid > div > p:first-child, .hd-finance-summary .grid > div > p:first-child
+) {
+  color: var(--hd-muted) !important;
+}
+
+body .hd-app-shell[data-mobile-template] :is(.hd-attendance-summary > .grid > div, .hd-finance-summary > .grid > div) {
+  background: var(--hd-surface) !important;
+  box-shadow: inset 0 0 0 1px var(--hd-line);
+}
+
+body .hd-app-shell[data-mobile-template] :is(
+  .hd-quote-actions > button:first-child:not(:disabled), .hd-attendance-self-actions > button.bg-emerald-500,
+  .hd-attendance-roster-card-actions > button.bg-emerald-500,
+  .hd-attendance-bulk-actions > button:first-of-type:not(:disabled)
+),
+body .hd-app-shell .hd-dispatch-reference .hd-dispatch-form-save,
+body .hd-app-shell .hd-dispatch-reference-header .hd-dispatch-tabs > button[aria-current="page"] {
+  background: var(--hd-primary) !important;
+  color: var(--hd-surface) !important;
+}
+
+body .hd-app-shell .hd-ledger { background: var(--hd-page); }
+body .hd-app-shell .hd-ledger .hd-ledger-banner {
+  --ledger-green: var(--hd-primary);
+  background: var(--hd-page) !important;
+  color: var(--hd-ink) !important;
+}
+body .hd-app-shell .hd-ledger-directory-balances > button[aria-pressed="true"] {
+  background: var(--hd-primary) !important;
+  color: var(--hd-surface) !important;
+}
+body .hd-app-shell .hd-ledger-directory-balances > button:not([aria-pressed="true"]) {
+  color: var(--hd-ink) !important;
+}
+body .hd-app-shell .hd-ledger-search .hd-ledger-filter {
+  background: var(--hd-surface) !important;
+  color: var(--hd-ink) !important;
+  border: 1px solid var(--hd-line);
+}
+body .hd-app-shell .hd-dispatch-quantity-placeholder { color: var(--hd-muted); }
+body .hd-app-shell .hd-dispatch-entry .hd-dispatch-quantity-fields input::placeholder { background: var(--hd-surface); }
+
+body .customer-portal-shell {
+  --cp-bg: var(--hd-page);
+  --cp-ink: var(--hd-ink);
+  --cp-muted: var(--hd-muted);
+  --cp-blue: var(--hd-primary);
+  --cp-bright: var(--hd-primary);
+  --cp-line: var(--hd-line);
+  --cp-green: var(--hd-green-text);
+  --cp-orange: var(--hd-amber);
+}
+body .customer-portal-shell .cp-navigation button[aria-current="page"] {
+  background: var(--hd-tint);
+  color: var(--hd-primary);
+}
+body .customer-portal-shell .cp-navigation .cp-nav-order .cp-nav-icon {
+  background: var(--hd-primary);
+  color: var(--hd-surface);
+}
+body .customer-portal-shell .cp-navigation button:not([aria-current="page"]) { color: var(--hd-muted) !important; }
+
+body .hd-app-shell .attendance-nav { background: var(--hd-footer-paint); }
+body .hd-app-shell .attendance-nav button { color: var(--hd-muted); }
+body .hd-app-shell .attendance-nav button.is-active { background: var(--hd-tint); color: var(--hd-primary); }
+body .hd-app-shell .attendance-nav button.is-active svg { fill: none; }
+
+body .hd-shell--staff.hd-app-shell[data-active-tab] > .hd-enterprise-header.hd-app-header,
+body .hd-shell--staff.hd-app-shell[data-mobile-template][data-active-tab] > .hd-enterprise-header.hd-app-header {
+  background: transparent !important;
+  color: var(--hd-ink) !important;
+}
+body .hd-shell--staff .hd-payroll-reference-header .pr-header-back {
+  background: var(--hd-surface);
+  box-shadow: inset 0 0 0 1px var(--hd-line);
+  color: var(--hd-ink);
+}
+
+body .hd-app-shell :is(.pr-month-band, .pr-screen, .business-report-date-area) { background: transparent; }
+body .hd-app-shell :is(.pr-month, .hd-pdf-payroll-month, .business-report-date-button, .business-report-filter-button,
+  .hd-catalog-summary > span, .hd-asset-kpi-label, .st-bank-metrics > button) {
+  background: var(--hd-surface) !important;
+  border-color: var(--hd-line) !important;
+  color: var(--hd-ink) !important;
+}
+
+body .hd-app-shell :is(.pr-month, .hd-pdf-payroll-month, .business-report-date-area,
+  .hd-account-greeting, .st-bank-metrics > button) :is(button, p, span, strong, svg) {
+  color: var(--hd-ink) !important;
+}
+body .hd-app-shell :is(.pr-month, .st-bank-metrics > button) small { color: var(--hd-muted) !important; }
+body .hd-app-shell .st-bank-metrics > button strong { color: var(--hd-green-text) !important; }
+
+body .hd-app-shell .hd-finance-summary .finance-summary-metrics > button {
+  background: var(--hd-surface) !important;
+  box-shadow: inset 0 0 0 1px var(--hd-line);
+}
+body .hd-app-shell .hd-finance-summary .finance-summary-metrics > button[aria-pressed="true"] {
+  background: var(--hd-tint) !important;
+}
+body .hd-app-shell .hd-finance-summary .finance-summary-metrics > button :is(span, strong) { color: var(--hd-green-text) !important; }
+body .hd-app-shell .hd-finance-summary .finance-summary-metrics > button:last-child :is(span, strong) { color: var(--hd-red) !important; }
+
+body .hd-app-shell.hd-shell--staff[data-mobile-template] .hd-attendance-summary > .grid > div > p:last-child { color: var(--hd-ink); }
+body .hd-app-shell.hd-shell--staff[data-customer-directory-view] .hd-directory-header-tabs > button[aria-selected="false"] {
+  background: var(--hd-surface);
+  color: var(--hd-ink) !important;
+}
+
+body .hd-app-shell :is(.hd-order-row-badge:not(.is-unpaid), [data-hd-module="warehouse_import"] .text-white[class~="bg-white/20"]) {
+  background: var(--hd-tint) !important;
+  color: var(--hd-primary) !important;
+}
+body .hd-app-shell .hd-order-row-badge.is-unpaid { background: var(--hd-red-bg); color: var(--hd-red); }
+body .hd-app-shell[data-order-workspace] .hd-order-date-nav {
+  background: var(--hd-surface) !important;
+  color: var(--hd-ink) !important;
+}
+body .hd-app-shell[data-order-workspace] .hd-order-date-nav :is(button, strong, small) {
+  color: var(--hd-ink) !important;
+}
+body .hd-shell--staff.hd-app-shell[data-order-workspace] .hd-app-header .hd-order-metric {
+  background: var(--hd-surface) !important;
+  border-color: var(--hd-line);
+  color: var(--hd-ink) !important;
+}
+body .hd-shell--staff.hd-app-shell[data-order-workspace] .hd-app-header .hd-order-metric[aria-pressed="true"] {
+  background: var(--hd-tint) !important;
+}
+body .hd-shell--staff.hd-app-shell[data-order-workspace] .hd-app-header .hd-orders-header-line > button:not(:disabled) {
+  background: var(--hd-surface) !important;
+  border-color: var(--hd-line);
+  color: var(--hd-ink) !important;
+}
+body .hd-app-shell[data-order-workspace] .hd-order-row-badge:not(.is-unpaid) {
+  background: var(--hd-tint) !important;
+  color: var(--hd-green-text) !important;
+}
+body .hd-app-shell.hd-shell--staff[data-mobile-template] .hd-asset-kpis > button {
+  background: var(--hd-surface);
+  color: var(--hd-ink);
+}
+body .hd-app-shell.hd-shell--staff[data-mobile-template] .hd-asset-kpis > button .hd-asset-kpi-value {
+  color: var(--hd-ink) !important;
+}
+body .hd-app-shell .business-report-content :is(.business-report-hero, .business-report-cost-hero),
+body .hd-instant-native .hd-instant-brand,
+body [data-hd-instant-shell] .hd-instant-brand {
+  background: var(--hd-surface);
+  box-shadow: inset 0 0 0 1px var(--hd-line);
+  color: var(--hd-ink);
+}
+
+body :is(.ha-shell, .ha-shell .ha-frame, .hd-working-home, .hd-instant-native) {
+  background: transparent;
+  color: var(--hd-ink);
+}
+body .ha-shell .ha-back {
+  background: var(--hd-surface);
+  border-color: var(--hd-line);
+  color: var(--hd-ink);
+}

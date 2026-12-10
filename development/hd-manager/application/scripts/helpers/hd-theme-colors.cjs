@@ -46,7 +46,7 @@ function tokenForColor([red, green, blue], property, selector) {
     return isField ? 'input-line' : 'line';
   }
   if (isText) {
-    if (isGray || lightness < 36) return lightness < 66 ? 'ink' : 'muted';
+    if (isGray || lightness < 36 || (isBlue && chroma <= 40)) return lightness < 66 ? 'ink' : 'muted';
     if (isRed) return 'red';
     if (isAmber) return 'amber';
     if (isBlue) return isInfo ? 'blue' : 'primary';
@@ -75,6 +75,10 @@ function themeColors() {
       const file = (result.opts.from || '').replaceAll('\\', '/');
       if (!file.includes('/src/') || /\/hd-theme\.css$/.test(file)) return;
       root.walkDecls(declaration => {
+        if (/^(?:-webkit-)?backdrop-filter$/.test(declaration.prop)) {
+          declaration.value = 'none';
+          return;
+        }
         if (!/[#(]/.test(declaration.value)) return;
         const selector = declaration.parent.selector || '';
         if (/(?:qr-code|qr-canvas|bank-brand|brand-logo)/i.test(selector)) return;
@@ -89,7 +93,7 @@ function themeColors() {
           const alpha = channels[3];
           return alpha && alpha !== '1'
             ? 'rgb(var(--hd-' + token + '-rgb) / ' + alpha + ')'
-            : 'var(--hd-' + token + ')';
+            : 'rgb(var(--hd-' + token + '-rgb))';
         });
       });
     },
