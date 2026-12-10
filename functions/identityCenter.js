@@ -781,14 +781,18 @@ const createIdentityCenter = ({ db, admin, getAppId }) => {
     const { identityId, identity } = await getVerifiedIdentity(authorization);
     const changingPassword = Boolean(password && !identity.requiresPasswordChange);
     const changingPin = Boolean(pin && identity.pinHash);
+    let securityRateRef;
     if (changingPassword || changingPin) {
       const rate = await enforceLoginRateLimit(identityId, 'security-change');
       if (rate.blocked) throw Object.assign(new Error('Tạm khóa cập nhật bảo mật. Vui lòng thử lại sau.'), { statusCode: 429 });
       const valid = changingPassword
         ? await verifyPassword(currentPassword, identity.passwordHash)
         : await verifyPassword(currentPin, identity.pinHash);
-      await recordLoginAttempt(rate.ref, valid);
-      if (!valid) throw Object.assign(new Error(changingPassword ? 'Mật khẩu hiện tại không đúng.' : 'PIN hiện tại không đúng.'), { statusCode: 401 });
+      if (!valid) {
+        await recordLoginAttempt(rate.ref, false);
+        throw Object.assign(new Error(changingPassword ? 'Mật khẩu hiện tại không đúng.' : 'PIN hiện tại không đúng.'), { statusCode: 401 });
+      }
+      securityRateRef = rate.ref;
       if (password && password === currentPassword) {
         throw Object.assign(new Error('Mật khẩu mới phải khác mật khẩu hiện tại.'), { statusCode: 400 });
       }
@@ -871,6 +875,9 @@ const createIdentityCenter = ({ db, admin, getAppId }) => {
       }
       if (Object.keys(deviceUpdates).length) transaction.set(deviceRef, deviceUpdates, { merge: true });
       transaction.update(identityRef, updates);
+      if (securityRateRef) {
+        transaction.set(securityRateRef, { attempts: 0, blockedUntil: null, updatedAt: new Date() }, { merge: true });
+      }
     });
     if (updates.passwordHash) await admin.auth().revokeRefreshTokens(`identity_${safeIdPart(identityId)}`);
     const auditActions = [];

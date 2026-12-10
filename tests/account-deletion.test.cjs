@@ -237,7 +237,7 @@ function assertDeleted(f) {
 test('setup staged before deletion cannot restore password, PIN, username or a trusted device', { timeout: 5000 }, async () => {
   const f = fixture(), entered = deferred(), release = deferred();
   f.faults.beforeTransaction = async () => { entered.resolve(); await release.promise; };
-  const rejected = assert.rejects(f.setup({ password: 'Replacement2026', pin: '654321', username: 'fixture.next',
+  const rejected = assert.rejects(f.setup({ currentPassword: password, password: 'Replacement2026', pin: '654321', username: 'fixture.next',
     trustDevice: true, biometricEnabled: false }), { statusCode: 403 });
   await entered.promise; await f.call(); const writes = f.writes.length;
   release.resolve(); await rejected;
@@ -370,7 +370,7 @@ test('delayed signing after durable session commit cannot release a token after 
 
 test('normal setup still commits password/PIN/trust together and returns usable session metadata', async () => {
   const f = fixture();
-  const result = await f.setup({ password: 'Replacement2026', pin: '654321', username: 'fixture.next', trustDevice: true });
+  const result = await f.setup({ currentPassword: password, password: 'Replacement2026', pin: '654321', username: 'fixture.next', trustDevice: true });
   assert.equal(result.success, true); assert.equal(result.customToken, 'synthetic-custom-token');
   assert(result.deviceSecret); assert.equal(result.identity.username, 'fixture.next');
   const identity = f.rows.get(f.identityPath), device = f.rows.get(f.identityPath + '/devices/enrollment-device');
