@@ -39,7 +39,8 @@ export async function sendFirebasePhoneProof(phone, container) {
   const [apps, sdk] = await Promise.all([import('firebase/app'), import('firebase/auth')]);
   // The temporary Phone Auth identity has no HD Manager tenant claims.
   // Keep it separate from the Firebase instance that owns the HD session.
-  const proofApp = apps.initializeApp(activeFirebaseConfig, 'hd-sms-proof-' + crypto.randomUUID());
+  const proofId = crypto.randomUUID?.() || Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
+  const proofApp = apps.initializeApp(activeFirebaseConfig, 'hd-sms-proof-' + proofId);
   let verifier;
   let disposed = false;
   const dispose = async () => {

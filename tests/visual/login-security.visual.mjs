@@ -45,6 +45,9 @@ try {
       const url = route.request().url();
       return url.startsWith(origin + '/') || url.startsWith(emulator + '/') ? route.continue() : route.abort();
     });
+    if (width === 390) await context.addInitScript(() => {
+      Object.defineProperty(Crypto.prototype, 'randomUUID', { value: undefined });
+    });
     const page = await context.newPage();
     const errors = [];
     page.on('pageerror', problem => errors.push(problem.message));
