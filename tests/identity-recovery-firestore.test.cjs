@@ -8,8 +8,9 @@ const {
 } = require('../functions/identityCenter');
 
 const projectId = process.env.GCLOUD_PROJECT || 'hd-manager-identity-recovery-test';
-if (!process.env.FIRESTORE_EMULATOR_HOST) {
-  throw new Error('FIRESTORE_EMULATOR_HOST is required. Run this test through Firebase Emulator.');
+const isLoopback = host => /^(?:127\.0\.0\.1|localhost):\d+$/.test(host || '');
+if (!isLoopback(process.env.FIRESTORE_EMULATOR_HOST) || !isLoopback(process.env.FIREBASE_AUTH_EMULATOR_HOST)) {
+  throw new Error('Start loopback Firebase Auth and Firestore emulators for this test.');
 }
 
 const app = admin.apps.length ? admin.app() : admin.initializeApp({ projectId });
@@ -25,8 +26,9 @@ const suffix = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 const identityId = `employee_recovery_${suffix}`;
 const username = `recovery_${suffix}`;
 const identityRef = db.collection(IDENTITY_ACCOUNT_COLLECTION).doc(identityId);
+const verifiedPhone = '+84399999999';
 
-const seedResetToken = async ({ token, deviceId = 'device-a', expiresAt, docId = tokenHash(token) }) => {
+const seedResetToken = async ({ token, deviceId = 'device-a', expiresAt, docId = tokenHash(token), smsVerified = true }) => {
   await identityRef.collection('reset_tokens').doc(docId).set({
     identityId,
     tokenHash: tokenHash(token),
@@ -34,10 +36,12 @@ const seedResetToken = async ({ token, deviceId = 'device-a', expiresAt, docId =
     expiresAt: expiresAt || new Date(Date.now() + 10 * 60 * 1000),
     usedAt: null,
     deviceId,
+    ...(smsVerified ? { smsVerifiedPhone: verifiedPhone } : {}),
   });
 };
 
 const run = async () => {
+  await app.auth().createUser({ uid: 'identity_' + identityId });
   await identityRef.set({
     id: identityId,
     identityKey: identityId,
@@ -48,6 +52,7 @@ const run = async () => {
     usernameNormalized: username,
     phone: '0399999999',
     phoneNormalized: '0399999999',
+    smsVerifiedPhone: verifiedPhone,
     status: 'active',
   });
 
@@ -96,7 +101,7 @@ const run = async () => {
   assert.equal(expired.statusCode, 400);
 
   const legacyToken = `legacy_${suffix}`;
-  await seedResetToken({ token: legacyToken, docId: `legacy_doc_${suffix}` });
+  await seedResetToken({ token: legacyToken, docId: `legacy_doc_${suffix}`, smsVerified: false });
   const legacyIdentityLookup = await db.collection(IDENTITY_ACCOUNT_COLLECTION)
     .where('usernameNormalized', '==', username)
     .limit(1)
@@ -113,7 +118,7 @@ const run = async () => {
     identifier: username,
     device: { deviceId: 'device-a' },
   });
-  assert.equal(legacyCompleted.success, true, JSON.stringify(legacyCompleted));
+  assert.equal(legacyCompleted.success, false, 'Legacy tokens without an SMS proof must no longer update a password');
 
   console.log('Identity recovery Firestore integration checks passed.');
 };
@@ -121,6 +126,9 @@ const run = async () => {
 run()
   .finally(async () => {
     await db.recursiveDelete(identityRef);
+    await app.auth().deleteUser('identity_' + identityId).catch(error => {
+      if (error?.code !== 'auth/user-not-found') throw error;
+    });
     await app.delete();
   })
   .catch(error => {

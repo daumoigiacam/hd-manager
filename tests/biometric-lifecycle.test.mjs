@@ -29,6 +29,10 @@ test('native credential lifecycle is opt-in, scoped, protected and cancellable',
     if (offline) throw new Error('offline');
     if (rejected) return { ok: false, status: 403, json: async () => ({ success: false, message: 'revoked' }) };
     const body = JSON.parse(options.body);
+    if (url.endsWith('identityRequestRecovery')) {
+      assert.equal(body.smsToken, 'test-sms-proof');
+      assert.equal(body.deviceSecret, undefined);
+    }
     if (url.endsWith('identityCompleteSetup')) enabled = body.biometricEnabled;
     return { ok: true, json: async () => ({ success: true, identity, identityKey: identity.identityKey,
       setup: { biometricEnabled: url.endsWith('identityLogin') ? true : enabled },
@@ -55,14 +59,13 @@ test('native credential lifecycle is opt-in, scoped, protected and cancellable',
     assert.equal([...secrets.values()][0].accessControl, 1);
     assert.equal([...secrets.values()][0].value, 'opaque-secret');
     const recoveryCalls = calls;
-    await assert.rejects(api.identityRequestRecovery({ identifier: '0999999999' }));
-    assert.equal(calls, recoveryCalls, 'unknown account cannot reuse this device enrollment');
-    cancel = true;
-    await assert.rejects(api.identityRequestRecovery({ identifier: identity.phone }));
-    assert.equal(calls, recoveryCalls, 'cancelled recovery does not fall back to unprotected storage');
-    cancel = false;
-    await api.identityRequestRecovery({ identifier: identity.phone });
-    assert.equal(calls, recoveryCalls + 1, 'recovery still requires server verification');
+    const recoveryPrompts = prompts;
+    await assert.rejects(api.identityRequestRecovery({ identifier: identity.phone }), /OTP/);
+    assert.equal(calls, recoveryCalls, 'missing SMS proof never reaches the recovery endpoint');
+    assert.equal(prompts, recoveryPrompts, 'password recovery does not unlock a biometric credential');
+    await api.identityRequestRecovery({ identifier: identity.phone, smsToken: 'test-sms-proof' });
+    assert.equal(calls, recoveryCalls + 1, 'the SMS proof must still be checked by the server');
+    assert.equal(prompts, recoveryPrompts);
     const before = prompts;
     await Promise.all([api.identityBiometricLogin({}), api.identityBiometricLogin({})]);
     assert.equal(prompts - before, 1, 'concurrent effects share one OS prompt');

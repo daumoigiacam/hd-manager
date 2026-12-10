@@ -31,6 +31,7 @@ for (const decision of [
   authorizeTenantRequest({ claims: {}, appId: allowedAppId, allowedAppId }),
   authorizeTenantRequest({ claims: { ...employeeClaims, identityId: '' }, appId: allowedAppId, allowedAppId }),
   authorizeTenantRequest({ claims: { ...employeeClaims, firebase: { sign_in_provider: 'anonymous' } }, appId: allowedAppId, allowedAppId }),
+  authorizeTenantRequest({ claims: { ...employeeClaims, firebase: { sign_in_provider: 'phone' } }, appId: allowedAppId, allowedAppId }),
   authorizeTenantRequest({ claims: employeeClaims, appId: 'other-app', allowedAppId }),
   authorizeTenantOrderAccess({ claims: employeeClaims, appId: allowedAppId, allowedAppId, order: { ...ownOrder, companyId: 'company-02' } }),
   authorizeTenantOrderAccess({ claims: customerClaims, appId: allowedAppId, allowedAppId, order: { ...ownOrder, customerId: 'customer-02' } }),

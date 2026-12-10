@@ -27,6 +27,7 @@ const IDENTITY_FUNCTION_NAMES = {
   '/api/identity/register-company': 'identityRegisterCompany',
   '/api/identity/complete-setup': 'identityCompleteSetup',
   '/api/identity/request-recovery': 'identityRequestRecovery',
+  '/api/identity/phone-security': 'identityPhoneSecurity',
   '/api/identity/complete-recovery': 'identityCompleteRecovery',
   '/api/identity/owner-reset-password': 'identityOwnerResetPassword',
   '/api/identity/request-owner-reset': 'identityRequestOwnerReset',
@@ -447,6 +448,10 @@ const requestIdentityApi = async (path, payload = {}, { idToken = '' } = {}) => 
   if (!response.ok || body.success === false) {
     const error = new Error(body.message || 'Không thể hoàn tất yêu cầu xác thực.');
     error.statusCode = response.status;
+    error.code = body.code;
+    if (body.code === 'SMS_OTP_REQUIRED') error.phone = body.phone;
+    if (body.code === 'LOGIN_LOCKED') error.waitSeconds = body.waitSeconds;
+    if (body.code === 'LOGIN_REJECTED') error.remaining = body.remaining;
     throw error;
   }
   return body;
@@ -460,10 +465,11 @@ const rememberIdentitySessionAccount = (result = {}) => rememberIdentityAccountS
   identityKey: result.identityKey || result.identity?.identityKey || '',
 });
 
-export const identityLogin = async ({ identifier, password, appId }) => {
+export const identityLogin = async ({ identifier, password, appId, smsToken }) => {
   const result = await requestIdentityApi('/api/identity/login', {
     identifier,
     password,
+    smsToken,
     appId,
     device: getIdentityDevice(),
   });
@@ -565,7 +571,7 @@ const identityPasskeyLogin = async () => {
   } catch (error) { throw passkeyError(error); }
 };
 
-export const identityRegisterCompany = async ({ companyName, ownerName, phone, password, appId, companySettings }) => {
+export const identityRegisterCompany = async ({ companyName, ownerName, phone, password, appId, companySettings, smsToken }) => {
   const result = await requestIdentityApi('/api/identity/register-company', {
     companyName,
     ownerName,
@@ -573,13 +579,14 @@ export const identityRegisterCompany = async ({ companyName, ownerName, phone, p
     password,
     appId,
     companySettings,
+    smsToken,
     device: getIdentityDevice(),
   });
   rememberIdentitySessionAccount(result);
   return result;
 };
 
-export const identityCompleteSetup = async ({ idToken, password, username, pin, biometricEnabled, trustDevice }) => {
+export const identityCompleteSetup = async ({ idToken, password, username, pin, currentPassword, currentPin, biometricEnabled, trustDevice }) => {
   if (password && biometricEnabled) throw new Error('Hãy hoàn tất đổi mật khẩu trước khi bật lại sinh trắc học.');
   if (biometricEnabled && !(await getBiometricAvailability()).available) {
     throw new Error('Thiết bị chưa thiết lập sinh trắc học đủ bảo mật. Vui lòng dùng mật khẩu.');
@@ -590,6 +597,8 @@ export const identityCompleteSetup = async ({ idToken, password, username, pin, 
     password,
     ...(username !== undefined ? { username } : {}),
     pin,
+    currentPassword,
+    currentPin,
     biometricEnabled: biometricEnabled === undefined ? undefined : false,
     trustDevice: Boolean(trustDevice || biometricEnabled),
   }, { idToken });
@@ -643,35 +652,12 @@ export const identitySetBiometric = async ({ idToken, enabled, identity = {} }) 
   }, { idToken });
 };
 
-export const identityRequestRecovery = async ({ identifier, pin = '' }) => {
-  const device = getIdentityDevice();
-  const accountScope = resolveIdentityAccountScope(identifier);
-  if (isNativeRuntime() && !pin) {
-    const profile = getBiometricAutoLoginProfile({ manual: true });
-    if (!accountScope || profile?.accountScope !== accountScope) throw new Error('Tài khoản này chưa đăng ký sinh trắc trên thiết bị. Hãy dùng PIN hoặc liên hệ quản trị.');
-    const deviceSecret = await readTrustedDeviceSecret({ deviceId: device.deviceId, accountScope,
-      requireBiometric: true, throwOnError: true, reason: 'Xác thực để đặt lại mật khẩu HD Manager' });
-    if (!deviceSecret) throw new Error('Chưa xác thực sinh trắc thành công.');
-    return requestIdentityApi('/api/identity/request-recovery', { identifier, device, deviceSecret, biometricProof: true });
-  }
-  let deviceSecret = '';
-  let biometricProof = false;
-  const availability = await getBiometricAvailability();
-  if (availability.available) {
-    deviceSecret = await readTrustedDeviceSecret({ deviceId: device.deviceId, requireBiometric: true, accountScope });
-    if (!deviceSecret && accountScope) {
-      deviceSecret = await readTrustedDeviceSecret({ deviceId: device.deviceId, requireBiometric: true });
-    }
-    biometricProof = Boolean(deviceSecret);
-  }
-  if (!deviceSecret) {
-    deviceSecret = await readTrustedDeviceSecret({ deviceId: device.deviceId, requireBiometric: false, accountScope });
-  }
-  if (!deviceSecret && accountScope) {
-    deviceSecret = await readTrustedDeviceSecret({ deviceId: device.deviceId, requireBiometric: false });
-  }
-  if (!deviceSecret) throw new Error('Thiết bị này chưa được xác minh.');
-  return requestIdentityApi('/api/identity/request-recovery', { identifier, device, deviceSecret, pin, biometricProof });
+export const identityPhoneSecurity = ({ idToken, enabled, verifyPhone, password, smsToken }) =>
+  requestIdentityApi('/api/identity/phone-security', { enabled, verifyPhone, password, smsToken }, { idToken });
+
+export const identityRequestRecovery = async ({ identifier, smsToken }) => {
+  if (!smsToken) throw new Error('Vui lòng xác minh mã OTP trước khi lấy lại mật khẩu.');
+  return requestIdentityApi('/api/identity/request-recovery', { identifier, device: getIdentityDevice(), smsToken });
 };
 
 export const identityCompleteRecovery = ({ resetToken, password, identifier }) => requestIdentityApi('/api/identity/complete-recovery', {

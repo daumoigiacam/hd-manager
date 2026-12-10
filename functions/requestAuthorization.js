@@ -13,12 +13,13 @@ const authorizeTenantRequest = ({ claims = {}, appId = '', allowedAppId = '' } =
   const accountType = normalizeText(claims.accountType).toLowerCase();
   const requestedAppId = normalizeText(appId);
   const configuredAppId = normalizeText(allowedAppId);
-  const isAnonymous = Boolean(
+  const isUnscopedProvider = Boolean(
     claims.firebase?.sign_in_provider === 'anonymous'
+    || claims.firebase?.sign_in_provider === 'phone'
     || claims.isAnonymous
   );
 
-  if (!identityId || !companyId || isAnonymous) {
+  if (!identityId || !companyId || isUnscopedProvider) {
     return {
       allowed: false,
       statusCode: 401,

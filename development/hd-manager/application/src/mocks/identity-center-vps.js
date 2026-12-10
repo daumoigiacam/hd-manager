@@ -81,3 +81,4 @@ export const customerCreateDebtPayment = () => blocked('Legacy Firebase debt pay
 export const requestPayrollPeriodRestore = () => blocked('Legacy Firebase payroll restore');
 export const requestAiGenerateContent = () => blocked('Legacy Firebase AI proxy');
 export const getIdentityApiUrlForDiagnostics = () => '';
+export const identityPhoneSecurity = () => blocked('Legacy Firebase SMS security');

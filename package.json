@@ -92,7 +92,7 @@
     "test:passkey:browser": "node tests/visual/passkey-auth.integration.mjs",
     "test:hybrid-runtime": "node tests/hybrid-runtime-safety.test.mjs",
     "test:production-deploy-workflow": "node tests/production-deploy-workflow.test.mjs",
-    "test:identity:firestore": "firebase emulators:exec --config firebase.rules-tests.json --project demo-hdmanager-rules --only firestore \"node tests/identity-recovery-firestore.test.cjs\"",
+    "test:identity:firestore": "firebase emulators:exec --config firebase.rules-tests.json --project demo-hdmanager-rules --only firestore,auth \"node tests/identity-recovery-firestore.test.cjs\"",
     "test:request-authorization": "node tests/request-authorization.test.mjs",
     "test:customer-portal-security": "node tests/customer-portal-security.test.mjs",
     "test:customer-loyalty-eligibility": "node tests/customer-loyalty-eligibility.test.mjs",

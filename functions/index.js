@@ -1030,6 +1030,7 @@ const runIdentityRequest = (operation,{observeTiming=false,warmup}={}) => async 
     if (statusCode >= 500) console.error('identityApi failed', error);
     return sendJson(res, statusCode, {
       success: false,
+      ...(statusCode < 500 && error?.code ? { code: error.code } : {}),
       message: statusCode >= 500
         ? 'Khong the xu ly yeu cau xac thuc.'
         : (error?.message || 'Khong the xu ly yeu cau xac thuc.')
@@ -1040,6 +1041,7 @@ const runIdentityRequest = (operation,{observeTiming=false,warmup}={}) => async 
 const identityLoginRequest = runIdentityRequest((req,observeTiming) => identityCenter.login({
   identifier: req.body?.identifier,
   password: req.body?.password,
+  smsToken: req.body?.smsToken,
   device: req.body?.device,
   appId: req.body?.appId,
   observeTiming,
@@ -1072,6 +1074,8 @@ exports.identityPasskey = functions.https.onRequest(runIdentityRequest((req) => 
 
 exports.identityRegisterCompany = functions.https.onRequest(runIdentityRequest((req) => identityCenter.registerCompany({
   companyName: req.body?.companyName,
+  ownerName: req.body?.ownerName,
+  smsToken: req.body?.smsToken,
   phone: req.body?.phone,
   password: req.body?.password,
   device: req.body?.device,
@@ -1085,6 +1089,8 @@ exports.identityCompleteSetup = functions.https.onRequest(runIdentityRequest((re
   password: req.body?.password,
   username: req.body?.username,
   pin: req.body?.pin,
+  currentPassword: req.body?.currentPassword,
+  currentPin: req.body?.currentPin,
   biometricEnabled: req.body?.biometricEnabled,
   deviceSecret: req.body?.deviceSecret,
   trustDevice: req.body?.trustDevice
@@ -1092,10 +1098,16 @@ exports.identityCompleteSetup = functions.https.onRequest(runIdentityRequest((re
 
 exports.identityRequestRecovery = functions.https.onRequest(runIdentityRequest((req) => identityCenter.requestRecovery({
   identifier: req.body?.identifier,
-  device: req.body?.device,
-  deviceSecret: req.body?.deviceSecret,
-  pin: req.body?.pin,
-  biometricProof: Boolean(req.body?.biometricProof)
+  smsToken: req.body?.smsToken,
+  device: req.body?.device
+})));
+
+exports.identityPhoneSecurity = functions.https.onRequest(runIdentityRequest(req => identityCenter.phoneSecurity({
+  authorization: req.headers.authorization,
+  enabled: req.body?.enabled,
+  verifyPhone: req.body?.verifyPhone === true,
+  password: req.body?.password,
+  smsToken: req.body?.smsToken,
 })));
 
 exports.identityCompleteRecovery = functions.https.onRequest(runIdentityRequest((req) => identityCenter.completeRecovery({

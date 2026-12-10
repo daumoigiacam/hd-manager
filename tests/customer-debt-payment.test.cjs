@@ -353,6 +353,7 @@ for (const collectionName of [
 const companyDocumentRules = firestoreRules.slice(firestoreRules.indexOf(
   'match /artifacts/{appId}/public/data/{collectionId}/{docId}'
 ));
+assert.match(firestoreRules, /function hasBusinessSession\(\)\s*\{\s*return hasIdentitySession\(\)\s*&& request\.auth\.token\.firebase\.sign_in_provider != 'phone';/, 'A business session must require an identity and reject Phone Auth proof sessions.');
 for (const action of ['create', 'update', 'delete']) {
   const expression = companyDocumentRules.match(new RegExp(`allow ${action}: if ([^;]+);`))?.[1];
   assert.ok(expression, `Missing company document ${action} rule.`);
@@ -378,7 +379,7 @@ for (const action of ['create', 'update', 'delete']) {
   assert.equal(quote, '');
   terms.push(expression.slice(start));
   const required = terms.map(term => term.replace(/\s/g, ''));
-  assert.ok(required.includes('hasIdentitySession()'), 'An identity session remains mandatory.');
+  assert.ok(required.includes('hasBusinessSession()'), 'A business identity session remains mandatory.');
   assert.ok(required.includes('!isServerManagedCustomerPaymentCollection(collectionId)'),
     `Clients must not ${action} customer debt payment intents.`);
 }

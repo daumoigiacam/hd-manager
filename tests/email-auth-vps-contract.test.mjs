@@ -150,8 +150,8 @@ test('keeps email OTP flows while allowing email-or-phone password login', () =>
   assert.match(otpInputSource, /aria-label=\{`Chữ số \$\{index \+ 1\} của mã xác minh`\}/);
   assert.match(vpsAuthSource, /data-auth-runtime="vps-staging"/);
   assert.match(vpsAuthSource, /VpsEmailOtpInput/);
-  assert.match(vpsAuthSource, /Email hoặc số điện thoại/);
-  assert.match(vpsAuthSource, /autoComplete=\{screen === 'login' \? 'username' : 'email'\}/);
+  assert.match(vpsAuthSource, /isPhoneLogin \? 'Số điện thoại' : 'Email'/);
+  assert.match(vpsAuthSource, /autoComplete="username"/);
   assert.doesNotMatch(vpsAuthSource, /Đăng nhập an toàn bằng HD CONNECT/);
   assert.doesNotMatch(vpsAuthSource, /Dùng email và mật khẩu tài khoản HD CONNECT của bạn/);
   assert.doesNotMatch(vpsAuthSource, /Mật khẩu và mã xác minh không được lưu trong ứng dụng/);
