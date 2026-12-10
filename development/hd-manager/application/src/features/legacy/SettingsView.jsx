@@ -663,7 +663,7 @@ export function createSettingsView(runtime) {
       <fieldset disabled={isSavingPanel} className="contents">
       {safeActiveSettingsPanel === 'employee_reviews' && <EmployeeReviewSettings key={saveScope} company={currentCompany} canManage={canManageEmployeeReviewSettings} onSave={saveScopedSettings} />}
 
-      {safeActiveSettingsPanel === 'security' && <React.Suspense fallback={<div aria-busy="true">Đang tải...</div>}><LazyIdentitySecurityCenter standalone identityApi={identitySecurityApi} identityUser={currentUser} vpsMode={isVpsMode} onGetIdentityToken={onGetIdentityToken} onLogout={onLogout} /></React.Suspense>}
+      {safeActiveSettingsPanel === 'security' && <React.Suspense fallback={<div aria-busy="true">Đang tải...</div>}><LazyIdentitySecurityCenter standalone onBack={() => setActiveSettingsPanel('')} identityApi={identitySecurityApi} identityUser={currentUser} vpsMode={isVpsMode} onGetIdentityToken={onGetIdentityToken} onLogout={onLogout} /></React.Suspense>}
       {safeActiveSettingsPanel === 'account' && <CompanyBankAccounts key={saveScope} scope={saveScope} company={currentCompany} banks={BANK_ID_OPTIONS} canEdit={canManageBankTransferSettings} canManageAccounts={canManageBankAccounts} canManageQr={canManagePaymentQr} onSave={saveScopedSettings} draft={bankAccountDraft} setDraft={setBankAccountDraft} />}
 
 

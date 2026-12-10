@@ -3738,7 +3738,7 @@ export function createCustomerPortalView(runtime) {
 
   const secondaryTitles = { more: 'Thông tin cá nhân', debt: 'Công nợ', bank: 'Ngân hàng & thanh toán',
     payments: 'Thanh toán', messages: 'Hộp thư hỗ trợ', notifications: 'Thông báo', purchases: 'Sổ nhập hàng', recurring: 'Đơn định kỳ',
-    referral: 'Mã giới thiệu', membership: 'Hạng thành viên', security: 'Bảo mật tài khoản', 'notification-settings': 'Cài đặt thông báo', 'statement-print': 'Sao kê đơn hàng', overview: 'Thông tin tài khoản' };
+    referral: 'Mã giới thiệu', membership: 'Hạng thành viên', 'notification-settings': 'Cài đặt thông báo', 'statement-print': 'Sao kê đơn hàng', overview: 'Thông tin tài khoản' };
   const renderContent = () => {
     const financialScreens = ['orders','debt','payments','points','purchases','statement-print','membership'];
     if (!financialReady && financialScreens.includes(activeTab)) return <div role="status" aria-busy="true"
@@ -3754,7 +3754,7 @@ export function createCustomerPortalView(runtime) {
       case 'notifications': return renderNotificationInbox();
       case 'notification-settings': return <PortalNotificationSettings preferences={portalPreferences} onChange={setPortalPreference} />;
       case 'recurring': return renderRecurring();
-      case 'security': return renderAccountSecurity?.();
+      case 'security': return renderAccountSecurity?.({ onBack: () => goPortal('account') });
       case 'referral': return renderReferral();
       case 'membership': return renderMembership();
       case 'statement-print': return renderStatementPrint();

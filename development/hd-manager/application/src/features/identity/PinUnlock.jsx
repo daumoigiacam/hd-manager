@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
-import { Fingerprint } from 'lucide-react';
+import { LockKeyhole, ScanFace } from 'lucide-react';
+import { AuthAction, AuthNotice } from './HdLoginReference.jsx';
 import { PinKeypad } from './PinKeypad.jsx';
-import './hd-auth-reference.css';
 
 export default function PinUnlock({ checking, onBiometric, onVerify, onLogout }) {
   const [pin, setPin] = useState('');
@@ -9,30 +9,42 @@ export default function PinUnlock({ checking, onBiometric, onVerify, onLogout })
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const guard = useRef(false);
-  return <main className="ha-shell">
-    <form className="ha-frame" onSubmit={async event => {
-      event.preventDefault();
-      if (pin.length !== 6 || guard.current) return;
-      guard.current = true;
-      setBusy(true); setError('');
-      try { await onVerify(pin); }
-      catch (problem) { setError(problem?.message || 'Chưa xác minh được mã PIN.'); setPin(''); }
-      finally { guard.current = false; setBusy(false); }
-    }}>
-      <section className="ha-body ha-hero">
-        <img className="ha-hero-logo" src="/brand/hd-manager-logo-compact.png" alt="HD Manager" />
-        <h1>{showPin ? 'Nhập mã PIN' : 'Mở HD Manager'}</h1>
-        {checking ? <p role="status">Đang xác thực sinh trắc học…</p> :
-          showPin ? <div className="hs-unlock"><PinKeypad value={pin} onChange={setPin} disabled={busy} /></div> :
-          <p>Chưa mở khóa bằng sinh trắc học.</p>}
-        {error && <p className="ha-error" role="alert">{error}</p>}
-      </section>
-      {!checking && <footer className="ha-footer">
-        {showPin ? <button type="submit" className="ha-primary" disabled={busy || pin.length !== 6}>{busy ? 'Đang kiểm tra…' : 'Mở khóa'}</button> :
-          <button type="button" className="ha-primary" onClick={onBiometric}><Fingerprint size={20} />Thử lại</button>}
-        {!showPin && <button type="button" className="ha-text" onClick={() => setShowPin(true)}>Dùng mã PIN</button>}
-        <button type="button" className="ha-text" disabled={busy} onClick={onLogout}>{showPin ? 'Quên mã PIN?' : 'Dùng mật khẩu'}</button>
-      </footer>}
+  const verifyPin = async value => {
+    if (value.length !== 6 || guard.current) return;
+    guard.current = true;
+    setBusy(true); setError('');
+    try { await onVerify(value); }
+    catch (problem) { setError(problem?.message || 'Chưa xác minh được mã PIN.'); setPin(''); }
+    finally { guard.current = false; setBusy(false); }
+  };
+  const useBiometric = () => { setPin(''); setShowPin(false); setError(''); onBiometric(); };
+  return <main className="ha-shell" data-auth-screen={showPin ? 'pin-unlock' : 'biometric-unlock'}>
+    <form className="ha-frame" onSubmit={event => { event.preventDefault(); void verifyPin(pin); }}>
+      {showPin ? <>
+        <section className="hs-pin-hero">
+          <span className="ha-hero-icon"><LockKeyhole size={30} /></span>
+          <h1 className="hs-title">Nhập mã PIN</h1>
+        </section>
+        <PinKeypad value={pin} onChange={value => { setPin(value); setError(''); void verifyPin(value); }} disabled={busy} onBiometric={useBiometric}>
+          <button type="button" className="ha-text" disabled={busy} onClick={onLogout}>Quên mã PIN?</button>
+          {busy && <p role="status" className="hs-caption">Đang kiểm tra…</p>}
+          {error && <p role="alert" className="ha-error">{error}</p>}
+        </PinKeypad>
+      </> : <>
+        <section className="ha-body ha-hero">
+          <span className="ha-hero-icon"><ScanFace size={41} /></span>
+          <h1>Chào mừng trở lại</h1>
+          {checking && <p role="status">Đang xác thực sinh trắc học…</p>}
+        </section>
+        {!checking && <button type="button" className="ha-text ha-right" onClick={() => setShowPin(true)}>Dùng mã PIN</button>}
+      </>}
     </form>
+    {!checking && !showPin && <AuthNotice kind="biometric" title="Chưa nhận ra bạn" icon={<ScanFace size={30} />}
+      onClose={() => setShowPin(true)}>
+      <p>Giữ máy ngang tầm mặt rồi thử lại</p>
+      <AuthAction arrow={false} onClick={useBiometric}>Thử lại</AuthAction>
+      <button type="button" className="ha-secondary" onClick={() => setShowPin(true)}>Dùng mã PIN</button>
+      <button type="button" className="ha-text" onClick={onLogout}>Dùng mật khẩu</button>
+    </AuthNotice>}
   </main>;
 }

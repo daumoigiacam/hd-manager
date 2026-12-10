@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AuthOtpInput, AuthPassword, useSmsProof } from './HdLoginReference.jsx';
+import { AuthAction, AuthOtpInput, AuthPassword, formatAuthPhone, useSmsProof } from './HdLoginReference.jsx';
 import { phoneOtpErrorMessage } from '../../services/firebasePhoneProof.js';
 import SecurityDialog from './SecurityDialog.jsx';
 
@@ -41,16 +41,19 @@ export default function PhoneSecurityEditor({ info, verifyPhone = false, onClose
     });
   };
   const title = verifyPhone ? 'Xác minh số điện thoại' : info.enabled ? 'Tắt xác thực hai lớp' : 'Bật xác thực hai lớp';
-  return <SecurityDialog title={title} externalChallenge busy={busy} onClose={onClose}>
+  return <SecurityDialog title={title} screen="phone-proof" externalChallenge busy={busy} onClose={onClose}>
     <form className="hs-form" onSubmit={submit}>
       <AuthPassword label="Mật khẩu hiện tại" value={password} onChange={setPassword} disabled={busy} />
-      <p>Mã OTP sẽ được gửi qua SMS tới <strong>{info.phone}</strong>.</p>
-      <div ref={sms.captcha} />
-      {sent && <AuthOtpInput value={code} onChange={setCode} disabled={busy} />}
-      <button type="button" className={sent ? 'ha-text' : 'ha-primary'} onClick={send} disabled={busy || cooldown || !password}>
-        {cooldown ? 'Đã gửi mã' : sent ? 'Gửi lại mã' : 'Gửi mã OTP'}</button>
-      {sent && <button type="submit" className="ha-primary" disabled={busy || code.length !== 6}>Xác nhận</button>}
+      <p className="hs-caption">{sent ? 'Mã đã gửi tới' : 'Gửi mã OTP tới'} <strong>{formatAuthPhone(info.phone)}</strong>.</p>
+      <div ref={sms.captcha} className="ha-captcha" />
+      {sent && <AuthOtpInput value={code} onChange={value => { setCode(value); setStatus(''); }} disabled={busy} invalid={Boolean(status)} />}
       {status && <p role="alert" className="ha-error">{status}</p>}
+      <div className="hs-actions">
+        {sent ? <>
+          <AuthAction type="submit" disabled={busy || code.length !== 6} busy={busy}>Xác nhận</AuthAction>
+          <button type="button" className="ha-text" onClick={send} disabled={busy || cooldown || !password}>{cooldown ? 'Đã gửi mã' : 'Gửi lại mã'}</button>
+        </> : <AuthAction onClick={send} disabled={busy || cooldown || !password} busy={busy}>Gửi mã OTP</AuthAction>}
+      </div>
     </form>
   </SecurityDialog>;
 }
