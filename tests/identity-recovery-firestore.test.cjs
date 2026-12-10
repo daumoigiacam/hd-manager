@@ -8,8 +8,9 @@ const {
 } = require('../functions/identityCenter');
 
 const projectId = process.env.GCLOUD_PROJECT || 'hd-manager-identity-recovery-test';
-if (!process.env.FIRESTORE_EMULATOR_HOST) {
-  throw new Error('FIRESTORE_EMULATOR_HOST is required. Run this test through Firebase Emulator.');
+const isLoopback = host => /^(?:127\.0\.0\.1|localhost):\d+$/.test(host || '');
+if (!isLoopback(process.env.FIRESTORE_EMULATOR_HOST) || !isLoopback(process.env.FIREBASE_AUTH_EMULATOR_HOST)) {
+  throw new Error('Start loopback Firebase Auth and Firestore emulators for this test.');
 }
 
 const app = admin.apps.length ? admin.app() : admin.initializeApp({ projectId });
@@ -40,6 +41,7 @@ const seedResetToken = async ({ token, deviceId = 'device-a', expiresAt, docId =
 };
 
 const run = async () => {
+  await app.auth().createUser({ uid: 'identity_' + identityId });
   await identityRef.set({
     id: identityId,
     identityKey: identityId,
@@ -124,6 +126,9 @@ const run = async () => {
 run()
   .finally(async () => {
     await db.recursiveDelete(identityRef);
+    await app.auth().deleteUser('identity_' + identityId).catch(error => {
+      if (error?.code !== 'auth/user-not-found') throw error;
+    });
     await app.delete();
   })
   .catch(error => {

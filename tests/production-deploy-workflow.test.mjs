@@ -47,10 +47,12 @@ assert.deepEqual(Object.keys(rulesConfig).sort(),['emulators','firestore']);
 assert.equal(rulesConfig.firestore.rules,'firestore.rules');
 assert.deepEqual(rulesConfig.emulators.firestore,{host:'127.0.0.1',port:8185});
 assert.equal(rulesConfig.emulators.singleProjectMode,false);
+assert.deepEqual(rulesConfig.emulators.auth,{host:'127.0.0.1',port:9199});
 const scripts=JSON.parse(await readFile(new URL('../package.json',import.meta.url),'utf8')).scripts;
 for(const name of ['test:firestore-payroll-rules','test:firestore-tenant-rules','test:firestore-company-employee-reviews','test:firestore-sales-commission-tiers','test:identity:firestore']){
  assert.match(scripts[name],/emulators:exec --config firebase\.rules-tests\.json --project demo-hdmanager-rules --only firestore/);
 }
+assert.match(scripts['test:identity:firestore'],/--only firestore,auth/);
 assert.match(steps.find(step=>step.name==='Verify customer product atomic sync and permissions').run,/--config firebase\.rules-tests\.json/);
 
 assert.match(workflow,/id: home_release_backup/);
