@@ -1,18 +1,30 @@
 export const hdColors = Object.freeze({
-  primary: Object.freeze({ 50: '#eff6ff', 100: '#dbeafe', 200: '#bfdbfe', 300: '#93c5fd', 400: '#60a5fa', 500: '#2563eb', 600: '#1d4ed8', 700: '#1e40af', 800: '#1e3a8a', 900: '#172554' }),
-  secondary: Object.freeze({ 50: '#ecfeff', 100: '#cffafe', 200: '#a5f3fc', 300: '#67e8f9', 400: '#22d3ee', 500: '#06b6d4', 600: '#0891b2', 700: '#0e7490', 800: '#155e75', 900: '#164e63' }),
-  neutral: Object.freeze({ 0: '#ffffff', 25: '#fbfcfd', 50: '#f8fafc', 100: '#f1f5f9', 200: '#e2e8f0', 300: '#cbd5e1', 400: '#94a3b8', 500: '#64748b', 600: '#475569', 700: '#334155', 800: '#1e293b', 900: '#0f172a', 950: '#020617' }),
-  success: '#16a34a',
-  warning: '#f59e0b',
-  danger: '#dc2626',
-  info: '#06b6d4',
-  brand: '#2563eb',
-  brandStrong: '#1d4ed8',
-  ink: '#172033',
-  muted: '#64748b',
-  surface: '#ffffff',
-  canvas: '#f8fafc',
-  border: '#e2e8f0'
+  primary: Object.freeze({
+    50: 'var(--hd-tint)', 100: 'var(--hd-tint)', 200: 'var(--hd-tint)',
+    300: 'var(--hd-line)', 400: 'var(--hd-green)', 500: 'var(--hd-primary)',
+    600: 'var(--hd-primary)', 700: 'var(--hd-primary)', 800: 'var(--hd-primary)', 900: 'var(--hd-primary)',
+  }),
+  secondary: Object.freeze({
+    50: 'var(--hd-blue-bg)', 100: 'var(--hd-blue-bg)', 200: 'var(--hd-blue-bg)',
+    300: 'var(--hd-line)', 400: 'var(--hd-blue)', 500: 'var(--hd-blue)',
+    600: 'var(--hd-blue)', 700: 'var(--hd-blue)', 800: 'var(--hd-blue)', 900: 'var(--hd-blue)',
+  }),
+  neutral: Object.freeze({
+    0: 'var(--hd-surface)', 25: 'var(--hd-surface)', 50: 'var(--hd-page)', 100: 'var(--hd-field)',
+    200: 'var(--hd-line)', 300: 'var(--hd-input-line)', 400: 'var(--hd-muted)', 500: 'var(--hd-muted)',
+    600: 'var(--hd-muted)', 700: 'var(--hd-ink)', 800: 'var(--hd-ink)', 900: 'var(--hd-ink)', 950: 'var(--hd-ink)',
+  }),
+  success: 'var(--hd-green-text)',
+  warning: 'var(--hd-amber)',
+  danger: 'var(--hd-red)',
+  info: 'var(--hd-blue)',
+  brand: 'var(--hd-primary)',
+  brandStrong: 'var(--hd-primary)',
+  ink: 'var(--hd-ink)',
+  muted: 'var(--hd-muted)',
+  surface: 'var(--hd-surface)',
+  canvas: 'var(--hd-page)',
+  border: 'var(--hd-line)',
 });
 export const hdSpacing = Object.freeze({
   0: '0',
@@ -70,14 +82,14 @@ export const hdRadius = Object.freeze({
 });
 
 export const hdElevation = Object.freeze({
-  xs: '0 1px 2px rgb(15 23 42 / 0.05)',
-  sm: '0 2px 8px rgb(15 23 42 / 0.07)',
-  md: '0 10px 28px rgb(15 23 42 / 0.10)',
-  lg: '0 20px 48px rgb(15 23 42 / 0.14)',
-  xl: '0 28px 72px rgb(15 23 42 / 0.18)',
-  low: '0 1px 3px rgb(15 23 42 / 0.08)',
-  medium: '0 8px 24px rgb(15 23 42 / 0.10)',
-  high: '0 18px 48px rgb(15 23 42 / 0.16)'
+  xs: '0 1px 2px rgb(var(--hd-ink-rgb) / 0.05)',
+  sm: '0 2px 8px rgb(var(--hd-ink-rgb) / 0.07)',
+  md: '0 10px 28px rgb(var(--hd-ink-rgb) / 0.10)',
+  lg: '0 20px 48px rgb(var(--hd-ink-rgb) / 0.14)',
+  xl: '0 28px 72px rgb(var(--hd-ink-rgb) / 0.18)',
+  low: '0 1px 3px rgb(var(--hd-ink-rgb) / 0.08)',
+  medium: '0 8px 24px rgb(var(--hd-ink-rgb) / 0.10)',
+  high: '0 18px 48px rgb(var(--hd-ink-rgb) / 0.16)'
 });
 
 export const hdMotion = Object.freeze({

@@ -5,7 +5,7 @@ import {parse} from '@babel/parser';
 import {transformSync} from 'esbuild';
 import fs from 'node:fs';
 import * as icons from 'lucide-react';
-import {hooks,nodes} from './helpers/react-hook-frame.mjs';
+import {hooks} from './helpers/react-hook-frame.mjs';
 import {roleDomain,roleApplicationSource} from './helpers/role-permission-domain.mjs';
 import {createSettingsSaveController} from '../src/services/settingsSaveController.js';
 
@@ -25,10 +25,11 @@ const sales={id:'qa_sales',companyId:'qa',name:'QA sales',position:'Kinh doanh',
 const driver={id:'qa_driver',companyId:'qa',name:'QA driver',position:'Tài xế',role:'employee'};
 function fixture(){
   const f={calls:[]},frame=hooks(),env={...frame,...icons,...roleDomain,createSettingsSaveController,
-    useAppScreenBack:callback=>{f.back=callback;},capture:api=>{f.api=api;},AccessDeniedView:()=>null,getFriendlyFirebaseErrorMessage:error=>error.message};
+    useAppScreenBack:callback=>{f.back=callback;},capture:api=>{f.api=api;},AccessDeniedView:()=>null,
+    RolePermissionLayout:()=>null,roleActionLabel:action=>action.label,getFriendlyFirebaseErrorMessage:error=>error.message};
   env.useSettingsSave=compile(fs.readFileSync(new URL('../src/hooks/useSettingsSave.js',import.meta.url),'utf8'),'useSettingsSave',env);
   const View=compile(roleApplicationSource,'RolePermissionView',env,
-    'togglePermission,togglePermissionAction,setModuleActionPermissions,setDepartmentPermissions,resetDepartmentPermissions,handleSavePermissions,setSelectedDepartmentKey,setSelectedEmployeeId,draftPermissions,draftPermissionActions,draftEmployeePermissions,draftEmployeePermissionActions,selectedDepartment,selectedEmployee,canEditSelectedPermissionScope,saveStatus,isSaving');
+    'togglePermission,togglePermissionAction,setDepartmentPermissions,resetDepartmentPermissions,handleSavePermissions,setSelectedDepartmentKey,setSelectedEmployeeId,draftPermissions,draftPermissionActions,draftEmployeePermissions,draftEmployeePermissionActions,selectedDepartment,selectedEmployee,canEditSelectedPermissionScope,saveStatus,isSaving');
   f.props={readIdentity:'owner-session',isSuperAdmin:true,canViewRolePermissions:true,canManageRolePermissions:true,canManageEmployeePermissionOverride:true,
     currentCompany:{id:'qa',rolePermissions:{sales:{messages:true},driver:{messages:true}},rolePermissionActions:{sales:{messages:{view_internal_messages:true}}},
       employeeRolePermissions:{qa_driver:{messages:false}},employeeRolePermissionActions:{qa_driver:{messages:{view_internal_messages:false}}}},
@@ -82,7 +83,7 @@ test('role draft survives realtime company/employee updates and saves with its e
 test('actual role save locks duplicate clicks/back and retries the same failed command without losing its draft',async()=>{
   const f=fixture();let reject;f.props.onUpdateCompanySettings=(patch,options)=>{f.calls.push(structuredClone({patch,options}));return new Promise((_,r)=>{reject=r;});};
   f.department('sales');f.action('messages','view_internal_messages');const pending=f.api.handleSavePermissions();await f.api.handleSavePermissions();f.render();
-  assert.equal(f.calls.length,1);assert.equal(f.back(),true);assert.equal(nodes(f.tree,n=>n.type==='fieldset')[0].props.disabled,true);
+  assert.equal(f.calls.length,1);assert.equal(f.back(),true);assert.equal(f.tree.props.isSaving,true);
   reject(Error('Role ACK lost'));await pending;f.render();assert.match(f.api.saveStatus,/Role ACK lost/);assert.equal(f.api.draftPermissionActions.sales.messages.view_internal_messages,false);
   f.props.onUpdateCompanySettings=f.ack;f.render();await f.api.handleSavePermissions();f.render();assert.deepEqual(f.calls[1],f.calls[0]);assert.match(f.api.saveStatus,/Đã lưu/);
 });
@@ -107,7 +108,7 @@ test('actor change or revoked manage rights cannot receive a late save status or
 test('view-only legacy manager flag cannot grant editing; owner controls remain immutable and foreign/archived staff are excluded',async()=>{
   const f=fixture();f.props.canManageRolePermissions=false;f.props.canManageEmployeePermissionOverride=false;f.render();f.department('sales');
   assert.equal(f.api.canEditSelectedPermissionScope,false);f.action('messages','view_internal_messages');await f.api.handleSavePermissions();assert.equal(f.calls.length,0);
-  const options=nodes(f.tree,n=>n.type==='option').map(row=>row.props.value);assert.ok(options.includes('qa_sales'));assert.ok(!options.includes('foreign'));assert.ok(!options.includes('archived'));
+  const options=f.tree.props.employees.map(row=>row.id);assert.ok(options.includes('qa_sales'));assert.ok(!options.includes('foreign'));assert.ok(!options.includes('archived'));
   f.props.canManageRolePermissions=true;f.render();f.department('owner');f.api.setDepartmentPermissions('owner',false);f.render();assert.ok(Object.values(f.api.draftPermissions.owner).every(Boolean));
 });
 

@@ -11,7 +11,7 @@
   [data-mobile-template] .hd-asset-list-filters button { padding-inline: 9px; }
 
   [data-mobile-template] [data-asset-detail-screen] .hd-asset-overview-warning {
-    border-inline-start: 3px solid #e4a8a9;
+    border-inline-start: 3px solid rgb(var(--hd-line-rgb));
   }
   [data-mobile-template] [data-asset-detail-screen] .hd-asset-overview-fields dl { column-gap: 12px; }
 
@@ -23,16 +23,16 @@
   }
 
   [data-mobile-template] .hd-asset-maintenance-warning .hd-asset-maintenance-record {
-    border: 1px solid #efc8c5;
+    border: 1px solid rgb(var(--hd-line-rgb));
   }
   [data-mobile-template] .hd-asset-maintenance-schedule > div:nth-child(2) > div + div {
-    border-top: 1px solid #e9f0ec;
+    border-top: 1px solid rgb(var(--hd-line-rgb));
   }
 
   [data-mobile-template] [data-asset-inspection] > button.hd-asset-inspection-edit {
     border: 0;
     background: var(--template-banner) !important;
-    color: #fff !important;
+    color: rgb(var(--hd-surface-rgb)) !important;
   }
   [data-mobile-template] [data-asset-inspection] > button.hd-asset-inspection-edit svg {
     color: inherit !important;
@@ -56,12 +56,12 @@
   }
 
   [data-mobile-template] [data-settings-page]:is([data-settings-page="loyalty"], [data-settings-page="salary_advance"]) .hd-settings-save {
-    box-shadow: 0 -6px 0 2px #fff, 0 4px 0 2px #fff;
+    box-shadow: 0 -6px 0 2px rgb(var(--hd-surface-rgb)), 0 4px 0 2px rgb(var(--hd-surface-rgb));
   }
 
   [data-mobile-template] .hd-customer-care-list [data-care-rule] {
     gap: 8px;
-    border-color: #e4ede8;
+    border-color: rgb(var(--hd-line-rgb));
   }
 
   [data-mobile-template] [data-settings-page="warehouse"] .hd-settings-warehouse:has(> .hd-settings-warehouse-body) {
@@ -88,15 +88,15 @@
     box-shadow: none;
   }
   [data-mobile-template] [data-settings-page="data"] .hd-settings-reset-submit {
-    box-shadow: 0 -4px 0 1px #fff6f5;
+    box-shadow: 0 -4px 0 1px rgb(var(--hd-ink-rgb));
   }
 
   [data-mobile-template] .hd-profile-banner :is(h2, p),
   [data-mobile-template] .hd-profile-editor--personal .hd-profile-bank > strong {
-    color: #fff !important;
+    color: rgb(var(--hd-surface-rgb)) !important;
   }
   [data-mobile-template] .hd-profile-editor--personal > button[type="submit"] {
-    box-shadow: 0 -5px 0 2px #fff, 0 3px 0 2px #fff;
+    box-shadow: 0 -5px 0 2px rgb(var(--hd-surface-rgb)), 0 3px 0 2px rgb(var(--hd-surface-rgb));
   }
 
   [data-mobile-template] .hd-profile-editor--company:not([hidden]) {
@@ -116,7 +116,7 @@
     min-height: 44px;
   }
   [data-mobile-template] .hd-profile-salary-sheet .hd-template-field > :is(select, input):focus-visible {
-    outline: 2px solid #43865a;
+    outline: 2px solid rgb(var(--hd-primary-rgb));
     outline-offset: 1px;
   }
 }

@@ -1,14 +1,14 @@
 .hd-invoice-sheet {
-  --sheet-ink: #1b2b23;
-  --sheet-muted: #5c6a62;
-  --sheet-label: #39483f;
-  --sheet-line: #d6ded8;
-  --sheet-field: #f5f7f4;
-  --sheet-neutral: #f0f2ef;
-  --sheet-green: #1c482b;
-  --sheet-selected: #e7f0e8;
-  --sheet-amber-bg: #faf1e3;
-  --sheet-amber: #6a4019;
+  --sheet-ink: rgb(var(--hd-ink-rgb));
+  --sheet-muted: rgb(var(--hd-muted-rgb));
+  --sheet-label: rgb(var(--hd-primary-rgb));
+  --sheet-line: rgb(var(--hd-line-rgb));
+  --sheet-field: rgb(var(--hd-page-rgb));
+  --sheet-neutral: rgb(var(--hd-line-rgb));
+  --sheet-green: rgb(var(--hd-primary-rgb));
+  --sheet-selected: rgb(var(--hd-line-rgb));
+  --sheet-amber-bg: rgb(var(--hd-amber-bg-rgb));
+  --sheet-amber: rgb(var(--hd-red-rgb));
   position: fixed;
   inset: auto 0 0;
   width: min(100%, 440px);
@@ -20,12 +20,12 @@
   overscroll-behavior: contain;
   border: 0;
   border-radius: 24px 24px 0 0;
-  background: #fff;
+  background: rgb(var(--hd-surface-rgb));
   color: var(--sheet-ink);
   font: 400 13px/1.45 'Be Vietnam Pro', system-ui, sans-serif;
 }
 
-.hd-invoice-sheet::backdrop { background: rgb(21 42 30 / 48%); }
+.hd-invoice-sheet::backdrop { background: rgb(var(--hd-primary-rgb) / 48%); }
 .hd-invoice-sheet form::before {
   content: '';
   display: block;
@@ -33,7 +33,7 @@
   height: 4px;
   margin: 10px auto 16px;
   border-radius: 4px;
-  background: #d3dad4;
+  background: rgb(var(--hd-page-rgb));
 }
 .hd-invoice-sheet__header, .hd-invoice-sheet__fields, .hd-invoice-sheet__actions, .hd-invoice-sheet__error {
   margin-inline: clamp(14px, 5.13vw, 20px);
@@ -58,7 +58,7 @@
 }
 .hd-invoice-sheet[data-kind='return'] .hd-invoice-sheet__icon {
   background: var(--sheet-amber-bg);
-  color: #905020;
+  color: rgb(var(--hd-red-rgb));
 }
 .hd-invoice-sheet__close { border-radius: 50%; background: var(--sheet-neutral); color: var(--sheet-label); }
 .hd-invoice-sheet__heading h2 { margin: 0; font-size: 18px; line-height: 1.3; font-weight: 750; }
@@ -85,7 +85,7 @@
   color: var(--sheet-ink);
 }
 .hd-invoice-sheet__fields input:not([type='radio']) { padding: 0 14px; font-size: 16px; font-weight: 550; }
-.hd-invoice-sheet__fields input::placeholder { color: #89968c; opacity: 1; }
+.hd-invoice-sheet__fields input::placeholder { color: rgb(var(--hd-hint-rgb)); opacity: 1; }
 .hd-invoice-sheet__amount {
   display: flex;
   align-items: center;
@@ -128,7 +128,7 @@
   padding: 6px 14px;
   border: 1px solid var(--sheet-line);
   border-radius: 10px;
-  background: #fff;
+  background: rgb(var(--hd-surface-rgb));
   font-size: 13px;
   font-weight: 650;
   text-align: left;
@@ -172,7 +172,7 @@
   cursor: pointer;
 }
 .hd-invoice-sheet__statuses label + label { border-top: 1px solid var(--sheet-line); }
-.hd-invoice-sheet__statuses label:has(input:checked) { background: #f1f6f2; }
+.hd-invoice-sheet__statuses label:has(input:checked) { background: rgb(var(--hd-page-rgb)); }
 .hd-invoice-sheet__statuses input {
   display: grid;
   flex: 0 0 18px;
@@ -180,7 +180,7 @@
   height: 18px;
   margin: 0;
   appearance: none;
-  border: 2px solid #b5beb7;
+  border: 2px solid rgb(var(--hd-input-line-rgb));
   border-radius: 50%;
   place-items: center;
 }
@@ -218,7 +218,7 @@
   text-align: right;
   overflow-wrap: anywhere;
 }
-.hd-invoice-sheet__fee-preview div:nth-child(2) dd { color: #aa2e25; }
+.hd-invoice-sheet__fee-preview div:nth-child(2) dd { color: rgb(var(--hd-red-rgb)); }
 .hd-invoice-sheet__fee-preview div:last-child {
   margin-top: 7px;
   padding-top: 7px;
@@ -247,11 +247,11 @@
 .hd-invoice-sheet__actions .hd-invoice-sheet__remove {
   grid-column: 1 / -1;
   min-height: 36px;
-  background: #fbf1ee;
-  color: #9b2c24;
+  background: rgb(var(--hd-page-rgb));
+  color: rgb(var(--hd-red-rgb));
   font-size: 12px;
 }
-.hd-invoice-sheet__error { margin-block: 10px 0; color: #9b2c24; }
+.hd-invoice-sheet__error { margin-block: 10px 0; color: rgb(var(--hd-red-rgb)); }
 .hd-invoice-sheet button:not(:disabled) { cursor: pointer; }
 .hd-invoice-sheet button:disabled { opacity: .6; }
 .hd-invoice-sheet :is(button, input):focus-visible { outline: 2px solid var(--sheet-green); outline-offset: 2px; }

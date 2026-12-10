@@ -2,10 +2,10 @@
 .hd-directory-view,
 .hd-directory-filter-sheet {
   --hd-directory-font: 'Be Vietnam Pro', system-ui, sans-serif;
-  --hd-directory-ink: #14251c;
-  --hd-directory-muted: #5b6e62;
-  --hd-directory-green: #19783b;
-  --hd-directory-canvas: #eef4ef;
+  --hd-directory-ink: rgb(var(--hd-ink-rgb));
+  --hd-directory-muted: rgb(var(--hd-green-text-rgb));
+  --hd-directory-green: rgb(var(--hd-primary-rgb));
+  --hd-directory-canvas: rgb(var(--hd-page-rgb));
 }
 
 .hd-shell--staff[data-customer-directory-view] {
@@ -18,14 +18,14 @@
   padding: calc(9px + var(--hd-safe-top, 0px)) 16px 9px !important;
   border: 0;
   border-radius: 0 0 23px 23px;
-  background: radial-gradient(circle 143px at 95% 0, #ffffff13 99%, transparent 100%),
-    linear-gradient(125deg, #0c3422 0%, #105330 55%, #19783b) !important;
+  background: radial-gradient(circle 143px at 95% 0, rgb(var(--hd-surface-rgb) / 0.0745) 99%, transparent 100%),
+    linear-gradient(125deg, rgb(var(--hd-primary-rgb)) 0%, rgb(var(--hd-primary-rgb)) 55%, rgb(var(--hd-primary-rgb))) !important;
   box-shadow: none !important;
 }
 
 .hd-shell--staff.hd-app-shell[data-customer-directory-view] > .hd-app-header .hd-header-title {
   font: 700 20px/28px var(--hd-directory-font);
-  color: #fff;
+  color: rgb(var(--hd-surface-rgb));
 }
 
 .hd-shell--staff[data-customer-directory-view] > .hd-app-header :is(button[aria-label="Quay lại"], button[aria-label="Tìm kiếm"], button[aria-label="Bộ lọc"]) {
@@ -34,10 +34,10 @@
   height: 44px;
   flex: none;
   place-items: center;
-  border: 1px solid #ffffff36;
+  border: 1px solid rgb(var(--hd-surface-rgb) / 0.2118);
   border-radius: 50%;
-  background: #ffffff13;
-  color: #fff;
+  background: rgb(var(--hd-surface-rgb) / 0.0745);
+  color: rgb(var(--hd-surface-rgb));
 }
 
 .hd-shell--staff[data-customer-directory-view] > .hd-app-header .hd-header-actions {
@@ -64,7 +64,7 @@
   margin: 0;
   border: 0;
   border-radius: 15px;
-  background: #e2eae3;
+  background: rgb(var(--hd-page-rgb));
 }
 
 .hd-directory-view .hd-customer-directory-tabs > button {
@@ -72,14 +72,14 @@
   padding-inline: 5px;
   border: 0;
   border-radius: 12px;
-  color: #36483f;
+  color: rgb(var(--hd-ink-rgb));
   font: 600 14px/20px var(--hd-directory-font);
 }
 
 .hd-directory-view .hd-customer-directory-tabs > button[aria-selected="true"] {
-  background: #fff;
+  background: rgb(var(--hd-surface-rgb));
   color: var(--hd-directory-green);
-  box-shadow: 0 2px 6px #162f1f1e;
+  box-shadow: 0 2px 6px rgb(var(--hd-ink-rgb) / 0.1176);
 }
 
 .hd-shell--staff[data-customer-directory-view] .hd-app-header .hd-header-context {
@@ -93,9 +93,9 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   min-width: 0;
   padding: 3px;
-  border: 1px solid #ffffff30;
+  border: 1px solid rgb(var(--hd-surface-rgb) / 0.1882);
   border-radius: 14px;
-  background: #ffffff14;
+  background: rgb(var(--hd-surface-rgb) / 0.0784);
 }
 
 .hd-shell--staff[data-customer-directory-view] .hd-app-header .hd-directory-header-tabs > button[role="tab"] {
@@ -105,15 +105,15 @@
   border: 0;
   border-radius: 10px;
   background: transparent !important;
-  color: #fff !important;
+  color: rgb(var(--hd-surface-rgb)) !important;
   font: 600 14px/18px var(--hd-directory-font);
   white-space: nowrap;
 }
 
 .hd-shell--staff[data-customer-directory-view] .hd-app-header .hd-directory-header-tabs > button[aria-selected="true"] {
-  background: #fff !important;
-  color: #17663a !important;
-  box-shadow: 0 2px 5px #12291a38;
+  background: rgb(var(--hd-surface-rgb)) !important;
+  color: rgb(var(--hd-green-text-rgb)) !important;
+  box-shadow: 0 2px 5px rgb(var(--hd-ink-rgb) / 0.2196);
 }
 
 .hd-directory-state {
@@ -139,7 +139,7 @@
   margin-top: 8px;
   padding-inline: 14px;
   border-radius: 17px;
-  background: #fff;
+  background: rgb(var(--hd-surface-rgb));
 }
 
 .hd-directory-row {
@@ -153,8 +153,8 @@
   padding-block: 11px;
 }
 
-.hd-directory-row + .hd-directory-row { border-top: 1px solid #e8eee9; }
-.hd-directory-row:hover { background: #f8fbf8; }
+.hd-directory-row + .hd-directory-row { border-top: 1px solid rgb(var(--hd-line-rgb)); }
+.hd-directory-row:hover { background: rgb(var(--hd-page-rgb)); }
 
 .hd-directory-row__identity {
   grid-column: 1;
@@ -200,14 +200,14 @@
   font-size: 11px;
 }
 
-.hd-directory-row__balance.is-in-debt { color: #b52231; }
+.hd-directory-row__balance.is-in-debt { color: rgb(var(--hd-red-rgb)); }
 
 .hd-ds-filter-sheet-layer.hd-directory-filter-layer {
   inset: var(--hd-modal-viewport-top, 0px) 0 auto;
   height: var(--hd-modal-viewport-height, 100dvh);
   padding: 0;
   align-items: flex-end;
-  background: #10291b72;
+  background: rgb(var(--hd-primary-rgb) / 0.4471);
 }
 
 .hd-ds-filter-sheet.hd-directory-filter-sheet {
@@ -227,7 +227,7 @@
   height: 4px;
   margin-top: 10px;
   border-radius: 9px;
-  background: #d4ddd6;
+  background: rgb(var(--hd-page-rgb));
   content: '';
 }
 
@@ -240,7 +240,7 @@
 .hd-directory-filter-sheet .hd-ds-filter-sheet__header h2 { font: 700 16px/24px var(--hd-directory-font); }
 .hd-directory-filter-reset {
   min-height: 40px;
-  color: #b52231;
+  color: rgb(var(--hd-red-rgb));
   font: 700 14px/20px var(--hd-directory-font);
 }
 
@@ -257,17 +257,17 @@
 .hd-directory-filter-sheet .hd-customer-filter-chip {
   min-height: 40px;
   padding: 7px 13px;
-  border: 1px solid #dadee0;
+  border: 1px solid rgb(var(--hd-line-rgb));
   border-radius: 13px;
-  background: #fff;
+  background: rgb(var(--hd-surface-rgb));
   color: var(--hd-directory-ink);
   font: 700 14px/20px var(--hd-directory-font);
 }
 
 .hd-directory-filter-sheet .hd-customer-filter-chip[aria-pressed="true"] {
   border-color: var(--hd-directory-green);
-  background: #eff7f1;
-  color: #17663a;
+  background: rgb(var(--hd-page-rgb));
+  color: rgb(var(--hd-green-text-rgb));
   box-shadow: inset 0 0 0 1px var(--hd-directory-green);
 }
 
@@ -288,7 +288,7 @@
   max-width: 100%;
   margin-top: 6px;
   padding: 6px;
-  border: 1px solid #dadee0;
+  border: 1px solid rgb(var(--hd-input-line-rgb));
   border-radius: 8px;
 }
 
@@ -300,8 +300,8 @@
 .hd-directory-filter-done {
   min-height: 52px;
   border-radius: 15px;
-  background: #19783b;
-  color: #fff;
+  background: rgb(var(--hd-primary-rgb));
+  color: rgb(var(--hd-surface-rgb));
   font: 700 15px/20px var(--hd-directory-font);
 }
 

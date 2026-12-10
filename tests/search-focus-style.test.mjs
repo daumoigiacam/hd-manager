@@ -37,8 +37,8 @@ for (const requiredRule of [
   'outline: none !important',
   'box-shadow: none !important',
   'transition: none !important',
-  '--tw-ring-offset-shadow: 0 0 #0000 !important',
-  '--tw-ring-shadow: 0 0 #0000 !important',
+  '--tw-ring-offset-shadow: 0 0 transparent !important',
+  '--tw-ring-shadow: 0 0 transparent !important',
   ':has(> input[data-hd-search-input="true"]):focus-within',
 ]) {
   assert(foundation.includes(requiredRule), `Missing shared search focus rule: ${requiredRule}`);

@@ -17,7 +17,7 @@ import WorkingHome from '../../layout/WorkingHome.jsx';
 import RevenueDetail from './RevenueDetail.jsx';
 import { getOperatingExpenseItems } from './reportViewModel.js';
 
-const SEGMENT_COLORS = ['#2f7af4', '#18b979', '#f5ad34', '#9963e8', '#f06278', '#5bb7dd'];
+const SEGMENT_COLORS = ['var(--hd-blue)', 'var(--hd-green-text)', 'var(--hd-amber)', 'var(--hd-primary)', 'var(--hd-red)', 'var(--hd-hint)'];
 const routeTitles = { report: 'Báo cáo chi tiết', products: 'Sản phẩm', product: 'Chi tiết sản phẩm', employee: 'Doanh thu nhân viên', customer: 'Doanh thu khách hàng' };
 const iconByMetric = { revenue: BarChart3, profit: TrendingUp, expense: Wallet, receivables: CircleDollarSign };
 

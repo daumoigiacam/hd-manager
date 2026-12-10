@@ -5,7 +5,6 @@ import {createRequire} from 'node:module';
 import {parse} from '@babel/parser';
 import {transformSync} from 'esbuild';
 import React from 'react';
-import {ArrowDown as BankIncoming} from 'lucide-react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {BANK_PRIMARY_COLLECTIONS,getBankWorkspaceReadCollections} from '../src/services/bankWorkspaceReadPlan.js';
 import {isBankTransactionIgnored,sortBankTransactionsByTransactionDate} from '../src/utils/bankTransactionView.js';
@@ -44,7 +43,7 @@ const env={React,useMemo:React.useMemo,useState:React.useState,useEffect:React.u
  sortBankTransactionsByTransactionDate,getPaymentDateKey:r=>r.date,getPaymentDateSource:r=>r.date,
  parseLooseMoneyValue:Number,formatCurrency:String,formatDateLabel:String,formatDateTimeLabel:String,
  resolveBankTransactionAmount:r=>r.amount,resolveBankTransactionContent:r=>r.content,resolveBankTransactionDate:r=>r.date,
- getCustomerDisplayName:r=>r?.name||'',getBankOptionLabel:String,ChevronLeft:()=>null,BankIncoming};
+ getCustomerDisplayName:r=>r?.name||'',getBankOptionLabel:String,ChevronLeft:()=>null};
 function fixture(props={}){
  const slots=[];let index=0,tree;
  const state=initial=>{const slot=index++;if(!(slot in slots))slots[slot]=typeof initial==='function'?initial():initial;
@@ -98,11 +97,20 @@ test('all 100 transaction records remain sorted and reachable through the actual
   f.page('Trang giao dịch ngân hàng').setPage(page);const html=f.render(),pagination=f.page('Trang giao dịch ngân hàng');
   assert.equal(pagination.page,page);assert.equal(pagination.pageCount,7);assert.equal(pagination.items.length,page<6?15:10);
   for(const row of pagination.items)assert(html.includes(row.content));
-  assert.equal((html.match(/ENTRY_\d{3}/g)||[]).length,pagination.items.length);
+  const summaries=html.match(/<summary class="st-tx-summary">.*?<\/summary>/g)||[];
+  assert.equal(summaries.length,pagination.items.length);
+  assert.deepEqual(summaries.map(row=>row.match(/ENTRY_\d{3}/)?.[0]),pagination.items.map(row=>row.content));
   seen.push(...pagination.items.map(row=>row.id));
  }
  assert.deepEqual(seen,Array.from({length:100},(_,n)=>'bank'+(99-n)));
  assert.equal(new Set(seen).size,100);assert.equal(JSON.stringify(bankTransactions),original);
+});
+
+test('transactions render closed with a summary and retain the full transaction details',()=>{
+ const bankTransactions=[{id:'sample',amount:480000,content:'Nội dung chuyển khoản dài của khách',date:'2026-11-16',bankName:'Sacombank',status:'matched'}];
+ const html=render({bankTransactions,transactionDataAvailable:true});
+ assert.match(html,/<details class="st-tx"><summary class="st-tx-summary">.*?\+480000 đ.*?Đã đối soát<\/span><\/summary>/);
+ assert.match(html,/<div class="st-tx-details"><p>Nội dung chuyển khoản dài của khách<\/p><p class="st-tx-meta">2026-11-16 · Sacombank<\/p>/);
 });
 
 test('source type cannot hide an official transfer receipt; today total is 49000 + 10000 + 20000 and matched codes render',()=>{

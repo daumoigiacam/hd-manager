@@ -4,9 +4,9 @@
 
 @media (max-width: 767px) {
   .hd-shell--auth.hd-auth-layout {
-    background: radial-gradient(circle 134px at calc(100% - 34px) 67px, #ffffff17 99%, transparent),
-      radial-gradient(circle 112px at 12px 210px, #ffffff12 99%, transparent),
-      linear-gradient(148deg, #16803f, #0d5d33 62%, #104828);
+    background: radial-gradient(circle 134px at calc(100% - 34px) 67px, rgb(var(--hd-surface-rgb) / 0.0902) 99%, transparent),
+      radial-gradient(circle 112px at 12px 210px, rgb(var(--hd-surface-rgb) / 0.0706) 99%, transparent),
+      linear-gradient(148deg, rgb(var(--hd-primary-rgb)), rgb(var(--hd-primary-rgb)) 62%, rgb(var(--hd-primary-rgb)));
   }
 
   .hd-auth-layout .hd-auth-intro {
@@ -116,8 +116,8 @@
   .hd-shell--auth.hd-auth-layout .hd-auth-sheet button.hd-auth-recovery-primary:not(:disabled) {
     min-height: 50px;
     background: var(--template-banner) !important;
-    color: #fff !important;
-    box-shadow: 0 6px 12px #14653a26;
+    color: rgb(var(--hd-surface-rgb)) !important;
+    box-shadow: 0 6px 12px rgb(var(--hd-ink-rgb) / 0.149);
     font-size: 14px;
   }
 
@@ -132,14 +132,14 @@
 
   .hd-pdf-role-scope > select {
     min-width: 0;
-    color: #fff;
-    background-color: #ffffff18;
-    border: 1px solid #ffffff34;
+    color: rgb(var(--hd-surface-rgb));
+    background-color: rgb(var(--hd-surface-rgb) / 0.0941);
+    border: 1px solid rgb(var(--hd-surface-rgb) / 0.2039);
   }
 
   .hd-pdf-role-scope > select > option {
-    color: var(--template-ink, #0f172a);
-    background: var(--template-paper, #fff);
+    color: var(--template-ink, rgb(var(--hd-ink-rgb)));
+    background: var(--template-paper, rgb(var(--hd-surface-rgb)));
   }
 
   .hd-pdf-role-scope .hd-role-scope-meter {
@@ -155,16 +155,16 @@
     appearance: none;
     width: 100%;
     height: 5px;
-    color: #e3ffeb;
+    color: rgb(var(--hd-muted-rgb));
     border: 0;
     border-radius: 999px;
-    background: #ffffff35;
+    background: rgb(var(--hd-surface-rgb) / 0.2078);
     overflow: hidden;
   }
 
-  .hd-role-scope-meter > progress::-webkit-progress-bar { background: #ffffff35; }
-  .hd-role-scope-meter > progress::-webkit-progress-value { background: #e3ffeb; border-radius: 999px; }
-  .hd-role-scope-meter > progress::-moz-progress-bar { background: #e3ffeb; border-radius: 999px; }
+  .hd-role-scope-meter > progress::-webkit-progress-bar { background: rgb(var(--hd-surface-rgb) / 0.2078); }
+  .hd-role-scope-meter > progress::-webkit-progress-value { background: rgb(var(--hd-page-rgb)); border-radius: 999px; }
+  .hd-role-scope-meter > progress::-moz-progress-bar { background: rgb(var(--hd-page-rgb)); border-radius: 999px; }
   .hd-role-scope-meter > p { line-height: 1.3; }
 
   .hd-role-editor .hd-role-scope-actions { gap: 6px; }
@@ -201,25 +201,25 @@
     width: 29px;
     aspect-ratio: 1;
     border-radius: 9px;
-    color: #477ba1;
-    background: radial-gradient(circle, currentColor 24%, transparent 27%), #e9f2fc;
+    color: rgb(var(--hd-primary-rgb));
+    background: radial-gradient(circle, currentColor 24%, transparent 27%), rgb(var(--hd-page-rgb));
   }
 
   [data-role-group="sales"] .hd-role-group-heading::before,
   [data-role-group="people"] .hd-role-group-heading::before {
-    color: #368865;
-    background-color: #ebf6ee;
+    color: rgb(var(--hd-green-text-rgb));
+    background-color: rgb(var(--hd-line-rgb));
   }
 
   [data-role-group="warehouse"] .hd-role-group-heading::before,
   [data-role-group="finance"] .hd-role-group-heading::before {
-    color: #a8712c;
-    background-color: #fff5dc;
+    color: rgb(var(--hd-red-rgb));
+    background-color: rgb(var(--hd-amber-bg-rgb));
   }
 
   [data-role-group="system"] .hd-role-group-heading::before {
-    color: #986884;
-    background-color: #f9edf5;
+    color: rgb(var(--hd-muted-rgb));
+    background-color: rgb(var(--hd-line-rgb));
   }
 
   .hd-role-group-heading > div > h4 { font-size: 13px; line-height: 1.3; }
@@ -241,7 +241,7 @@
 
   .hd-shell--staff[data-mobile-template] .hd-role-editor [data-role-module][data-role-sensitive] {
     border-radius: 10px;
-    background: color-mix(in srgb, #fdbab8 16%, var(--template-paper));
+    background: color-mix(in srgb, rgb(var(--hd-page-rgb)) 16%, var(--template-paper));
   }
 
   .hd-role-editor [data-role-module] h5 { font-size: 13px; line-height: 1.3; }
@@ -262,12 +262,12 @@
     position: absolute;
     inset: 7px 0;
     border-radius: 999px;
-    background: #dce5df;
+    background: rgb(var(--hd-page-rgb));
     content: "";
   }
 
   .hd-shell--staff[data-mobile-template] .hd-role-editor [data-role-module] > div:first-child > button[aria-pressed="true"]::after {
-    background: #1b7546;
+    background: rgb(var(--hd-primary-rgb));
   }
 
   .hd-shell--staff[data-mobile-template] .hd-role-editor [data-role-module] > div:first-child > button[aria-pressed]::before {

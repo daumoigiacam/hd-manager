@@ -8,10 +8,10 @@
     block-size: 44px;
     padding: 0;
     margin-block-end: 5px;
-    border: 1px solid #ffffff35;
+    border: 1px solid rgb(var(--hd-surface-rgb) / 0.2078);
     border-radius: 50%;
     color: white;
-    background: #ffffff20;
+    background: rgb(var(--hd-surface-rgb) / 0.1255);
   }
 
   .hd-auth-intro:has(.hd-auth-heading-back) > .hd-login-brand-logo { display: none; }
@@ -30,18 +30,18 @@
   }
 
   .hd-auth-layout .hd-auth-sheet .hd-auth-account-links {
-    border-top: 1px solid #edf3ee;
+    border-top: 1px solid rgb(var(--hd-line-rgb));
     margin-block-start: 12px;
     padding-block-start: 2px;
   }
 
   .hd-auth-layout .hd-auth-sheet input[type="email"]:not([readonly])::placeholder {
-    color: #587265;
+    color: rgb(var(--hd-hint-rgb));
   }
 
   .hd-auth-layout[data-auth-screen="recover"] .hd-auth-recovery-card {
     padding: 10px;
-    border: 1px solid #dfebe3;
+    border: 1px solid rgb(var(--hd-line-rgb));
     border-radius: 15px;
   }
 
@@ -56,9 +56,9 @@
     justify-self: start;
     min-height: 44px;
     border-radius: 12px;
-    border-color: #dcebe0;
-    background: #eef7f0;
-    color: #17643d;
+    border-color: rgb(var(--hd-line-rgb));
+    background: rgb(var(--hd-page-rgb));
+    color: rgb(var(--hd-green-text-rgb));
   }
 
   [data-mobile-template] .hd-debt-detail-share > .hd-debt-share-trigger > .hd-debt-share-trigger-label {
@@ -75,17 +75,17 @@
     bottom: 0;
     z-index: 2;
     padding-block: 8px;
-    background: var(--template-paper, #fff);
+    background: var(--template-paper, rgb(var(--hd-surface-rgb)));
   }
 
   [data-mobile-template] .hd-chat-toolbar--payment .hd-chat-toolbar-identity > strong {
-    color: #fff;
+    color: rgb(var(--hd-surface-rgb));
     font-size: 15px;
   }
 
   [data-mobile-template] .hd-chat-payment-card .hd-chat-payment-facts {
-    border-top-color: #e3ede5;
-    border-bottom: 1px solid #e3ede5;
+    border-top-color: rgb(var(--hd-line-rgb));
+    border-bottom: 1px solid rgb(var(--hd-line-rgb));
   }
 
   [data-mobile-template] .hd-attendance-roster-card .hd-attendance-roster-times:not(:empty) > div {
@@ -95,7 +95,7 @@
     column-gap: 4px;
     padding: 5px 6px;
     border: 0;
-    background: #f3f8f4;
+    background: rgb(var(--hd-page-rgb));
   }
 
   [data-mobile-template] .hd-attendance-roster-card .hd-attendance-roster-times > div > p {
@@ -121,19 +121,19 @@
   [data-mobile-template] .hd-quote-fields > .hd-quote-actions {
     margin-block-start: 0;
     padding-block: 7px;
-    border-top: 1px solid #dfece2;
+    border-top: 1px solid rgb(var(--hd-line-rgb));
   }
 
   [data-mobile-template] .hd-quote-fields > .hd-quote-actions > button:first-child:disabled {
-    color: #597464;
-    background: #f0f6f0;
+    color: rgb(var(--hd-green-text-rgb));
+    background: rgb(var(--hd-page-rgb));
     box-shadow: none;
     opacity: 1;
   }
 
   [data-mobile-template] .hd-quote-fields > .hd-quote-actions > button:last-child:disabled {
-    color: #3b6950;
-    background: #dcf0e2;
+    color: rgb(var(--hd-green-text-rgb));
+    background: rgb(var(--hd-page-rgb));
     box-shadow: none;
     opacity: 1;
   }
@@ -150,7 +150,7 @@
 
   [data-mobile-template] [data-payroll-screen] .hd-payroll-tabs {
     gap: 4px;
-    border-color: #e0ece3;
+    border-color: rgb(var(--hd-line-rgb));
   }
 
   [data-mobile-template] .hd-catalog-category-chips > button {

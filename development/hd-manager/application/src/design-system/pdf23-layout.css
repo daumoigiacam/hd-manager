@@ -6,7 +6,7 @@
 .hd-role-group-heading::-webkit-details-marker { display: none; }
 
 .hd-role-group-chevron {
-  color: #557163;
+  color: rgb(var(--hd-green-text-rgb));
   transition: transform 150ms ease;
 }
 
@@ -33,14 +33,14 @@
   }
 
   .hd-role-groups .hd-role-group-heading:focus-visible {
-    outline: 2px solid #16774a;
+    outline: 2px solid rgb(var(--hd-primary-rgb));
     outline-offset: 1px;
   }
 
-  .hd-role-groups .hd-role-group-card[open] > .hd-role-group-heading { background: #e9f5ed; }
-  .hd-role-group-card[data-role-group="system"][open] > .hd-role-group-heading { background: #fff1f1; }
+  .hd-role-groups .hd-role-group-card[open] > .hd-role-group-heading { background: rgb(var(--hd-page-rgb)); }
+  .hd-role-group-card[data-role-group="system"][open] > .hd-role-group-heading { background: rgb(var(--hd-page-rgb)); }
 
-  .hd-role-group-card[open] [data-role-sensitive="true"] h5 { color: #884254; }
+  .hd-role-group-card[open] [data-role-sensitive="true"] h5 { color: rgb(var(--hd-red-rgb)); }
 
   .hd-auth-layout .hd-auth-intro .hd-login-brand-logo {
     inline-size: 46px;
@@ -59,7 +59,7 @@
 
   .hd-auth-layout .hd-auth-sheet .hd-auth-choices {
     gap: 4px;
-    border: 1px solid #dfece3;
+    border: 1px solid rgb(var(--hd-line-rgb));
   }
 
   .hd-auth-layout .hd-auth-sheet .hd-auth-choices > button {
@@ -69,7 +69,7 @@
 
   .hd-auth-layout .hd-auth-sheet .hd-auth-choices > button[aria-pressed="true"] {
     background: white;
-    box-shadow: 0 1px 3px #2344361a;
+    box-shadow: 0 1px 3px rgb(var(--hd-ink-rgb) / 0.102);
   }
 
   .hd-auth-layout[data-auth-screen="recover"] .hd-auth-sheet .hd-auth-recovery-card {
@@ -90,9 +90,9 @@
     width: min(100%, 310px);
     gap: 7px 9px;
     padding: 13px;
-    border-color: #dcebe0;
+    border-color: rgb(var(--hd-line-rgb));
     border-radius: 16px;
-    background: #fff;
+    background: rgb(var(--hd-surface-rgb));
   }
 
   [data-mobile-template] .hd-chat-payment-card > strong {
@@ -105,8 +105,8 @@
     min-block-size: 40px;
     justify-content: center;
     border-radius: 11px;
-    background: #e5f3e9;
-    color: #1c613c;
+    background: rgb(var(--hd-page-rgb));
+    color: rgb(var(--hd-green-text-rgb));
   }
 
   [data-mobile-template] .hd-debt-customer-overview .hd-debt-customer-identity > button {
@@ -149,7 +149,7 @@
 
   .hd-order-request-modal-panel[data-manual-order-step="review"] .hd-order-request-confirm-customer {
     padding: 7px 9px;
-    border: 1px solid #e0eee3;
+    border: 1px solid rgb(var(--hd-line-rgb));
     border-radius: 13px;
   }
 

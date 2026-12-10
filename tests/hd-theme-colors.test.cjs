@@ -1,6 +1,7 @@
 
 const assert = require('node:assert/strict');
 const path = require('node:path');
+const fs = require('node:fs');
 const { test } = require('node:test');
 const postcss = require('postcss');
 const themeColors = require('../development/hd-manager/application/scripts/helpers/hd-theme-colors.cjs');
@@ -46,4 +47,21 @@ test('artwork URLs, bank brands and print colors pass through unchanged', async 
     @media print { .invoice { color: #123456; } }
   `;
   assert.equal(await compile(source), source);
+});
+
+test('authored application styles reference the shared palette', () => {
+  const source = path.dirname(from);
+  const files = fs.readdirSync(source, { recursive: true }).filter(file =>
+    file.endsWith('.css') && path.basename(file) !== 'hd-theme.css');
+  const hardcoded = [];
+  for (const file of files) {
+    const root = postcss.parse(fs.readFileSync(path.join(source, file), 'utf8'));
+    root.walkDecls(decl => {
+      const value = decl.value.replace(/url\([^)]+\)/gi, '');
+      if (/#[\da-f]{3,8}\b|\b(?:rgb|rgba|hsl|hsla)\(\s*\d/i.test(value)) {
+        hardcoded.push(file + ':' + decl.source.start.line);
+      }
+    });
+  }
+  assert.deepEqual(hardcoded, []);
 });

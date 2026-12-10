@@ -1,6 +1,8 @@
 import CustomerDirectoryTabs from './features/customers/CustomerDirectoryTabs.jsx';
 import './features/settings/settings-reference.css';
-import { ArrowDown as BankIncoming } from 'lucide-react';
+import './features/service-billing/service-billing.css';
+import { createServiceBillingRequest } from './features/service-billing/serviceBillingClient.js';
+import RolePermissionLayout, { roleActionLabel } from './features/roles/RolePermissionLayout.jsx';
 import { SlidersHorizontal, Upload } from 'lucide-react';
 import {deliverShareFiles} from './utils/shareDelivery.js';
 import { drawRoundedRect, wrapCanvasText } from './utils/canvasDrawing.js';
@@ -531,7 +533,7 @@ import {
 // --- FIREBASE CLOUD SETUP ---
 
 import { getFirebaseEmulatorConfig } from './config/firebase-endpoints.js';
-import { setPersistence, signInWithCustomToken, signOut, onAuthStateChanged } from "firebase/auth";
+import { setPersistence, signInWithCustomToken, signOut, onAuthStateChanged, onIdTokenChanged } from "firebase/auth";
 import { collection, doc, getDoc as firebaseGetDoc, getDocFromServer as firebaseGetDocFromServer, getDocs as firebaseGetDocs, getDocsFromServer as firebaseGetDocsFromServer, setDoc as firebaseSetDoc, deleteDoc as firebaseDeleteDoc, runTransaction as firebaseRunTransaction, serverTimestamp, increment, onSnapshot as firebaseOnSnapshot, query as firebaseQuery, queryEqual as firebaseQueryEqual, where as firebaseWhere, orderBy as firebaseOrderBy, limit as firebaseLimit } from "firebase/firestore";
 import {
   getRealtimeDataChangeCount,
@@ -7460,7 +7462,6 @@ const showSystemNotificationForItem = async (item = {}) => {
           title,
           body,
           smallIcon: 'ic_stat_hd_manager',
-          iconColor: '#0B5ED7',
           schedule: { at: new Date(Date.now() + 250) },
           extra: {
             notificationId: item.id || '',
@@ -9922,7 +9923,7 @@ Hãy trả lời ngắn gọn, hữu ích, đúng nghiệp vụ, ưu tiên hư�
       {isOpen && (
         <div className="fixed inset-0 bg-black/50 z-[60] flex items-end sm:items-center justify-center p-0 sm:p-4 backdrop-blur-sm">
           <div className="bg-gray-50 w-full h-[85vh] sm:h-[600px] sm:max-w-md sm:rounded-2xl rounded-t-3xl shadow-2xl flex flex-col animate-in slide-in-from-bottom-full duration-300 overflow-hidden border border-gray-200" role="dialog" aria-modal="true" aria-label="Trợ lý AI">
-            <div className={`${reportTheme ? 'bg-[#2563eb]' : 'bg-gradient-to-r from-emerald-600 to-emerald-500'} text-white p-4 flex justify-between items-center shrink-0 shadow-sm`}>
+            <div className={`${reportTheme ? 'bg-[var(--hd-primary)]' : 'bg-gradient-to-r from-emerald-600 to-emerald-500'} text-white p-4 flex justify-between items-center shrink-0 shadow-sm`}>
               <div className="flex items-center gap-3">
                 <div className="bg-white/20 p-2 rounded-full shadow-inner"><Bot size={22} /></div>
                 <div>
@@ -21971,7 +21972,7 @@ function ApplicationView({offlineWorkspace,initialWorkspaceTab,initialWorkspaceI
   if (isFirebaseLoading || isVpsSessionLoading) return <div className="flex h-screen items-center justify-center bg-gray-50"><p className="text-emerald-600 font-medium flex items-center animate-pulse"><CalendarDays className="mr-2 animate-spin"/> Đang kết nối dữ liệu...</p></div>;
 
   if (!isVpsStagingMode && firebaseUser && currentUser && biometricUnlockState !== 'unlocked') {
-    return <React.Suspense fallback={<main className="min-h-screen bg-[#e9eee9]" aria-busy="true" />}>
+    return <React.Suspense fallback={<main className="min-h-screen bg-[var(--hd-page)]" aria-busy="true" />}>
       <LazyPinUnlock checking={biometricUnlockState === 'pending'} onBiometric={() => setBiometricUnlockState('pending')}
         onLogout={handleLogout} onVerify={async pin => {
           const owner = auth.currentUser;
@@ -21986,7 +21987,7 @@ function ApplicationView({offlineWorkspace,initialWorkspaceTab,initialWorkspaceI
 
   if (!isVpsStagingMode && !firebaseUser && currentUser) {
     return (
-      <div className="min-h-screen bg-[#f4f6f8] flex items-center justify-center p-6">
+      <div className="min-h-screen bg-[var(--hd-page)] flex items-center justify-center p-6">
         <div className="w-full max-w-md bg-white rounded-3xl shadow-xl p-6 text-center border border-emerald-100">
           <div className="w-14 h-14 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto mb-4">
             <Loader2 size={24} className="animate-spin" />
@@ -22036,7 +22037,7 @@ function ApplicationView({offlineWorkspace,initialWorkspaceTab,initialWorkspaceI
   if (isSessionRecovering && (isFirebaseLoading || isVpsSessionLoading)) {
     return (
       <>
-        <div className="min-h-screen bg-[#f4f6f8] flex items-center justify-center p-6">
+        <div className="min-h-screen bg-[var(--hd-page)] flex items-center justify-center p-6">
           <div className="w-full max-w-md bg-white rounded-3xl shadow-xl p-6 text-center border border-gray-100">
             <div className="w-14 h-14 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto mb-4">
               <Loader2 size={24} className="animate-spin" />
@@ -22052,7 +22053,7 @@ function ApplicationView({offlineWorkspace,initialWorkspaceTab,initialWorkspaceI
   if (isSessionInvalid) {
     return (
       <>
-        <div className="min-h-screen bg-[#f4f6f8] flex items-center justify-center p-6">
+        <div className="min-h-screen bg-[var(--hd-page)] flex items-center justify-center p-6">
           <div className="w-full max-w-md bg-white rounded-3xl shadow-xl p-6 text-center border border-amber-100">
             <div className="w-14 h-14 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center mx-auto mb-4">
               <AlertCircle size={24} />
@@ -22813,7 +22814,7 @@ function MainAppView({
       canRoleAction('settings', 'manage_payment_qr')
     )) || canRoleAction('payroll', 'configure_salary_advance_limit'),
     role_permissions: canAccess('role_permissions'),
-    billing: canAccess('billing'),
+    billing: isOwnerAccount || (hasRoleModuleAccess('billing') && canRoleAction('billing', 'view_billing')),
     messages: canAccess('messages')
   }), [isOwnerAccount, isSuperAdmin, rolePermissionActions, rolePermissionKey, rolePermissions,localWorkflowRoutes,currentCompany?.employeeReviewsEnabled]);
 
@@ -24213,8 +24214,36 @@ function MainAppView({
   );
 
 
+  const [platformAdminUid, setPlatformAdminUid] = useState('');
+  const [accountAdminOpen, setAccountAdminOpen] = useState(false);
+  useEffect(() => {
+    if (!auth || !isFirebaseConfigured) return undefined;
+    let generation = 0;
+    const unsubscribe = onIdTokenChanged(auth, user => {
+      const stamp = ++generation;
+      if (!user || user.isAnonymous) {setPlatformAdminUid('');return;}
+      user.getIdTokenResult().then(result => {
+        if (stamp === generation) setPlatformAdminUid(result.claims.platformAdmin === true ? user.uid : '');
+      }).catch(() => {if(stamp===generation)setPlatformAdminUid('');});
+    });
+    return () => { generation += 1; unsubscribe(); };
+  }, [currentReadOwnerKey]);
+  const canOpenAccountAdmin = Boolean(platformAdminUid && auth?.currentUser?.uid === platformAdminUid);
+  const requestServiceBilling = useMemo(() => createServiceBillingRequest(() => auth?.currentUser?.getIdToken()), []);
+  const showServiceBillingFrame = activeTab === 'billing' && tabPermissions.billing;
+  const serviceNav = {
+    home: () => {setAccountAdminOpen(false);setActiveTab('home');},
+    settings: () => {setAccountAdminOpen(false);setActiveTab('settings');},
+    report: tabPermissions.executive_dashboard ? () => {setAccountAdminOpen(false);onHomeReportRequested?.();setActiveTab('executive_dashboard');} : undefined,
+  };
+
+  const showRolePermissionFrame = activeTab === 'role_permissions' && canAccess('role_permissions') && (
+    canRoleAction('role_permissions', 'view_role_permissions') || canRoleAction('role_permissions', 'manage_role_permissions') ||
+    canRoleAction('role_permissions', 'manage_employee_permission_override')
+  );
+
   const renderHeader = () => {
-    if (activeTab === 'home' || activeTab === 'messages' || activeTab === 'executive_dashboard') return null;
+    if (showServiceBillingFrame || showRolePermissionFrame || activeTab === 'home' || activeTab === 'messages' || activeTab === 'executive_dashboard') return null;
     if (activeTab === 'settings' || activeTab === 'bank_payments') {
       const isBank = activeTab === 'bank_payments';
       return <HDHeader className="hd-app-header settings-ref-header shrink-0">
@@ -24294,7 +24323,7 @@ function MainAppView({
         <div className="flex min-h-10 items-center gap-2.5">
           <button type="button" onClick={handleGoBack} aria-label="Quay lại" className="pr-header-back shrink-0"><ChevronLeft size={20} /></button>
           {showPayrollAvatar && <span aria-hidden="true" className="pr-avatar">{selected.name?.trim().split(/\s+/).slice(-2).map(part => part.charAt(0)).join('').toUpperCase()}</span>}
-          <div className="min-w-0 flex-1"><h1 className="break-words text-base font-bold" style={{ color: '#fff' }}>{titles[payrollScreen] || titles.overview}</h1>
+          <div className="min-w-0 flex-1"><h1 className="break-words text-base font-bold" style={{ color: 'var(--hd-ink)' }}>{titles[payrollScreen] || titles.overview}</h1>
             {subtitle && <p className="break-words text-xs">{subtitle}</p>}
           </div>
           {payrollScreen === 'overview' && renderNotificationBell()}
@@ -24663,6 +24692,9 @@ function MainAppView({
     configuredModules={currentCompany?.homeShortcutIds||[]} onNavigate={id=>{if(tabPermissions[id])setActiveTab(id);}}
     onSearch={(value,id)=>{if(!tabPermissions[id])return;if(id==='customers'){setCustomerSearchKeyword(value);setCustomerSearchOpen(true);}else if(id==='orders'){setOrderSearchKeyword(value);setOrderSearchOpen(true);}else if(id==='products'){setProductSearchKeyword(value);}setActiveTab(id);}}
     onProfile={()=>setActiveTab('profile')} onNotifications={handleOpenNotifications} notificationCount={unreadNotificationCount}
+    accountAdminAction={canOpenAccountAdmin ? <button type="button" className="sc-launch" onClick={()=>setAccountAdminOpen(true)}>
+      <ShieldAlert size={19} aria-hidden="true" />Quản trị tài khoản
+    </button> : null}
     tasks={notificationItems.filter(item=>item.requiresAction===true&&tabPermissions[item.tab]).slice(0,3).map(item=>({id:item.id,moduleId:item.tab,label:item.title}))}
     summary={instantSummary} period={instantPeriod} onPeriodChange={setInstantPeriod} freshness={instantSnapshot?('Bản đã lưu · '+instantSnapshot.generatedAt+' · Đang cập nhật ở nền'):''}
     onRequestReport={tabPermissions.executive_dashboard?()=>{onHomeReportRequested?.();setActiveTab('executive_dashboard');}:undefined} offline={!navigator.onLine}/>;
@@ -24690,8 +24722,11 @@ function MainAppView({
       case 'profile': return <ProfileView employee={employee} currentUser={currentUser} currentCompany={currentCompany} isCompanyAccount={isCompanyAccount} isAccounting={canRoleAction('settings', 'edit_company_profile')} onEditEmployee={onEditEmployee} onUpdateCompanySettings={onUpdateCompanySettings} onGetIdentityToken={onGetIdentityToken} onLogout={onLogout} />;
       case 'messages': return <MessageCenterView key={currentReadOwnerKey} readIdentity={currentReadOwnerKey} onPrimaryReady={onMessagePrimaryReady} primarySourcesReady={areHomeSourcesCommitted({tenantId:currentUser?.companyId,state:serverConfirmedCollectionState,collections:MESSAGE_PRIMARY_COLLECTIONS})} backgroundSourcesReady={areHomeSourcesCommitted({tenantId:currentUser?.companyId,state:serverConfirmedCollectionState,collections:getMessageWorkspaceReadCollections('',true)})} onAttachmentSourceDemandChange={onMessageAttachmentDemandChange} attachmentSourcesReady={Object.fromEntries(['order','order_request','report'].map(action=>[action,areHomeSourcesCommitted({tenantId:currentUser?.companyId,state:serverConfirmedCollectionState,collections:getMessageAttachmentReadCollections(action)})]))} employee={employee} currentCompany={currentCompany} employees={employees} customers={customers} orders={orders} orderRequests={orderRequests} payments={officialPayments} expenses={officialExpenses} products={products} messages={messages} notificationItems={notificationItems} zaloInboxMessages={zaloInboxMessages} aiReplyRules={aiReplyRules} onAddMessage={onAddMessage} onOpenNotification={handleNotificationClick} onGoBack={handleGoBack} onUpdateCompanySettings={onUpdateCompanySettings} onProcessZaloInboxMessage={onProcessZaloInboxMessage} onSendAiZaloReply={onSendAiZaloReply} onIgnoreZaloInboxMessage={onIgnoreZaloInboxMessage} onMarkNeedHumanZaloInboxMessage={onMarkNeedHumanZaloInboxMessage} onToggleCustomerAiReply={onToggleCustomerAiReply} onSaveAiReplyRule={onSaveAiReplyRule} onArchiveAiReplyRule={onArchiveAiReplyRule} canViewSupportMessages={canRoleAction('messages', 'view_support_messages')} canSendSupportMessages={canRoleAction('messages', 'send_support_messages')} canViewInternalMessages={canRoleAction('messages', 'view_internal_messages')} canSendInternalMessages={canRoleAction('messages', 'send_internal_messages')} canViewOwnNotifications={canRoleAction('messages', 'view_own_notifications')} canViewAllNotifications={canRoleAction('messages', 'view_all_notifications')} canViewZaloAiInbox={false} canSendImageAttachment={canRoleAction('messages', 'send_image_attachment')} canSendContactAttachment={canRoleAction('messages', 'send_contact_attachment')} canSendLocationAttachment={canRoleAction('messages', 'send_location_attachment')} canSendBankQrAttachment={canRoleAction('messages', 'send_bank_qr_attachment')} canSendOrderAttachment={canRoleAction('messages', 'send_order_attachment')} canSendOrderRequestAttachment={canRoleAction('messages', 'send_order_request_attachment')} canSendReportAttachment={canRoleAction('messages', 'send_report_attachment')} canCallFromMessage={canRoleAction('messages', 'call_from_message')} />;
       case 'settings': return <SettingsView showOwnSecurityHeader={false} isCompanyAccount={isCompanyAccount} key={currentReadOwnerKey} readIdentity={currentReadOwnerKey} canManageQuickActionDefaults={canRoleAction('settings', 'manage_quick_action_defaults')} canManageEmployeeReviewSettings={canRoleAction('settings', 'manage_employee_review_settings')} currentUser={currentUser} onGetIdentityToken={onGetIdentityToken} onLogout={onLogout} isAccounting={canRoleAction('settings', 'view_settings')} employee={employee} currentCompany={currentCompany} customers={customers} products={products} onUpdateCompanySettings={onUpdateCompanySettings} onResetCompanyDemoData={onResetCompanyDemoData} onCreateCompanyBackup={onCreateCompanyBackup} onRestoreCompanyBackup={onRestoreCompanyBackup} orders={orders} payments={payments} zaloSendQueue={zaloSendQueue} zaloCampaigns={zaloCampaigns} zaloCampaignQueue={zaloCampaignQueue} zaloInboxMessages={zaloInboxMessages} zaloInboxBridgeLogs={zaloInboxBridgeLogs} zaloOrderRequests={zaloOrderRequests} aiReplyRules={aiReplyRules} onCreateZaloCampaign={onCreateZaloCampaign} onCancelZaloCampaign={onCancelZaloCampaign} onRetryZaloCampaignQueueItem={onRetryZaloCampaignQueueItem} onProcessZaloInboxMessage={onProcessZaloInboxMessage} onSendAiZaloReply={onSendAiZaloReply} onIgnoreZaloInboxMessage={onIgnoreZaloInboxMessage} onMarkNeedHumanZaloInboxMessage={onMarkNeedHumanZaloInboxMessage} onToggleCustomerAiReply={onToggleCustomerAiReply} onSaveAiReplyRule={onSaveAiReplyRule} onArchiveAiReplyRule={onArchiveAiReplyRule} onUpdateZaloOrderRequest={onUpdateZaloOrderRequest} onConvertZaloOrderRequest={onConvertZaloOrderRequest} setActiveTab={setActiveTab} canViewBankPayments={tabPermissions.bank_payments} canEditCompanyProfile={canRoleAction('settings', 'edit_company_profile')} canManageBankAccounts={canRoleAction('settings', 'manage_bank_accounts')} canManagePaymentQr={canRoleAction('settings', 'manage_payment_qr')} canManageLoyaltySettings={canRoleAction('settings', 'manage_loyalty_settings')} canManageCustomerCareSettings={canRoleAction('settings', 'manage_customer_care_reminders')} canManageAttendanceWifi={canRoleAction('settings', 'manage_attendance_wifi')} canManageWarehouseSettings={canRoleAction('settings', 'manage_warehouse_dispatch_settings')} canConfigureSalaryAdvanceLimit={canRoleAction('payroll', 'configure_salary_advance_limit')} canBackupData={canRoleAction('settings', 'backup_data') || canRoleAction('settings', 'backup_restore_data')} canRestoreData={canRoleAction('settings', 'restore_data') || canRoleAction('settings', 'backup_restore_data')} canResetCompanyData={canRoleAction('settings', 'reset_company_data')} />;
-      case 'role_permissions': return <RolePermissionView key={currentReadOwnerKey} readIdentity={currentReadOwnerKey} isSuperAdmin={canRoleAction('role_permissions', 'manage_role_permissions')} canViewRolePermissions={canRoleAction('role_permissions', 'view_role_permissions')} canManageRolePermissions={canRoleAction('role_permissions', 'manage_role_permissions')} canManageEmployeePermissionOverride={canRoleAction('role_permissions', 'manage_employee_permission_override')} currentCompany={currentCompany} employees={employees} onUpdateCompanySettings={onUpdateCompanySettings} />;
-      case 'billing': return <BillingView company={currentCompany} />;
+      case 'role_permissions': return <RolePermissionView key={currentReadOwnerKey} readIdentity={currentReadOwnerKey} isSuperAdmin={canRoleAction('role_permissions', 'manage_role_permissions')} canViewRolePermissions={canRoleAction('role_permissions', 'view_role_permissions')} canManageRolePermissions={canRoleAction('role_permissions', 'manage_role_permissions')} canManageEmployeePermissionOverride={canRoleAction('role_permissions', 'manage_employee_permission_override')} currentCompany={currentCompany} employees={employees} onUpdateCompanySettings={onUpdateCompanySettings}
+        onBack={handleGoBack} onHome={() => setActiveTab('home')} onSettings={() => setActiveTab('settings')}
+        onReport={tabPermissions.executive_dashboard ? () => {onHomeReportRequested?.(); setActiveTab('executive_dashboard');} : undefined} />;
+      case 'billing': return tabPermissions.billing ? <BillingView key={currentReadOwnerKey} request={requestServiceBilling}
+        onExit={handleGoBack} nav={serviceNav} canManage={canRoleAction('billing','manage_billing')} /> : <AccessDeniedView onGoHome={()=>setActiveTab('home')} />;
       case 'company_attendance':
         if (!hasWorkflowEmployeeData) {
           return renderWorkflowGuide({
@@ -25211,7 +25246,7 @@ case 'asset_management': return <AssetManagementView readIdentity={currentReadOw
   };
 
   return (
-  <AppShell ref={appShellRef} onPointerDownCapture={handleWorkspacePointerIntent} onKeyDownCapture={handleWorkspaceKeyboardIntent} data-hd-instant-shell="staff" data-warehouse-dispatch={useDispatchReferenceHeader || undefined} data-order-workspace={activeTab === 'orders' || undefined} data-customer-profile-view={activeTab === 'customers' && Boolean(customerDetailTitle) || undefined} data-customer-directory-view={activeTab === 'customers' && !customerDetailTitle || undefined} data-active-tab={activeTab} data-mobile-template={activeTab !== 'settings' && MOBILE_TEMPLATE_TABS.has(activeTab) || undefined} className={`mobile-app-shell hd-app-shell hd-shell--staff flex h-screen w-full flex-col overflow-hidden ${isSidebarCollapsed ? 'hd-navigation-collapsed' : ''}`}>
+  <AppShell ref={appShellRef} onPointerDownCapture={handleWorkspacePointerIntent} onKeyDownCapture={handleWorkspaceKeyboardIntent} data-hd-instant-shell="staff" data-warehouse-dispatch={useDispatchReferenceHeader || undefined} data-order-workspace={activeTab === 'orders' || undefined} data-customer-profile-view={activeTab === 'customers' && Boolean(customerDetailTitle) || undefined} data-customer-directory-view={activeTab === 'customers' && !customerDetailTitle || undefined} data-active-tab={activeTab} data-role-reference={showRolePermissionFrame || undefined} data-service-billing={showServiceBillingFrame || undefined} data-mobile-template={activeTab !== 'settings' && MOBILE_TEMPLATE_TABS.has(activeTab) || undefined} className={`mobile-app-shell hd-app-shell hd-shell--staff flex h-screen w-full flex-col overflow-hidden ${isSidebarCollapsed ? 'hd-navigation-collapsed' : ''}`}>
       <ZaloDispatcherRuntime
         currentCompany={currentCompany}
         customers={customers}
@@ -25222,6 +25257,9 @@ case 'asset_management': return <AssetManagementView readIdentity={currentReadOw
         onUpdateCompanySettings={onUpdateCompanySettings}
       />
       {!useDispatchReferenceHeader && activeTab !== 'debt' && renderHeader()}
+      {canOpenAccountAdmin && accountAdminOpen && <React.Suspense fallback={null}>
+        <AccountAdminView key={currentReadOwnerKey} request={requestServiceBilling} onExit={()=>setAccountAdminOpen(false)} nav={serviceNav} />
+      </React.Suspense>}
 
       <main ref={mainContentRef} data-hd-module={activeTab} className="hd-app-content hd-shell-content flex-1 overflow-y-auto pb-24 px-4 pt-4">
         <ReadWorkerActivityNotice store={readWorkerActivityStore} />
@@ -31805,15 +31843,16 @@ function SettingsView(props) {
 }
 
 function RolePermissionView({ isSuperAdmin, currentCompany, employees = [], onUpdateCompanySettings, readIdentity = '',
-  canViewRolePermissions = isSuperAdmin, canManageRolePermissions = isSuperAdmin, canManageEmployeePermissionOverride = isSuperAdmin }) {
+  canViewRolePermissions = isSuperAdmin, canManageRolePermissions = isSuperAdmin, canManageEmployeePermissionOverride = isSuperAdmin,
+  onBack, onHome, onReport, onSettings }) {
   const [draftPermissions, setDraftPermissions] = useState(() => getCompanyRolePermissions(currentCompany));
   const [draftPermissionActions, setDraftPermissionActions] = useState(() => getCompanyRolePermissionActions(currentCompany));
   const [draftEmployeePermissions, setDraftEmployeePermissions] = useState(() => normalizeEmployeeRolePermissions(currentCompany?.employeeRolePermissions || {}, employees));
   const [draftEmployeePermissionActions, setDraftEmployeePermissionActions] = useState(() => normalizeEmployeeRolePermissionActions(currentCompany?.employeeRolePermissionActions || {}, currentCompany?.employeeRolePermissions || {}, employees));
   const [selectedDepartmentKey, setSelectedDepartmentKey] = useState('accounting');
   const [selectedEmployeeId, setSelectedEmployeeId] = useState('');
-  const [expandedPermissionModules, setExpandedPermissionModules] = useState({});
-  const [actionSearch, setActionSearch] = useState('');
+  const [expandedPermissionGroup, setExpandedPermissionGroup] = useState('');
+  const [expandedPermissionModule, setExpandedPermissionModule] = useState('');
   const [saveStatus, setSaveStatus] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const permissionScope = JSON.stringify([readIdentity,currentCompany?.id,canViewRolePermissions,canManageRolePermissions,canManageEmployeePermissionOverride]);
@@ -31825,7 +31864,7 @@ function RolePermissionView({ isSuperAdmin, currentCompany, employees = [], onUp
   useEffect(() => {
     changedPermissionScopes.current = {departments:new Set(),employees:new Set()};
     permissionBase.current = currentCompany;
-    setSelectedEmployeeId('');setExpandedPermissionModules({});setSaveStatus('');setIsSaving(false);
+    setSelectedEmployeeId(''); setExpandedPermissionGroup(''); setExpandedPermissionModule(''); setSaveStatus(''); setIsSaving(false);
   }, [permissionScope]);
   useEffect(() => {
     if (permissionSave.isBusy() || changedPermissionScopes.current.departments.size || changedPermissionScopes.current.employees.size) return;
@@ -31838,7 +31877,8 @@ function RolePermissionView({ isSuperAdmin, currentCompany, employees = [], onUp
 
   useEffect(() => {
     setSelectedEmployeeId('');
-    setExpandedPermissionModules({});
+    setExpandedPermissionGroup('');
+    setExpandedPermissionModule('');
   }, [selectedDepartmentKey]);
 
   if (!canViewRolePermissions && !canManageRolePermissions && !canManageEmployeePermissionOverride) {
@@ -31878,17 +31918,6 @@ function RolePermissionView({ isSuperAdmin, currentCompany, employees = [], onUp
       selectedDepartment.key
     )
     : normalizedActionDraft[selectedDepartment.key];
-  const selectedEnabledCount = ROLE_PERMISSION_MODULES.filter(module => selectedScopePermissions?.[module.id]).length;
-  const selectedScopeLabel = selectedEmployee ? selectedEmployee.name : selectedDepartment.label;
-  const getPermissionModuleExpandKey = (departmentKey, moduleId) => `${departmentKey}:${moduleId}`;
-  const togglePermissionModuleExpanded = (departmentKey, moduleId) => {
-    const expandKey = getPermissionModuleExpandKey(departmentKey, moduleId);
-    setActionSearch('');
-    setExpandedPermissionModules(prev => ({
-      [expandKey]: !prev[expandKey]
-    }));
-  };
-
   const togglePermission = (departmentKey, moduleId) => {
     if (departmentKey !== selectedDepartment.key || !ROLE_PERMISSION_MODULES.some(item => item.id === moduleId) || !markPermissionScopeChanged()) return;
     const module = ROLE_PERMISSION_MODULES.find(item => item.id === moduleId);
@@ -31987,7 +32016,7 @@ function RolePermissionView({ isSuperAdmin, currentCompany, employees = [], onUp
         delete next[selectedEmployee.id];
         return next;
       });
-      setExpandedPermissionModules({});
+      setExpandedPermissionModule('');
       return;
     }
     setDraftPermissions(prev => {
@@ -32066,63 +32095,6 @@ function RolePermissionView({ isSuperAdmin, currentCompany, employees = [], onUp
     }
   };
 
-  const setModuleActionPermissions = (departmentKey, moduleId, enabled) => {
-    if (departmentKey !== selectedDepartment.key || !ROLE_PERMISSION_MODULES.some(item => item.id === moduleId) || !markPermissionScopeChanged()) return;
-    const module = ROLE_PERMISSION_MODULES.find(item => item.id === moduleId);
-    const actionItems = getRolePermissionActionItems(module);
-    const nextActionSet = actionItems.reduce((acc, action) => {
-      acc[action.id] = Boolean(enabled);
-      return acc;
-    }, {});
-    if (selectedEmployee) {
-      setDraftEmployeePermissions(prev => ({
-        ...prev,
-        [selectedEmployee.id]: {
-          ...selectedScopePermissions
-        }
-      }));
-      setDraftEmployeePermissionActions(prev => ({
-        ...prev,
-        [selectedEmployee.id]: {
-          ...selectedScopeActions,
-          [moduleId]: nextActionSet
-        }
-      }));
-      if (enabled && !selectedScopePermissions?.[moduleId]) {
-        setDraftEmployeePermissions(prev => ({
-          ...prev,
-          [selectedEmployee.id]: {
-            ...selectedScopePermissions,
-            [moduleId]: true
-          }
-        }));
-      }
-      return;
-    }
-    setDraftPermissionActions(prev => {
-      const normalizedActions = normalizeRolePermissionActions(prev, draftPermissions);
-      return {
-        ...normalizedActions,
-        [departmentKey]: {
-          ...normalizedActions[departmentKey],
-          [moduleId]: nextActionSet
-        }
-      };
-    });
-    if (enabled && !selectedScopePermissions?.[moduleId]) {
-      setDraftPermissions(prev => {
-        const normalized = normalizeRolePermissions(prev);
-        return {
-          ...normalized,
-          [departmentKey]: {
-            ...normalized[departmentKey],
-            [moduleId]: true
-          }
-        };
-      });
-    }
-  };
-
   const handleSavePermissions = async () => {
     if (permissionSave.isBusy()) return;
     const changes = changedPermissionScopes.current;
@@ -32174,218 +32146,100 @@ function RolePermissionView({ isSuperAdmin, currentCompany, employees = [], onUp
     }
   };
 
-  return (
-    <div className="hd-role-editor space-y-4 animate-in fade-in pb-24">
-      <fieldset disabled={isSaving} className="contents">
-      <section className="hd-pdf-hero hd-pdf-role-scope rounded-3xl border border-gray-100 bg-white p-4 shadow-sm">
-        <label htmlFor="role-permission-department" className="block text-xs font-black uppercase tracking-[0.2em] text-emerald-600">Bộ phận</label>
-        <select
-          id="role-permission-department"
-          value={selectedDepartment.key}
-          onChange={(event) => {setSelectedDepartmentKey(event.target.value);setSaveStatus('');}}
-          className="mt-2 w-full rounded-2xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm font-bold text-gray-900 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100"
-        >
-          {ROLE_PERMISSION_DEPARTMENTS.map(department => (
-            <option key={department.key} value={department.key}>{department.label}</option>
-          ))}
-        </select>
-        <label htmlFor="role-permission-employee" className="mt-4 block text-xs font-black uppercase tracking-[0.2em] text-emerald-600">Nhân sự</label>
-        <select
-          id="role-permission-employee"
-          value={selectedEmployeeId}
-          onChange={(event) => {
-            setSelectedEmployeeId(event.target.value);
-            setExpandedPermissionModules({});
-            setSaveStatus('');
-          }}
-          disabled={selectedIsOwner}
-          className="mt-2 w-full rounded-2xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm font-bold text-gray-900 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100 disabled:cursor-not-allowed disabled:opacity-60"
-        >
-          <option value="">Toàn bộ nhân sự trong bộ phận</option>
-          {departmentEmployees.map(emp => (
-            <option key={emp.id} value={emp.id}>{emp.name || emp.phone || 'Chưa đặt tên'}{emp.phone ? ` - ${emp.phone}` : ''}</option>
-          ))}
-        </select>
-        {selectedEmployeeUnavailable && <p role="status" className="mt-2 text-sm text-amber-700">Nhân sự không còn trong bộ phận này. Vui lòng chọn lại.</p>}
-        {!selectedIsOwner && !canEditSelectedPermissionScope && <p className="mt-2 text-sm text-slate-600">Bạn có quyền xem; chưa được cấp quyền sửa phạm vi này.</p>}
-        <div className="hd-role-scope-meter">
-          <p className="hd-role-scope-count text-xs font-semibold">{selectedEnabledCount}/{ROLE_PERMISSION_MODULES.length} quyền lớn đang bật</p>
-          <progress aria-hidden="true" max={ROLE_PERMISSION_MODULES.length} value={selectedEnabledCount} />
-        </div>
-      </section>
+  const groups = permissionGroupsWithModules.map(group => ({
+    id: group.id,
+    label: group.label,
+    modules: group.modules.map(module => {
+      const enabled = Boolean(selectedScopePermissions?.[module.id]);
+      const actions = getRolePermissionActionItems(module);
+      const hasSavedAction = actions.some(action => selectedScopeActions?.[module.id]?.[action.id]);
+      // Keep the module gate available when its actions are disabled or cleared.
+      return {
+        id: module.id,
+        label: module.id === 'executive_dashboard' ? 'Trung tâm điều hành' : module.label,
+        enabled,
+        showAccessCheckbox: !enabled || !hasSavedAction,
+        actions: actions.map(action => ({
+          id: action.id,
+          label: roleActionLabel(action),
+          checked: enabled && Boolean(selectedScopeActions?.[module.id]?.[action.id]),
+          blocked: !enabled,
+        })),
+      };
+    }),
+  }));
 
-      <section className="hd-role-scope-actions mt-3 flex flex-col gap-3 rounded-2xl bg-gray-50 p-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="hd-role-scope-copy">
-            <h3 className="text-base font-black text-gray-900">{selectedEmployee ? selectedEmployee.name : selectedDepartment.label}</h3>
-            <p className="mt-1 text-xs text-gray-500">
-              {selectedIsOwner
-                ? 'Chủ doanh nghiệp luôn bật toàn bộ quyền, không cho tắt.'
-                : selectedEmployee
-                  ? `Đang phân quyền riêng cho nhân sự này. Bật ${selectedEnabledCount}/${ROLE_PERMISSION_MODULES.length} quyền lớn.`
-                  : `Không chọn nhân sự thì quyền áp dụng chung cho toàn bộ phận. Bật ${selectedEnabledCount}/${ROLE_PERMISSION_MODULES.length} quyền lớn.`}
-            </p>
-            <div className="hd-role-scope-tags mt-2 flex flex-wrap gap-1.5">
-              <span className="rounded-full bg-white px-2.5 py-1 text-[10px] font-bold text-gray-500">
-                {selectedEmployee ? 'Quyền riêng nhân sự' : 'Quyền chung bộ phận'}
-              </span>
-              <span className="rounded-full bg-white px-2.5 py-1 text-[10px] font-bold text-gray-500">
-                {selectedScopeLabel}
-              </span>
-            </div>
-          </div>
-          {selectedIsOwner ? (
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-600">
-              <Crown size={20} />
-            </div>
-          ) : (
-            <div className="hd-role-scope-buttons flex shrink-0 flex-wrap gap-2">
-              <button type="button" disabled={!canEditSelectedPermissionScope} onClick={() => setDepartmentPermissions(selectedDepartment.key, true)} className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-[11px] font-bold text-emerald-700 disabled:opacity-40">Bật hết</button>
-              <button type="button" disabled={!canEditSelectedPermissionScope} onClick={() => resetDepartmentPermissions(selectedDepartment.key)} className="rounded-full border border-blue-200 bg-blue-50 px-3 py-1.5 text-[11px] font-bold text-blue-700 disabled:opacity-40">Mặc định</button>
-              <button type="button" disabled={!canEditSelectedPermissionScope} onClick={() => setDepartmentPermissions(selectedDepartment.key, false)} className="rounded-full border border-gray-200 bg-white px-3 py-1.5 text-[11px] font-bold text-gray-500 disabled:opacity-40">Tắt hết</button>
-            </div>
-          )}
-      </section>
+  const { departments: changedDepartments, employees: changedEmployees } = changedPermissionScopes.current;
+  const countDifferences = (modules, actions, baselineModules, baselineActions) => ROLE_PERMISSION_MODULES.reduce((count, module) => {
+    const live = Boolean(modules?.[module.id]);
+    const original = Boolean(baselineModules?.[module.id]);
+    const difference = getRolePermissionActionItems(module).filter(({id}) =>
+      (live && Boolean(actions?.[module.id]?.[id])) !== (original && Boolean(baselineActions?.[module.id]?.[id]))
+    ).length;
+    return count + (difference || Number(live !== original));
+  }, 0);
+  let changeCount = 0;
+  if (changedDepartments.size || changedEmployees.size) {
+    const baseline = permissionBase.current;
+    const baseModules = getCompanyRolePermissions(baseline);
+    const baseActions = getCompanyRolePermissionActions(baseline);
+    for (const id of changedDepartments) {
+      changeCount += countDifferences(normalizedDraft[id], normalizedActionDraft[id], baseModules[id], baseActions[id]);
+    }
+    for (const id of changedEmployees) {
+      const member = employees.find(row => row.id === id);
+      const key = getEmployeeRolePermissionKey(member, null);
+      const originalModules = baseline?.employeeRolePermissions?.[id];
+      const modules = draftEmployeePermissions?.[id] ?? normalizedDraft[key];
+      const actions = draftEmployeePermissionActions?.[id] ?? normalizedActionDraft[key];
+      const beforeModules = normalizePermissionSetForDepartment(originalModules ?? baseModules[key], key);
+      const beforeActions = normalizePermissionActionSetForDepartment(
+        baseline?.employeeRolePermissionActions?.[id] ?? baseActions[key], beforeModules, key
+      );
+      changeCount += countDifferences(modules, actions, beforeModules, beforeActions);
+    }
+    changeCount = Math.max(changeCount, changedDepartments.size + changedEmployees.size);
+  }
 
-      <section className="hd-role-groups space-y-3">
-        {permissionGroupsWithModules.map(group => {
-          const groupEnabledCount = group.modules.filter(module => selectedScopePermissions?.[module.id]).length;
-          return (
-            <details key={`${selectedDepartment.key}-${group.id}`} open={globalThis.matchMedia?.('(min-width: 768px)')?.matches} data-role-group={group.id} className="hd-role-group-card rounded-3xl border border-gray-100 bg-white p-3 shadow-sm">
-              <summary className="hd-role-group-heading flex items-center justify-between gap-3">
-                <div>
-                  <h4 className="text-sm font-black text-gray-900">{group.label}</h4>
-                  <p className="mt-0.5 text-[11px] leading-5 text-gray-500">{group.note}</p>
-                </div>
-                <span className="shrink-0 rounded-full bg-gray-50 px-2.5 py-1 text-[10px] font-black text-gray-500">
-                  {groupEnabledCount}/{group.modules.length}
-                </span>
-                <ChevronDown className="hd-role-group-chevron shrink-0" size={15} aria-hidden="true" />
-              </summary>
-
-              <div className="mt-3 space-y-2">
-                {group.modules.map(module => {
-                  const moduleChecked = Boolean(selectedScopePermissions?.[module.id]);
-                  const actionItems = getRolePermissionActionItems(module);
-                  const enabledActionCount = actionItems.filter(action => selectedScopeActions?.[module.id]?.[action.id]).length;
-                  const moduleExpanded = Boolean(expandedPermissionModules[getPermissionModuleExpandKey(selectedDepartment.key, module.id)]);
-                  return (
-                    <div key={module.id} data-role-module={module.id} data-role-granted={moduleChecked} data-role-sensitive={module.sensitive ? true : undefined} className={`rounded-2xl border p-3 transition-colors ${moduleChecked ? 'border-emerald-200 bg-emerald-50/40' : 'border-gray-200 bg-gray-50'}`}>
-                      <div className="flex items-start gap-2.5">
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <h5 className={`text-sm font-black ${moduleChecked ? 'text-gray-900' : 'text-gray-500'}`}>{module.label}</h5>
-                            {module.sensitive && (
-                              <span className="rounded-full bg-red-50 px-2 py-0.5 text-[9px] font-black uppercase tracking-wide text-red-500">Nhạy cảm</span>
-                            )}
-                            <span className="hd-role-module-count rounded-full bg-white px-2 py-0.5 text-[9px] font-black text-gray-500">
-                              {enabledActionCount}/{actionItems.length} quyền nhỏ
-                            </span>
-                          </div>
-                          <p className="mt-1 text-[11px] leading-5 text-gray-500">{module.description}</p>
-                        </div>
-                        <button
-                          type="button"
-                          disabled={!canEditSelectedPermissionScope}
-                          aria-label={`Quyền chức năng ${module.label}`}
-                          aria-pressed={moduleChecked}
-                          onClick={() => togglePermission(selectedDepartment.key, module.id)}
-                          className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border transition-colors ${moduleChecked ? 'border-emerald-500 bg-emerald-500 text-white' : 'border-gray-300 bg-white text-gray-400'} ${selectedIsOwner ? 'cursor-not-allowed opacity-80' : ''}`}
-                        >
-                          {moduleChecked && <Check size={14} />}
-                        </button>
-                        <button
-                          type="button"
-                          aria-expanded={moduleExpanded}
-                          onClick={() => togglePermissionModuleExpanded(selectedDepartment.key, module.id)}
-                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition-colors ${moduleExpanded ? 'border-emerald-200 bg-white text-emerald-600' : 'border-gray-200 bg-white text-gray-400 hover:text-emerald-600'}`}
-                          title={moduleExpanded ? 'Đóng quyền nhỏ' : 'Mở quyền nhỏ'}
-                        >
-                          {moduleExpanded ? <ChevronUp size={17} /> : <ChevronDown size={17} />}
-                        </button>
-                      </div>
-
-                      {moduleExpanded && (
-                        <TemplateSheet title={module.label} onClose={() => togglePermissionModuleExpanded(selectedDepartment.key, module.id)}>
-                          <fieldset disabled={isSaving} className="hd-role-action-list space-y-3">
-                          <div className="hd-role-sheet-toolbar flex items-center justify-between gap-2">
-                            <p className="text-[10px] font-black uppercase tracking-[0.16em] text-gray-400">Quyền nhỏ</p>
-                            {!selectedIsOwner && (
-                              <div className="flex gap-1.5">
-                                <button
-                                  type="button"
-                                  disabled={!canEditSelectedPermissionScope || !moduleChecked}
-                                  onClick={() => setModuleActionPermissions(selectedDepartment.key, module.id, true)}
-                                  className="rounded-full bg-emerald-50 px-2 py-1 text-[9px] font-bold text-emerald-700 disabled:opacity-40"
-                                >
-                                  Chọn hết
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={!canEditSelectedPermissionScope || !moduleChecked}
-                                  onClick={() => setModuleActionPermissions(selectedDepartment.key, module.id, false)}
-                                  className="rounded-full bg-gray-100 px-2 py-1 text-[9px] font-bold text-gray-500 disabled:opacity-40"
-                                >
-                                  Bỏ hết
-                                </button>
-                              </div>
-                            )}
-                          </div>
-                          <input type="search" aria-label="Tìm quyền nhỏ" placeholder="Tìm quyền" data-hd-search-input="true" value={actionSearch}
-                            onChange={event => setActionSearch(event.target.value)} className="hd-sheet-search" />
-                          <div className="hd-role-sheet-results mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-                            {actionItems.filter(action => normalizeLookupText(action.label).includes(normalizeLookupText(actionSearch))).map(action => {
-                              const actionChecked = Boolean(selectedScopeActions?.[module.id]?.[action.id]);
-                              return (
-                                <button
-                                  key={action.id}
-                                  type="button"
-                                  disabled={!canEditSelectedPermissionScope || !moduleChecked}
-                                  aria-pressed={actionChecked}
-                                  onClick={() => togglePermissionAction(selectedDepartment.key, module.id, action.id)}
-                                  className={`flex items-center gap-2 rounded-xl border px-2.5 py-2 text-left text-[11px] font-bold transition-colors ${actionChecked && moduleChecked ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-gray-100 bg-gray-50 text-gray-400'} disabled:cursor-not-allowed disabled:opacity-55`}
-                                >
-                                  <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${actionChecked && moduleChecked ? 'border-emerald-500 bg-emerald-500 text-white' : 'border-gray-300 bg-white'}`}>
-                                    {actionChecked && moduleChecked && <Check size={11} />}
-                                  </span>
-                                  <span>{action.label}</span>
-                                </button>
-                              );
-                            })}
-                          </div>
-                          </fieldset>
-                          <button type="button" className="hd-sheet-done" onClick={() => togglePermissionModuleExpanded(selectedDepartment.key, module.id)}>Xong</button>
-                        </TemplateSheet>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </details>
-          );
-        })}
-      </section>
-
-      <div className="hd-template-sticky-actions hd-role-save-actions">
-        <p className="text-xs font-semibold text-slate-600">{changedPermissionScopes.current.departments.size || changedPermissionScopes.current.employees.size
-          ? 'Có thay đổi chưa lưu' : 'Chưa có thay đổi'}</p>
-        {saveStatus && (
-          <div role="status" className="rounded-xl border border-emerald-100 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-700">
-            {saveStatus}
-          </div>
-        )}
-
-        <button
-          type="button"
-          onClick={handleSavePermissions}
-          disabled={isSaving || !(changedPermissionScopes.current.departments.size || changedPermissionScopes.current.employees.size)}
-          className="w-full rounded-xl bg-emerald-600 py-3.5 text-sm font-black text-white shadow-md shadow-emerald-500/20 disabled:opacity-60"
-        >
-          {isSaving ? 'Đang lưu phân quyền...' : 'Lưu phân quyền vai trò'}
-        </button>
-      </div>
-      </fieldset>
-    </div>
-  );
+  return <RolePermissionLayout
+    departments={ROLE_PERMISSION_DEPARTMENTS.map(({ key, label }) => ({id: key, label}))}
+    departmentId={selectedDepartment.key}
+    employees={[{id: '', label: 'Cả bộ phận'}, ...departmentEmployees.map(emp => {
+      const label = emp.name || emp.phone || 'Chưa đặt tên';
+      return {id: emp.id, label, optionLabel: emp.phone && emp.phone !== label ? `${label} - ${emp.phone}` : label};
+    })]}
+    employeeId={selectedEmployeeId}
+    groups={groups}
+    openedGroupId={expandedPermissionGroup}
+    openedModuleId={expandedPermissionModule}
+    canEdit={canEditSelectedPermissionScope}
+    owner={selectedIsOwner}
+    isSaving={isSaving}
+    changeCount={changeCount}
+    status={saveStatus}
+    scopeMessage={selectedEmployeeUnavailable ? 'Nhân sự không còn trong bộ phận này. Vui lòng chọn lại.' : ''}
+    onDepartment={id => {setSelectedDepartmentKey(id); setSaveStatus('');}}
+    onEmployee={id => {
+      setSelectedEmployeeId(id);
+      setExpandedPermissionGroup('');
+      setExpandedPermissionModule('');
+      setSaveStatus('');
+    }}
+    onGroup={id => {
+      setExpandedPermissionGroup(current => current === id ? '' : id);
+      setExpandedPermissionModule('');
+    }}
+    onModule={id => setExpandedPermissionModule(current => current === id ? '' : id)}
+    onAction={(moduleId, actionId) => togglePermissionAction(selectedDepartment.key, moduleId, actionId)}
+    onModuleAccess={moduleId => togglePermission(selectedDepartment.key, moduleId)}
+    onSetAll={enabled => setDepartmentPermissions(selectedDepartment.key, enabled)}
+    onReset={() => resetDepartmentPermissions(selectedDepartment.key)}
+    onSave={handleSavePermissions}
+    onBack={onBack}
+    onHome={onHome}
+    onReport={onReport}
+    onSettings={onSettings}
+  />;
 }
 
 function AccessDeniedView({ onGoHome, onLogout }) {
@@ -34072,15 +33926,17 @@ function BankPaymentCenterView({
             const amount = resolveBankTransactionAmount(transaction);
             const content = resolveBankTransactionContent(transaction) || 'Chưa có nội dung chuyển khoản';
             const dateText = formatDateLabel(resolveBankTransactionDate(transaction));
-            return <article key={transaction.id || `${content}-${amount}-${dateText}`} className="st-row">
-              <span className="st-icon" aria-hidden="true"><BankIncoming size={19} /></span>
-              <div className="st-copy"><div className="st-tx-head">
-                <strong>{amount > 0 ? '+' : ''}{formatCurrency(amount)} đ</strong>
-                <span className={`st-tx-badge ${status.className}`}>{status.label === 'Đã đối soát' ? '✓ ' : ''}{status.label}</span>
-              </div><span className="st-tx-details">{content}</span>
-                <small>{dateText} · {transaction.bankName || transaction.bankCode || 'Ngân hàng'}</small>
+            return <details key={transaction.id || `${content}-${amount}-${dateText}`} className="st-tx">
+              <summary className="st-tx-summary">
+                <strong className="st-tx-amount">{amount > 0 ? '+' : ''}{formatCurrency(amount)} đ</strong>
+                <span className="st-tx-preview">{content}</span>
+                <span className={`st-tx-badge ${status.className}`}>{status.label}</span>
+              </summary>
+              <div className="st-tx-details">
+                <p>{content}</p>
+                <p className="st-tx-meta">{dateText} · {transaction.bankName || transaction.bankCode || 'Ngân hàng'}</p>
               </div>
-            </article>;
+            </details>;
           })}
         </div>
         <ListPagination pagination={bankTransactionPage} label="Trang giao dịch ngân hàng" compact />
@@ -34148,7 +34004,7 @@ function MoreMenu({ tabPermissions = {}, isSales, isDriver, isWarehouseScale, is
     { ...APP_NAV_ITEM_MAP.salarySettlements, group: 'people', show: tabPermissions.salarySettlements },
     { id: 'settings', group: 'system', label: 'Cài đặt', icon: <Gift className="text-pink-500" />, show: tabPermissions.settings },
     { id: 'role_permissions', group: 'system', label: 'Vai trò', icon: <Lock className="text-emerald-500" />, show: tabPermissions.role_permissions },
-    { id: 'billing', group: 'system', label: 'Gói cước', icon: <Crown className="text-yellow-500" />, show: tabPermissions.billing },
+    { id: 'billing', group: 'system', label: 'Gói dịch vụ', icon: <Crown className="text-yellow-500" />, show: tabPermissions.billing },
   ];
   const menuGroups = [
     { id: 'overview', label: 'Tổng quan' },
@@ -41297,7 +41153,7 @@ function DashboardView({ employee, company, employees, attendance, date, onChang
   
   return (
     <div className="relative animate-in fade-in -mx-4 -mt-4">
-      <div className="bg-gradient-to-b from-[#10b981] to-[#059669] pt-4 px-4 pb-16 rounded-b-[2rem]">
+      <div className="bg-[var(--hd-primary)] pt-4 px-4 pb-16 rounded-b-[2rem]">
         <div className="flex justify-between items-center mb-4 text-white">
           <div className="flex min-w-0 items-center gap-2">
             <button
@@ -47134,7 +46990,7 @@ function EmployeeReviewRadarChart({
     <div className="overflow-x-auto rounded-[2rem] bg-white p-3 shadow-sm ring-1 ring-slate-100">
       <svg viewBox={`0 0 ${size} ${size}`} className="mx-auto h-[320px] min-w-[320px] max-w-full">
         {[1, 2, 3, 4, 5].map(level => (
-          <polygon key={level} points={polygonPoints(level)} fill="none" stroke={level === 5 ? '#f59e0b' : '#e2e8f0'} strokeWidth={level === 5 ? 2 : 1} />
+          <polygon key={level} points={polygonPoints(level)} fill="none" stroke={level === 5 ? 'var(--hd-amber)' : 'var(--hd-line)'} strokeWidth={level === 5 ? 2 : 1} />
         ))}
         {criteria.map((criteriaItem, index) => {
           const edge = pointFor(index, 5);
@@ -47155,7 +47011,7 @@ function EmployeeReviewRadarChart({
           const labelBoxY = Math.min(Math.max(label.y - (labelBoxHeight / 2), 4), size - labelBoxHeight - 4);
           return (
             <g key={criteriaItem.id}>
-              <line x1={center} y1={center} x2={edge.x} y2={edge.y} stroke="#e2e8f0" strokeWidth="1" />
+              <line x1={center} y1={center} x2={edge.x} y2={edge.y} stroke="var(--hd-line)" strokeWidth="1" />
               {isEditingLabel ? (
                 <foreignObject x={labelBoxX} y={labelBoxY} width={labelBoxWidth} height={labelBoxHeight}>
                   <input
@@ -47206,10 +47062,10 @@ function EmployeeReviewRadarChart({
         })}
         {datasets.map(dataset => (
           <g key={dataset.id}>
-            <polygon points={pointsForScores(dataset.scores)} fill={dataset.fill || 'rgba(16,185,129,.12)'} stroke={dataset.color || '#10b981'} strokeWidth="3" opacity="0.95" />
+            <polygon points={pointsForScores(dataset.scores)} fill={dataset.fill || 'rgb(var(--hd-green-text-rgb) / .12)'} stroke={dataset.color || 'var(--hd-green-text)'} strokeWidth="3" opacity="0.95" />
             {criteria.map((criteriaItem, index) => {
               const point = pointFor(index, dataset.scores?.[criteriaItem.id] ?? 0);
-              return <circle key={`${dataset.id}-${criteriaItem.id}`} cx={point.x} cy={point.y} r="4" fill={dataset.color || '#10b981'} stroke="white" strokeWidth="2" />;
+              return <circle key={`${dataset.id}-${criteriaItem.id}`} cx={point.x} cy={point.y} r="4" fill={dataset.color || 'var(--hd-green-text)'} stroke="white" strokeWidth="2" />;
             })}
           </g>
         ))}
@@ -47225,8 +47081,8 @@ function EmployeeReviewRadarChart({
                   cx={point.x}
                   cy={point.y}
                   r={level === 0 ? (isSelected ? 6 : 4) : (isSelected ? 7 : 5)}
-                  fill={isSelected ? '#f59e0b' : '#ffffff'}
-                  stroke={isSelected ? '#92400e' : '#cbd5e1'}
+                  fill={isSelected ? 'var(--hd-amber)' : 'var(--hd-surface)'}
+                  stroke={isSelected ? 'var(--hd-amber)' : 'var(--hd-input-line)'}
                   strokeWidth={isSelected ? 2.5 : 1.5}
                   className="cursor-pointer transition"
                   onClick={() => onScoreChange(criteriaItem.id, level)}
@@ -47250,7 +47106,7 @@ function EmployeeReviewRadarChart({
       <div className="mt-2 flex flex-wrap justify-center gap-2">
         {datasets.filter(dataset => dataset.label).map(dataset => (
           <span key={dataset.id} className="inline-flex items-center gap-1 rounded-full bg-slate-50 px-2.5 py-1 text-xs font-bold text-slate-700">
-            <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: dataset.color || '#10b981' }} />
+            <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: dataset.color || 'var(--hd-green-text)' }} />
             {dataset.label}
           </span>
         ))}
@@ -47414,10 +47270,10 @@ function EmployeeReviewModuleView({
   const advice = getEmployeeReviewAdvice(finalStars, finalScores, criteriaList);
   const starText = finalStars > 0 ? `${finalStars} sao` : 'Chưa có sao';
   const datasets = [
-    { id: 'final', label: 'Tổng hợp', scores: finalScores, color: '#2563eb', fill: 'rgba(37,99,235,.12)' },
-    { id: 'system', label: 'App tự chấm', scores: systemScores, color: '#10b981', fill: 'rgba(16,185,129,.08)' },
-    ...(peerReviews.length ? [{ id: 'peer', label: 'Đồng nghiệp', scores: peerScores, color: '#f59e0b', fill: 'rgba(245,158,11,.08)' }] : []),
-    ...(customerReviews.length ? [{ id: 'customer', label: 'Khách hàng', scores: customerScores, color: '#ec4899', fill: 'rgba(236,72,153,.08)' }] : [])
+    { id: 'final', label: 'Tổng hợp', scores: finalScores, color: 'var(--hd-blue)', fill: 'rgb(var(--hd-blue-rgb) / .12)' },
+    { id: 'system', label: 'App tự chấm', scores: systemScores, color: 'var(--hd-green-text)', fill: 'rgb(var(--hd-green-text-rgb) / .08)' },
+    ...(peerReviews.length ? [{ id: 'peer', label: 'Đồng nghiệp', scores: peerScores, color: 'var(--hd-amber)', fill: 'rgb(var(--hd-amber-rgb) / .08)' }] : []),
+    ...(customerReviews.length ? [{ id: 'customer', label: 'Khách hàng', scores: customerScores, color: 'var(--hd-red)', fill: 'rgb(var(--hd-red-rgb) / .08)' }] : [])
   ];
   const currentEmployeeId = `${currentEmployee?.id || ''}`.trim();
   const reviewHistoryRows = [...monthReviews]
@@ -47617,7 +47473,7 @@ function EmployeeReviewModuleView({
                 id: 'draft-review',
                 label: '',
                 scores: reviewScores,
-                color: '#f59e0b',
+                color: 'var(--hd-amber)',
                 fill: 'rgba(245,158,11,.14)'
               }]}
               interactiveScores={reviewScores}
@@ -48353,16 +48209,8 @@ function SalaryView(props) {
   return <PreloadedWorkspace module={deferredSalaryViewModule} viewProps={props} label={"Bảng lương"} />;
 }
 
-function BillingView({ company }) {
-  if (!company) return null;
-  return (
-    <div className="space-y-4 animate-in fade-in pb-16 text-center pt-10">
-      <div className="w-20 h-20 bg-yellow-100 text-yellow-600 rounded-full flex items-center justify-center mx-auto mb-4"><Crown size={40}/></div>
-      <h2 className="font-bold text-lg">Thông tin gói sử dụng</h2>
-      <p className="text-sm text-gray-500 mt-2">Thông tin thanh toán và gói dịch vụ sẽ được cập nhật tại đây.</p>
-    </div>
-  );
-}
+const BillingView = React.lazy(() => import('./features/service-billing/BillingWorkspace.jsx'));
+const AccountAdminView = React.lazy(() => import('./features/service-billing/AccountAdminWorkspace.jsx'));
 
 function DebtManagementViewLegacy({ isAccounting, isDriver, employee, customers, orders, payments, employees, onAddPayment }) {
   const [selectedCustomer, setSelectedCustomer] = useState(null);
@@ -49809,7 +49657,7 @@ function LoginRegisterView({
     onVpsEmailPasswordResetComplete={onVpsEmailPasswordResetComplete}
     onVpsInitialPasswordChange={onVpsInitialPasswordChange}
   />;
-  return <React.Suspense fallback={<main className="min-h-screen bg-[#e9eee9]" aria-label="Đang mở đăng nhập" aria-busy="true" />}>
+  return <React.Suspense fallback={<main className="min-h-screen bg-[var(--hd-page)]" aria-label="Đang mở đăng nhập" aria-busy="true" />}>
     <LazyHdLoginReference offlineRestoreError={offlineRestoreError} onLogin={onLogin} onBiometricLogin={onBiometricLogin}
       onRegister={onRegister} onCheckRegistrationPhone={onCheckRegistrationPhone}
       onForgotPassword={onForgotPassword} onCompleteRecovery={onCompleteRecovery}

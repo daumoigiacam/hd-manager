@@ -23,6 +23,7 @@ const admin = require('firebase-admin');
 const { PayOS } = require('@payos/node');
 const crypto = require('crypto');
 const { createIdentityCenter } = require('./identityCenter');
+const { createServiceBilling } = require('./serviceBilling');
 const {getStartupRuntimeOptions}=require('./startupRuntime');
 const {createAuthRequestTiming}=require('./authRequestTiming');
 const {createIdentityRuntimeWarmup}=require('./identityRuntimeWarmup');
@@ -1037,6 +1038,19 @@ const runIdentityRequest = (operation,{observeTiming=false,warmup}={}) => async 
     });
   }
 };
+
+const getServiceBilling = (appId = normalizeAppId()) => createServiceBilling({ db, admin, identityCenter, appId });
+exports.accountServiceBilling = functions.https.onRequest(runIdentityRequest(async req => {
+  const result = await getServiceBilling().handle(req.headers.authorization || '', req.body);
+  return { success: true, ...result };
+}));
+for (const collection of ['employees','orders']) {
+  exports[`serviceBillingUsage_${collection}`] = onDocumentWritten({
+    document: `artifacts/{appId}/public/data/${collection}/{id}`, region: 'asia-southeast1', retry: true,
+  }, event => getServiceBilling(event.params.appId).track(collection, event.data?.after.data(), event.params.id, event.time, event.data?.before.exists));
+}
+exports.serviceBillingDaily = onSchedule({ schedule: '15 1 * * *', timeZone: 'Asia/Ho_Chi_Minh', region: 'asia-southeast1' },
+  () => getServiceBilling().daily());
 
 const identityLoginRequest = runIdentityRequest((req,observeTiming) => identityCenter.login({
   identifier: req.body?.identifier,

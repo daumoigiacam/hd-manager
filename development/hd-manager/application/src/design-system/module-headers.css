@@ -6,7 +6,7 @@
 @media (max-width: 767px) {
   /* A horizontal gradient stays aligned across the two independently sized panels. */
   .hd-shell--staff.hd-app-shell[data-mobile-template] {
-    --hd-module-header-fill: linear-gradient(90deg, #157936, #125231);
+    --hd-module-header-fill: linear-gradient(90deg, rgb(var(--hd-primary-rgb)), rgb(var(--hd-primary-rgb)));
   }
 
   .hd-shell--staff.hd-app-shell[data-mobile-template] > .hd-app-header,
@@ -148,13 +148,13 @@
 
   .hd-order-request-modal-panel[data-manual-order-step="review"] .hd-order-request-confirm-items > div > div > .grid {
     grid-template-columns: minmax(0, 1fr) minmax(48px, .4fr) minmax(58px, .5fr);
-    background: #eff7f1;
-    color: #254b35;
+    background: rgb(var(--hd-page-rgb));
+    color: rgb(var(--hd-green-text-rgb));
   }
 
   .hd-order-request-modal-panel .hd-order-request-confirm-item {
     margin-block-start: 5px;
-    border: 1px solid #dfeae3;
+    border: 1px solid rgb(var(--hd-line-rgb));
     border-radius: 12px;
     padding: 3px;
   }

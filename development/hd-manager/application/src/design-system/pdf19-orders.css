@@ -10,8 +10,8 @@
   width: 27px;
   height: 27px;
   border-radius: 9px;
-  background: #e7f3ea;
-  color: #146538;
+  background: rgb(var(--hd-page-rgb));
+  color: rgb(var(--hd-green-text-rgb));
   font-size: 11px;
   font-weight: 800;
   pointer-events: none;
@@ -53,17 +53,17 @@
   [data-mobile-template] .hd-request-card-list .hd-request-cell-caption { padding-top: 2px; }
   [data-mobile-template] .hd-request-calendar-controls { gap: 5px; }
   [data-mobile-template] .hd-request-calendar-grid > button { min-height: 42px; }
-  [data-mobile-template] .hd-request-calendar-grid > button:not([aria-pressed="true"]):not([data-outside]) { color: #244d35; }
+  [data-mobile-template] .hd-request-calendar-grid > button:not([aria-pressed="true"]):not([data-outside]) { color: rgb(var(--hd-green-text-rgb)); }
 
   .hd-order-request-modal-panel .hd-order-request-setup-customer:has(.hd-request-customer-mark) {
     padding: 7px;
-    border: 1px solid #e1eae3;
+    border: 1px solid rgb(var(--hd-line-rgb));
     border-radius: 16px;
-    background: #f6faf7;
+    background: rgb(var(--hd-page-rgb));
   }
   .hd-order-request-modal-panel .hd-order-request-product-title { padding: 4px 2px; }
   .hd-order-request-modal-panel .hd-order-request-setup-products > div {
-    border-color: #dfeae2;
+    border-color: rgb(var(--hd-line-rgb));
     padding-block: 8px;
     border-radius: 14px;
     box-shadow: none;
@@ -73,15 +73,15 @@
   }
   .hd-order-request-modal-panel .hd-order-request-setup-products input[type="number"] {
     width: min(100%, 64px);
-    border-color: #dbe7de;
+    border-color: rgb(var(--hd-input-line-rgb));
     text-align: center;
   }
   .hd-order-request-modal-panel .hd-order-request-confirm-customer {
     margin: 7px 8px 0;
     padding: 7px 9px;
-    border: 1px solid #e1eae3;
+    border: 1px solid rgb(var(--hd-line-rgb));
     border-radius: 14px;
-    background: #f1f8f2;
+    background: rgb(var(--hd-page-rgb));
   }
   .hd-order-request-modal-panel .hd-order-request-confirm-items {
     margin: 7px 8px 5px;
@@ -90,19 +90,19 @@
   }
   .hd-order-request-modal-panel .hd-order-request-confirm-items > div > div > .grid {
     border-radius: 9px;
-    background: #f0f6f2;
-    color: #315e41;
+    background: rgb(var(--hd-page-rgb));
+    color: rgb(var(--hd-green-text-rgb));
   }
-  .hd-order-request-modal-panel .hd-order-request-confirm-items > div > div > .grid > div { border-color: #e3ede6; }
+  .hd-order-request-modal-panel .hd-order-request-confirm-items > div > div > .grid > div { border-color: rgb(var(--hd-line-rgb)); }
   .hd-order-request-modal-panel .hd-order-request-confirm-item {
     margin-block-start: 5px;
     padding: 3px;
-    border: 1px solid #e1ebe4;
+    border: 1px solid rgb(var(--hd-line-rgb));
     border-radius: 12px;
   }
   .hd-order-request-modal-panel .hd-order-request-confirm-item > .grid > div { border: 0; }
   .hd-order-request-modal-panel .hd-order-request-confirm-item > .grid :is(input, button) {
-    border-color: #e0eae2;
+    border-color: rgb(var(--hd-line-rgb));
   }
 
   /* Lift the saved reports above reconciliation and keep both groups accessible. */
@@ -118,7 +118,7 @@
     align-items: center;
     min-height: clamp(145px, calc(100dvh - 540px), 325px);
     border-style: solid;
-    background: #f6faf7;
+    background: rgb(var(--hd-page-rgb));
   }
   [data-mobile-template] [data-delivery-screen="overview"] > .hd-delivery-new-report { z-index: 10; }
   [data-mobile-template] [data-delivery-screen="compose"] > .hd-delivery-report-summary > .grid > div { padding-block: 4px; }
@@ -137,7 +137,7 @@
     font-size: 11px;
   }
   [data-mobile-template] .hd-delivery-customer-picker input[type="search"] { min-height: 43px; padding-block: 7px; }
-  [data-mobile-template] .hd-delivery-customer-picker:has(.hd-delivery-customer-mark) input { background: #f7faf8; }
+  [data-mobile-template] .hd-delivery-customer-picker:has(.hd-delivery-customer-mark) input { background: rgb(var(--hd-field-rgb)); }
   [data-mobile-template] .hd-delivery-customer-meta { margin-top: 4px; }
   [data-mobile-template] .hd-delivery-customer-meta > :is(a, div) {
     min-height: 34px;
@@ -158,8 +158,8 @@
   }
   [data-mobile-template] .hd-delivery-expense-panel {
     padding: 5px;
-    border-color: #f6e5bb;
-    background: #fffbec;
+    border-color: rgb(var(--hd-line-rgb));
+    background: rgb(var(--hd-amber-bg-rgb));
   }
   [data-mobile-template] .hd-delivery-expense-panel > div { background: transparent; }
   [data-mobile-template] .hd-delivery-expense-panel :is(label, button) { min-width: 0; padding-inline: 6px; }

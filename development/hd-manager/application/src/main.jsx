@@ -57,6 +57,7 @@ function installResponsiveViewportVars() {
   let viewportUpdateNeeded = false;
   let nativeInsetsRequest = null;
   let nativeInsetsRetries = 0;
+  let nativeInsetsTimer = 0;
   let stableViewportHeight = 0;
   let stableViewportWidth = 0;
 
@@ -185,14 +186,25 @@ function installResponsiveViewportVars() {
       || root.classList.contains?.('hd-keyboard-open')) scheduleKeyboardUpdate();
   };
   const scheduleViewportAndKeyboardUpdate = () => scheduleFrame(true);
+  const isNativeAndroid = isNativePlatform() && getPlatform() === 'android';
   const refreshDeviceFrame = () => {
-    if (isNativePlatform() && getPlatform() === 'android') refreshNativeSafeArea();
+    if (isNativeAndroid) refreshNativeSafeArea();
     scheduleViewportAndKeyboardUpdate();
+  };
+  const scheduleWindowResize = () => {
+    scheduleViewportAndKeyboardUpdate();
+    if (!isNativeAndroid) return;
+    window.clearTimeout(nativeInsetsTimer);
+    nativeInsetsTimer = window.setTimeout(() => {
+      // A system navigation change can resize the native frame without
+      // rotating it. Wait for the resize to settle and ignore IME resizing.
+      if (root.style.getPropertyValue('--hd-keyboard-height') === '0px') refreshNativeSafeArea();
+    }, 150);
   };
 
   updateVars();
   updateKeyboardState();
-  window.addEventListener('resize', scheduleViewportAndKeyboardUpdate, { passive: true });
+  window.addEventListener('resize', scheduleWindowResize, { passive: true });
   refreshDeviceFrame();
   window.addEventListener('orientationchange', refreshDeviceFrame, { passive: true });
   window.addEventListener('pageshow', refreshDeviceFrame, { passive: true });

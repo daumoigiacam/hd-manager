@@ -82,7 +82,7 @@ for (const token of [
 assert.match(ui, /data-chat-item="true"/, 'Chat rows need a stable visual/test marker.');
 assert.match(ui, /data-chat-attachment-panel="true"/, 'Attachment sheet must be in the conversation.');
 assert.match(ui, /getSearchHighlightParts/, 'Search highlights must use the model.');
-assert.match(css, /background: #fff;/, 'The workspace background must be white.');
+assert.match(css, /background: (?:var\(--hd-surface\)|rgb\(var\(--hd-surface-rgb\)\));/, 'The workspace background must be white.');
 assert.match(css, /grid-template-columns: repeat\(4, minmax\(0, 1fr\)\)/, 'Attachments need four columns.');
 assert.doesNotMatch(center.slice(center.lastIndexOf('  return (')), /bg-gradient-to-r/, 'Chat list must have no gradient app header.');
 

@@ -8,7 +8,7 @@
     background: var(--template-banner) !important;
   }
   .hd-shell--staff[data-mobile-template] > header.hd-app-header:has(+ main [data-asset-detail-screen]) .hd-header-title {
-    color: #effaf4;
+    color: rgb(var(--hd-muted-rgb));
     font-size: 13px;
     font-weight: 650;
   }
@@ -32,7 +32,7 @@
   }
   [data-mobile-template] [data-asset-detail-screen] .hd-asset-overview-warning {
     padding: 8px 10px;
-    border: 1px solid #f4dadd;
+    border: 1px solid rgb(var(--hd-line-rgb));
     border-radius: 14px;
   }
   [data-mobile-template] .hd-asset-warning-list {
@@ -53,7 +53,7 @@
   [data-mobile-template] .hd-asset-document-section > h3 {
     font-size: 13px;
     font-weight: 750;
-    color: #435d4e;
+    color: rgb(var(--hd-green-text-rgb));
   }
   [data-mobile-template] .hd-asset-documents {
     display: grid;
@@ -95,7 +95,7 @@
   [data-mobile-template] .hd-asset-inspection-edit {
     min-height: 42px;
     background: var(--template-banner);
-    color: #fff;
+    color: rgb(var(--hd-surface-rgb));
   }
   [data-mobile-template] [data-asset-detail-screen] .hd-asset-document-actions { padding-block: 4px 9px; }
   [data-mobile-template] .hd-asset-document-actions > div { margin-top: 6px; gap: 6px; }
@@ -124,8 +124,8 @@
     display: inline-block;
     padding: 2px 5px;
     border-radius: 8px;
-    background: #fee3e1;
-    color: #93262d;
+    background: rgb(var(--hd-page-rgb));
+    color: rgb(var(--hd-red-rgb));
     font-size: 10px;
     white-space: nowrap;
   }
@@ -140,13 +140,13 @@
   }
   .hd-settings-reset-card .hd-settings-reset-options > button > span { align-items: center; }
   .hd-settings-reset-card .hd-settings-reset-options > button span { line-height: 1.15; }
-  .hd-settings-reset-card .hd-settings-reset-options > button[aria-pressed="false"] { color: #8d3c40; }
+  .hd-settings-reset-card .hd-settings-reset-options > button[aria-pressed="false"] { color: rgb(var(--hd-red-rgb)); }
   .hd-settings-reset-card .hd-settings-reset-option-description { display: none; }
   .hd-settings-reset-card .hd-settings-reset-scope-details {
     display: block;
     padding: 4px 6px;
     margin-top: 4px;
-    color: #922b33;
+    color: rgb(var(--hd-red-rgb));
     font-size: 11px;
   }
   .hd-settings-reset-card details > summary {
@@ -155,14 +155,14 @@
   }
   .hd-settings-reset-card details dl > div {
     padding-block: 5px;
-    border-bottom: 1px solid #f6d7d8;
+    border-bottom: 1px solid rgb(var(--hd-line-rgb));
   }
   .hd-settings-reset-card details dt { font-weight: 750; }
   .hd-settings-reset-card details dd { margin: 2px 0 0; }
   .hd-settings-reset-card .hd-settings-reset-dates > div:nth-child(2) { margin-top: 5px; }
   .hd-settings-reset-card .hd-settings-reset-dates > p {
     margin-top: 5px;
-    color: #945158;
+    color: rgb(var(--hd-red-rgb));
     line-height: 1.25;
   }
   .hd-settings-reset-card .hd-settings-reset-submit {

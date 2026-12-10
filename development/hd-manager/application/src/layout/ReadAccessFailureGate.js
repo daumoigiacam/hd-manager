@@ -24,7 +24,7 @@ export default function ReadAccessFailureGate({ access, onLogout, children }) {
     'data-hd-read-access-failure-host': true,
     // WebView74 accepts the JS `inset` property but does not apply its layout.
     // Explicit edges keep the action inside the old Android visual viewport.
-    style: { position: 'fixed', top: 0, right: 0, bottom: 0, left: 0, zIndex: 2147483647, background: '#f4f6f8', padding: 24,
+    style: { position: 'fixed', top: 0, right: 0, bottom: 0, left: 0, zIndex: 2147483647, background: 'var(--hd-page)', padding: 24,
       width: '100vw', height: '100vh', maxWidth: 'none', maxHeight: 'none', margin: 0, border: 0,
       display: 'flex', alignItems: 'center', justifyContent: 'center' },
   },

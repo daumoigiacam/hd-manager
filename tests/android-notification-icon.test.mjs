@@ -11,7 +11,7 @@ const iconSource = fs.readFileSync(iconPath, 'utf8');
 
 test('native notifications use the HD Manager small icon instead of the Android info fallback', () => {
   assert.match(appSource, /smallIcon:\s*['"]ic_stat_hd_manager['"]/);
-  assert.match(appSource, /iconColor:\s*['"]#0B5ED7['"]/);
+  assert.doesNotMatch(appSource, /iconColor:\s*['"]var\(/, 'Android uses the native notification color from Capacitor configuration.');
   assert.equal(capacitorConfig.plugins?.LocalNotifications?.smallIcon, 'ic_stat_hd_manager');
   assert.equal(capacitorConfig.plugins?.LocalNotifications?.iconColor, '#0B5ED7');
   assert.match(iconSource, /android:fillColor="#FFFFFFFF"/);

@@ -165,21 +165,21 @@
     align-items: center;
     gap: 7px;
     padding: 7px 9px;
-    border: 1px solid var(--template-line, #dce8df);
+    border: 1px solid var(--template-line, rgb(var(--hd-line-rgb)));
     border-radius: 12px;
-    background: var(--template-soft, #f0f7f1);
+    background: var(--template-soft, rgb(var(--hd-page-rgb)));
   }
   .hd-attendance-edit-monogram {
     display: grid;
     min-height: 33px;
     place-items: center;
     border-radius: 9px;
-    background: #dceee2;
-    color: #175c33;
+    background: rgb(var(--hd-page-rgb));
+    color: rgb(var(--hd-green-text-rgb));
     font-weight: 800;
   }
   .hd-attendance-edit-department {
-    color: var(--template-ink, #163b26);
+    color: var(--template-ink, rgb(var(--hd-green-text-rgb)));
     font-size: 12px;
     font-weight: 700;
     overflow-wrap: anywhere;
@@ -196,11 +196,11 @@
   }
   .hd-template-sheet:has(> .hd-attendance-bulk-time) .hd-attendance-bulk-scope {
     padding: 8px 10px;
-    border-left: 3px solid #83b896;
+    border-left: 3px solid rgb(var(--hd-line-rgb));
   }
   .hd-attendance-bulk-scope > p:first-child > strong {
     padding-inline-end: 2px;
-    color: #1a6940;
+    color: rgb(var(--hd-green-text-rgb));
     font-size: 17px;
   }
   .hd-template-sheet :is(.hd-attendance-sheet-actions.flex, .hd-attendance-sheet-actions.grid) {
@@ -247,11 +247,11 @@
   }
   .hd-role-groups .hd-role-group-heading > span {
     padding: 3px 6px;
-    color: #175e37;
-    background: #def2e5;
+    color: rgb(var(--hd-green-text-rgb));
+    background: rgb(var(--hd-page-rgb));
   }
   .hd-role-groups [data-role-group="system"] .hd-role-group-heading > div > p {
-    color: #884254;
+    color: rgb(var(--hd-red-rgb));
   }
   .hd-role-group-card > .space-y-2 {
     margin-top: 3px;
@@ -267,8 +267,8 @@
     background: var(--template-soft);
   }
   .hd-role-editor [data-role-granted="true"] .hd-role-module-count {
-    color: #1b603c;
-    background: #e8f6ec;
+    color: rgb(var(--hd-green-text-rgb));
+    background: rgb(var(--hd-page-rgb));
   }
   .hd-role-editor .hd-role-save-actions {
     gap: 5px;
@@ -280,7 +280,7 @@
     flex-wrap: wrap;
     gap: 4px;
     padding-block: 1px 4px;
-    border-bottom: 1px solid var(--template-line, #dce8df);
+    border-bottom: 1px solid var(--template-line, rgb(var(--hd-line-rgb)));
   }
   .hd-role-action-list .hd-role-sheet-toolbar > div {
     margin-inline-start: auto;

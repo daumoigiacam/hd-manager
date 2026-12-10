@@ -4,6 +4,7 @@ const { createPasskeyService } = require('./identityPasskeys');
 const { asIso } = require('./identityTime');
 const { recordManualAttendance } = require('./attendanceManual');
 const { normalizeVietnamSmsPhone, consumeFirebasePhoneProof } = require('./identityPhoneProof');
+const { dateKey } = require('./serviceBillingDomain');
 
 const IDENTITY_ACCOUNT_COLLECTION = 'identity_accounts';
 const IDENTITY_AUDIT_COLLECTION = 'identity_audit_logs';
@@ -381,6 +382,7 @@ const createIdentityCenter = ({ db, admin, getAppId }) => {
     if (current.passwordHash !== expected.passwordHash
       || Boolean(current.smsMfaEnabled) !== Boolean(expected.smsMfaEnabled)
       || (current.smsVerifiedPhone || '') !== (expected.smsVerifiedPhone || '')
+      || Boolean(current.platformAdmin) !== Boolean(expected.platformAdmin)
       || Number(current.credentialVersion || 0) !== Number(expected.credentialVersion || 0)) {
       throw Object.assign(new Error('Thông tin bảo mật đã thay đổi. Vui lòng đăng nhập lại.'), { statusCode: 401 });
     }
@@ -411,7 +413,8 @@ const createIdentityCenter = ({ db, admin, getAppId }) => {
       accountType: identity.accountType || 'employee',
       name: identity.name || '',
       phone: identity.phone || '',
-      username: identity.username || ''
+      username: identity.username || '',
+      ...(identity.platformAdmin === true && identity.accountType === 'employee' ? { platformAdmin: true } : {}),
     };
     const firebaseUid = `identity_${safeIdPart(identityId)}`;
 
@@ -440,10 +443,16 @@ const createIdentityCenter = ({ db, admin, getAppId }) => {
       const [customToken, currentDevice] = await Promise.all([
         customTokenPromise,
         timed('commit',()=>db.runTransaction(async transaction => {
-          const [identitySnap, deviceSnap] = await Promise.all([
+          const [identitySnap, deviceSnap, serviceCompany] = await Promise.all([
             transaction.get(identityRef),
-            timed('device',()=>transaction.get(deviceRef))
+            timed('device',()=>transaction.get(deviceRef)),
+            identity.companyId ? transaction.get(db.doc(publicPath(getAppId(), 'companies', identity.companyId))) : null,
           ]);
+          const company = serviceCompany?.data();
+          if (company?.serviceAccountLocked === true) throw Object.assign(new Error('Công ty đã bị khóa.'), { statusCode: 403 });
+          if (company?.serviceUsageCompleteSinceSignup && dateKey(company.serviceLastActiveAt) !== dateKey(now)) {
+            transaction.update(serviceCompany.ref, { serviceLastActiveAt: now.toISOString() });
+          }
           assertCurrentIdentity(identitySnap, identity);
           const currentDevice = deviceSnap.exists ? deviceSnap.data() : {};
           transaction.set(deviceRef, {
@@ -574,6 +583,11 @@ const createIdentityCenter = ({ db, admin, getAppId }) => {
       companyId,
       name: normalizedName,
       ownerPhone: normalizedPhone,
+      ownerName: String(ownerName || '').trim().slice(0, 160),
+      ownerIdentityId: identityId,
+      serviceUsageStartedAt: now.toISOString(),
+      serviceUsageCompleteSinceSignup: true,
+      serviceGraceUntil: new Date(now.getTime() + (21 * 24 * 60 * 60 * 1000)),
       createdAt: now.toISOString().slice(0, 10),
       createdAtIso: now.toISOString(),
       status: 'trial',
@@ -635,9 +649,21 @@ const createIdentityCenter = ({ db, admin, getAppId }) => {
       registeredByIdentityCenter: true
     };
 
+    const policyRef = db.doc(`artifacts/${resolvedAppId}/serviceBillingSettings/antiSpam`);
+    const deviceId = safeIdPart(device?.deviceId);
+    const day = dateKey(now);
     await db.runTransaction(async transaction => {
       const reservationSnapshot = await transaction.get(phoneReservationRef);
       if (reservationSnapshot.exists) throw registeredPhoneError();
+      const policy = (await transaction.get(policyRef)).data();
+      if (policy?.deviceLimitEnabled === true) {
+        if (!deviceId) throw Object.assign(new Error('Cập nhật app để xác định thiết bị đăng ký.'), { statusCode: 400 });
+        const limit = Number(policy.deviceLimit);
+        const registration = db.doc(`artifacts/${resolvedAppId}/serviceRegistrationLimits/${day}_${hashOpaqueSecret(deviceId)}`);
+        const previous = Number((await transaction.get(registration)).data()?.count || 0);
+        if (Number.isSafeInteger(limit) && previous >= limit) throw Object.assign(new Error('Thiết bị đã hết lượt đăng ký trong ngày.'), { statusCode: 429 });
+        transaction.set(registration,{ count:previous+1, expiresAt:new Date(now.getTime()+2*86400000) });
+      }
       transaction.create(phoneReservationRef, {
         type: 'phone',
         appId: resolvedAppId,
@@ -1518,6 +1544,40 @@ const createIdentityCenter = ({ db, admin, getAppId }) => {
     return { success: true };
   };
 
+  // Called only by the claim-protected platform service for a resolved target.
+  const revokeForPlatform = async ({ identityId, companyId, resetPassword }) => {
+    const ref = getIdentityRef(identityId);
+    const markTime = new Date();
+    const passwordHash = resetPassword ? await hashPassword(crypto.randomBytes(32).toString('base64url')) : null;
+    await db.runTransaction(async transaction => {
+      const saved = (await transaction.get(ref)).data();
+      if (!saved || saved.companyId !== companyId || saved.platformAdmin === true) {
+        throw Object.assign(new Error('Tài khoản không thuộc công ty đang quản trị.'), { statusCode: 403 });
+      }
+      if (resetPassword && (!isOwnerIdentity(saved) || !saved.smsVerifiedPhone)) {
+        throw Object.assign(new Error('Chủ công ty cần có số điện thoại đã xác minh để lấy lại mật khẩu bằng OTP.'), { statusCode: 409 });
+      }
+      transaction.update(ref, {
+        authRevokedAt: markTime, updatedAt: markTime, updatedAtIso: markTime.toISOString(),
+        credentialVersion: Number(saved.credentialVersion || 0) + 1,
+        ...(passwordHash ? { passwordHash, requiresPasswordChange: true } : {}),
+      });
+    });
+    const devices = await ref.collection('devices').get();
+    const writer = db.bulkWriter();
+    const writes = devices.docs.map(doc => writer.update(doc.ref, {
+      trusted: false, biometricEnabled: false, revokedAt: markTime,
+      deviceSecretHash: admin.firestore.FieldValue.delete(), updatedAt: markTime,
+    }));
+    await Promise.all([writer.close(), ...writes]);
+    try {
+      await admin.auth().revokeRefreshTokens(`identity_${safeIdPart(identityId)}`);
+    } catch (failure) {
+      if (failure.code !== 'auth/user-not-found') throw failure;
+    }
+    await logAudit(identityId, resetPassword ? 'platform_owner_reset' : 'platform_devices_revoked', { companyId });
+  };
+
   const logout = async ({ authorization, device }) => {
     const { identityId } = await getVerifiedIdentity(authorization);
     const cleanDevice = sanitizeDevice(device);
@@ -1720,6 +1780,7 @@ const createIdentityCenter = ({ db, admin, getAppId }) => {
     verifyPin,
     listDevices,
     revokeDevices,
+    revokeForPlatform,
     logout,
     listAudit,
     deleteAccount,

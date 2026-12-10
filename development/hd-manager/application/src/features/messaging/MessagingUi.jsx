@@ -151,7 +151,7 @@ function MessageBubble({ message, conversation }) {
       {isGroup && !isMine && message.senderName && <span className="hd-chat-sender">{message.senderName}</span>}
       {message.text && <div className={`hd-chat-bubble ${isMine ? 'hd-chat-bubble--mine' : ''}`}>{isGroup && !isMine && message.text.startsWith('@') ? <><span className="hd-chat-mention">{message.text.split(' ').slice(0, 2).join(' ')}</span>{` ${message.text.split(' ').slice(2).join(' ')}`}</> : message.text}<small>{formatTime(message.createdAt)}{isMine && <CheckCheck size={13} aria-label="Đã gửi" />}</small></div>}
       {hasAttachment && <div className="hd-chat-media"><ImageMessage message={message} />{message.attachmentType === 'audio' && <AudioMessage message={message} />}{message.attachmentText && <BusinessMessage message={message} />}{!message.text && <small>{formatTime(message.createdAt)}</small>}</div>}
-      {isGroup && message.reactions && <div className="hd-chat-reactions"><Heart size={13} fill="#ef4444" color="#ef4444" />{Number(message.reactions.heart || 0) || ''}<ThumbsUp size={13} color="#eaa72d" />{Number(message.reactions.like || 0) || ''}</div>}
+      {isGroup && message.reactions && <div className="hd-chat-reactions"><Heart size={13} fill="var(--hd-red)" color="var(--hd-red)" />{Number(message.reactions.heart || 0) || ''}<ThumbsUp size={13} color="var(--hd-amber)" />{Number(message.reactions.like || 0) || ''}</div>}
     </div>
   </div>;
 }

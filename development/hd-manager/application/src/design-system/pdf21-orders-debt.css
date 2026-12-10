@@ -2,7 +2,7 @@
 .hd-debt-row-mark { display: none; }
 
 .hd-order-request-modal-panel[data-manual-order-step] {
-  --hd-request-step-surface: #315a47;
+  --hd-request-step-surface: rgb(var(--hd-primary-rgb));
 }
 
 .hd-request-step-header {
@@ -13,7 +13,7 @@
   gap: 8px;
   padding: 8px 12px;
   background: var(--hd-request-step-surface);
-  color: #f6fbf7;
+  color: rgb(var(--hd-muted-rgb));
 }
 
 .hd-request-step-header > .hd-request-steps {
@@ -37,7 +37,7 @@
   min-height: 36px;
   padding: 4px;
   border-radius: 10px;
-  color: #e2ede6;
+  color: rgb(var(--hd-muted-rgb));
   font-size: clamp(11px, 3.05vw, 14px);
   font-weight: 600;
   line-height: 1.25;
@@ -46,8 +46,8 @@
 }
 
 .hd-request-steps > li[aria-current="step"] {
-  background: #e3efe7;
-  color: #274d3a;
+  background: rgb(var(--hd-page-rgb));
+  color: rgb(var(--hd-green-text-rgb));
   font-weight: 700;
 }
 
@@ -56,17 +56,17 @@
   flex: 0 0 20px;
   height: 20px;
   place-items: center;
-  border: 1px solid #ffffff40;
+  border: 1px solid rgb(var(--hd-surface-rgb) / 0.251);
   border-radius: 50%;
-  background: #ffffff14;
+  background: rgb(var(--hd-surface-rgb) / 0.0784);
   font-size: 11px;
   font-weight: 700;
 }
 
 .hd-request-steps > li[aria-current="step"] > .hd-request-step-number {
-  border-color: #38634f;
-  background: #38634f;
-  color: #fff;
+  border-color: rgb(var(--hd-primary-rgb));
+  background: rgb(var(--hd-primary-rgb));
+  color: rgb(var(--hd-surface-rgb));
 }
 
 .hd-request-step-header > .hd-request-step-close {
@@ -75,14 +75,14 @@
   height: 40px;
   min-height: 40px;
   place-items: center;
-  border: 1px solid #ffffff29;
+  border: 1px solid rgb(var(--hd-surface-rgb) / 0.1608);
   border-radius: 12px;
-  background: #ffffff14;
-  color: #f6fbf7;
+  background: rgb(var(--hd-surface-rgb) / 0.0784);
+  color: rgb(var(--hd-muted-rgb));
 }
 
-.hd-request-step-header > .hd-request-step-close:hover { background: #ffffff29; }
-.hd-request-step-header > .hd-request-step-close:focus-visible { outline: 2px solid #e3efe7; outline-offset: 2px; }
+.hd-request-step-header > .hd-request-step-close:hover { background: rgb(var(--hd-surface-rgb) / 0.1608); }
+.hd-request-step-header > .hd-request-step-close:focus-visible { outline: 2px solid rgb(var(--hd-line-rgb)); outline-offset: 2px; }
 
 @media (max-width: 360px) {
   .hd-request-step-header { gap: 5px; padding-inline: 8px; }
@@ -94,8 +94,8 @@
 @media (max-width: 767px) {
   [data-mobile-template] .premium-orders-module:has(.hd-request-search) .hd-request-search {
     min-height: 46px;
-    background: #f2f6f3;
-    border-color: #e3ebe5;
+    background: rgb(var(--hd-page-rgb));
+    border-color: rgb(var(--hd-input-line-rgb));
   }
   [data-mobile-template] .hd-request-card-list [data-request-staff-row] {
     padding-block: 5px;
@@ -114,7 +114,7 @@
   }
   .hd-template-sheet:has(> .hd-request-calendar-grid) h2::first-letter { text-transform: uppercase; }
   .hd-template-sheet > .hd-request-calendar-grid { gap: 2px; }
-  .hd-template-sheet > .hd-request-calendar-grid > span { padding-block: 5px; color: #567164; }
+  .hd-template-sheet > .hd-request-calendar-grid > span { padding-block: 5px; color: rgb(var(--hd-green-text-rgb)); }
   .hd-template-sheet > .hd-request-calendar-grid > button {
     min-height: 39px;
     border-radius: 50%;
@@ -141,7 +141,7 @@
   }
   .hd-order-request-modal-panel[data-manual-order-step] > form > .hd-modal-body {
     padding: 9px 10px;
-    background: #fff;
+    background: rgb(var(--hd-surface-rgb));
   }
   .hd-order-request-modal-panel[data-manual-order-step="products"] > form > .hd-modal-body > div:first-child {
     padding: 0;
@@ -154,7 +154,7 @@
     position: absolute;
     z-index: 1;
     inset: 9px 62px auto 51px;
-    color: #456354;
+    color: rgb(var(--hd-green-text-rgb));
     font-size: 9px;
     pointer-events: none;
   }
@@ -172,13 +172,13 @@
   .hd-order-request-setup-customer:has(.hd-request-customer-mark) .hd-order-request-customer-change {
     min-height: 36px;
     min-width: 42px;
-    background: #e6f3e9;
-    color: #176740;
+    background: rgb(var(--hd-page-rgb));
+    color: rgb(var(--hd-green-text-rgb));
   }
   .hd-order-request-setup-customer:has(.hd-request-customer-mark) .hd-order-request-customer-search > svg:last-child { display: none; }
   .hd-order-request-modal-panel .hd-order-request-product-title {
     padding: 6px 0 4px;
-    border-bottom: 1px solid #e7eee9;
+    border-bottom: 1px solid rgb(var(--hd-line-rgb));
   }
   .hd-order-quick-product .hd-order-quick-product-heading {
     display: grid;
@@ -192,8 +192,8 @@
     width: 31px;
     height: 31px;
     border-radius: 10px;
-    background: #dfeee3;
-    color: #185a36;
+    background: rgb(var(--hd-page-rgb));
+    color: rgb(var(--hd-green-text-rgb));
     font-size: 11px;
     font-weight: 850;
   }
@@ -209,10 +209,10 @@
     justify-self: end;
     min-height: 39px;
     padding: 1px 5px 1px 0;
-    border: 1px solid #dfebe2;
-    background: #fff;
+    border: 1px solid rgb(var(--hd-line-rgb));
+    background: rgb(var(--hd-surface-rgb));
     border-radius: 11px;
-    color: #244b34;
+    color: rgb(var(--hd-green-text-rgb));
     font-size: 11px;
   }
   .hd-order-request-modal-panel .hd-order-quick-quantity input[type="number"] {
@@ -224,9 +224,9 @@
   }
   .hd-order-request-modal-panel button[aria-label="Thêm sản phẩm khác"] {
     min-height: 42px;
-    border: 1px dashed #bad6c4;
-    background: #f6faf7;
-    color: #1b643b;
+    border: 1px dashed rgb(var(--hd-line-rgb));
+    background: rgb(var(--hd-page-rgb));
+    color: rgb(var(--hd-green-text-rgb));
   }
   .hd-order-request-modal-panel .hd-order-request-modal-actions > .hd-manual-order-actions {
     grid-template-columns: minmax(54px, auto) minmax(0, 1fr);
@@ -259,11 +259,11 @@
   }
   .hd-order-request-modal-panel .hd-order-request-confirm-items > div > div > .grid {
     border-radius: 11px;
-    border: 1px solid #e0ebe3;
+    border: 1px solid rgb(var(--hd-line-rgb));
   }
   .hd-order-request-modal-panel .hd-order-request-confirm-item {
     padding: 4px 3px;
-    border-color: #dfeae3;
+    border-color: rgb(var(--hd-line-rgb));
   }
   .hd-order-request-modal-panel .hd-order-request-confirm-item > .grid {
     grid-template-columns: minmax(0, 1fr) minmax(42px, .36fr) minmax(52px, .44fr);
@@ -291,7 +291,7 @@
   [data-mobile-template] .hd-debt-list-filters { gap: 4px; }
   [data-mobile-template] .hd-debt-list-filters :is(select,button) {
     min-width: 0;
-    background: #f1f7f3;
+    background: rgb(var(--hd-page-rgb));
   }
   [data-mobile-template] .premium-debt-module [data-hd-debt-search-query] .hd-debt-dashboard-row {
     display: grid;
@@ -300,12 +300,12 @@
     min-height: 54px;
     padding: 6px;
     margin-bottom: 4px;
-    border-color: #e6eee8;
+    border-color: rgb(var(--hd-input-line-rgb));
     border-radius: 13px;
     box-shadow: none;
   }
-  [data-mobile-template] .hd-debt-dashboard-row .hd-debt-row-mark { color: #8b3548; background: #f9e5e9; }
-  [data-mobile-template] .hd-debt-dashboard-row .hd-debt-row-mark[data-credit] { color: #285482; background: #e4eef9; }
+  [data-mobile-template] .hd-debt-dashboard-row .hd-debt-row-mark { color: rgb(var(--hd-red-rgb)); background: rgb(var(--hd-red-bg-rgb)); }
+  [data-mobile-template] .hd-debt-dashboard-row .hd-debt-row-mark[data-credit] { color: rgb(var(--hd-primary-rgb)); background: rgb(var(--hd-page-rgb)); }
   [data-mobile-template] .hd-debt-dashboard-row .hd-debt-row-identity { min-width: 0; }
   [data-mobile-template] .hd-debt-dashboard-row :is(h3, span) { overflow-wrap: anywhere; }
   [data-mobile-template] .hd-debt-dashboard-row > div:last-child { font-size: 12px; }
@@ -339,8 +339,8 @@
   [data-mobile-template] .hd-debt-share-trigger .hd-debt-share-trigger-label { display: none; }
   [data-mobile-template] .hd-debt-customer-overview .hd-debt-customer-identity > button {
     padding: 6px 9px;
-    border: 1px solid #ffffff3d;
-    background: #ffffff20;
+    border: 1px solid rgb(var(--hd-surface-rgb) / 0.2392);
+    background: rgb(var(--hd-surface-rgb) / 0.1255);
     color: white;
   }
   [data-mobile-template] .hd-debt-customer-overview .hd-debt-customer-identity > button > p:last-child {
@@ -350,8 +350,8 @@
   [data-mobile-template] .hd-debt-customer-overview > .grid { gap: 5px; }
   [data-mobile-template] .hd-debt-customer-overview > .grid > div {
     padding: 5px 7px;
-    border-color: #ffffff2d;
-    background: #ffffff1e;
+    border-color: rgb(var(--hd-surface-rgb) / 0.1765);
+    background: rgb(var(--hd-surface-rgb) / 0.1176);
   }
   [data-mobile-template] .hd-debt-customer-overview > .grid > div p {
     color: white;

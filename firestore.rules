@@ -1686,8 +1686,31 @@ service cloud.firestore {
         && canChangeEmployeePrivatePolicies(appId, resource.data.details, request.resource.data.details);
     }
 
+    // Billing, policy and audit records are private. The trusted function
+    // checks platform claims or tenant membership plus billing permission.
+    match /artifacts/{appId}/{serviceCollection}/{document=**} {
+      allow read, write: if false;
+    }
+
+    function companyServiceAllowsAccess(appId) {
+      let company = dispatchCompanyPath(appId);
+      let data = exists(company) ? get(company).data : {};
+      let cutoff = data.get('serviceAllRevokedSecond', 0);
+      let ownerCutoff = request.auth.token.identityId == data.get('serviceOwnerRevokedIdentity', '')
+        ? data.get('serviceOwnerRevokedSecond', 0) : 0;
+      return data.get('serviceAccountLocked', false) != true
+        && (request.auth.token.get('platformAdmin', false) == true
+          || (cutoff == 0 && ownerCutoff == 0)
+          || (request.auth.token.auth_time >= cutoff && request.auth.token.auth_time >= ownerCutoff));
+    }
+
+    function companyServiceAllowsNewOrders(appId) {
+      let company = dispatchCompanyPath(appId);
+      return !exists(company) || request.time <= get(company).data.get('serviceGraceUntil', request.time);
+    }
+
     match /artifacts/{appId}/public/data/{collectionId}/{docId} {
-      allow get: if hasBusinessSession()
+      allow get: if hasBusinessSession() && companyServiceAllowsAccess(appId)
         && (
           resource == null
             ? (!isProtectedPayrollCollection(collectionId) || isPayrollManager(appId))
@@ -1698,12 +1721,13 @@ service cloud.firestore {
             )
         );
 
-      allow list: if hasBusinessSession()
+      allow list: if hasBusinessSession() && companyServiceAllowsAccess(appId)
         && belongsToSignedInCompany(collectionId, docId, resource.data)
         && canReadApplicationDocument(appId, collectionId, docId, resource.data, true)
         && canReadPayrollDocument(collectionId, resource.data);
 
-      allow create: if hasBusinessSession()
+      allow create: if hasBusinessSession() && companyServiceAllowsAccess(appId)
+        && (!(collectionId in ['orders','orderRequests']) || companyServiceAllowsNewOrders(appId))
         && (collectionId != 'orders' || validOrderCreationMarker(docId,{},request.resource.data,true))
         && !isServerManagedCustomerPaymentCollection(collectionId)
         && (collectionId == 'companySettingsCommands' ? canCreateSettingsCommand(appId,docId,request.resource.data)
@@ -1741,7 +1765,7 @@ service cloud.firestore {
           || (!isProtectedPayrollCollection(collectionId) && !isImmutablePayrollAudit(collectionId, request.resource.data))
         )));
 
-      allow update: if hasBusinessSession()
+      allow update: if hasBusinessSession() && companyServiceAllowsAccess(appId)
         && resource != null
         && (collectionId != 'orders' || validOrderCreationMarker(docId,resource.data,request.resource.data,false))
         && (collectionId != 'orders' || canChangeOrderArchive(appId,resource.data,request.resource.data))
@@ -1805,7 +1829,7 @@ service cloud.firestore {
           )
         )));
 
-      allow delete: if hasBusinessSession()
+      allow delete: if hasBusinessSession() && companyServiceAllowsAccess(appId)
         && !(collectionId in ['companies','companySettingsCommands','companyDataCommands'])
         && !isServerOwnedJournalCollection(collectionId)
         && !isInventoryManagedWarehouseDocument(collectionId,resource.data)
