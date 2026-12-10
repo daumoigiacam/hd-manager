@@ -205,3 +205,25 @@
 .cp-order-tools .cp-chips button { white-space: nowrap; }
 .cp-cart-line-main { grid-template-columns: minmax(0,1fr) minmax(80px,102px) 58px 25px; }
 .cp-cart-line-main .cp-stepper input { border: 0; padding: 0; background: transparent; }
+
+body [data-hd-instant-shell="customer"] .cp-header {
+  background: var(--hd-tint) !important;
+  color: var(--hd-ink) !important;
+  border-end-start-radius: 26px;
+  border-end-end-radius: 26px;
+}
+body [data-hd-instant-shell="customer"] .cp-header :is(input, select, .cp-search) {
+  background: var(--hd-surface);
+  color: var(--hd-ink);
+  border-color: var(--hd-line);
+}
+body [data-hd-instant-shell="customer"] .customer-portal-main[data-hd-scrolled] .cp-header {
+  box-shadow: 0 2px 12px rgb(var(--hd-primary-rgb) / .08) !important;
+}
+
+body [data-hd-instant-shell="customer"] .cp-title .cp-icon-button {
+  color: var(--hd-ink);
+  background: var(--hd-surface);
+  border: 1px solid var(--hd-line);
+  border-radius: 50%;
+}

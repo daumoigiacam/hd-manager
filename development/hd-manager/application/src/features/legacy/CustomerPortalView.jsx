@@ -1,3 +1,4 @@
+import { HDUI } from '../../design-system/HDPrimitives.jsx';
 import {createMessageSendController} from '../../services/messageSendController.js';
 import { useState, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { filterCustomerVisibleProducts, isCustomerVisibleProduct } from "../../utils/customerProductVisibility.js";
@@ -3791,7 +3792,7 @@ export function createCustomerPortalView(runtime) {
         <PortalSignature name={customerName} busy={Boolean(confirmingReceivedTrackingId)}
           onConfirm={signature => handleConfirmCustomerOrderReceived(customerOrderTrackingRows.find(row => row.id === confirmReceiptRow.id), signature)} />
       </PortalSheet>}
-      <main className="customer-portal-main hd-shell-content cp-main">
+      <HDUI.Main className="customer-portal-main hd-shell-content cp-main">
         <div className="cp-page">
           {secondaryTitles[activeTab] && <PortalTitle title={secondaryTitles[activeTab]} onBack={switchBack} />}
           {submitMessage && <div role="status" className="cp-notice cp-between"><span>{submitMessage}</span>
@@ -3804,7 +3805,7 @@ export function createCustomerPortalView(runtime) {
             </div>}
           </AppSectionErrorBoundary>
         </div>
-      </main>
+      </HDUI.Main>
       <div className="customer-portal-nav cp-bottom"><PortalNavigation current={primaryTab} onNavigate={goPortal}
         pendingOrders={financialReady ? unpaidCustomerOrdersForPayment.length : 0} /></div>
     </AppShell>
