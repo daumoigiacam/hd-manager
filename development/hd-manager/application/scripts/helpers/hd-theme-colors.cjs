@@ -8,11 +8,6 @@ const referenceCss = readFileSync(referenceFile, 'utf8');
 const palette = new Map([...referenceCss.matchAll(/--hd-([\w-]+): #([\da-f]{6});/gi)]
   .map(([, name, hex]) => [hex.match(/../g).map(channel => parseInt(channel, 16)).join(' '), name]));
 const channelsByName = new Map([...palette].map(([channels, name]) => [name, channels]));
-// Legacy information tokens keep their meaning and use the light green theme.
-const informationAliases = {blue: 'green-text', 'blue-bg': 'tint'};
-for (const [alias, token] of Object.entries(informationAliases)) {
-  channelsByName.set(alias, channelsByName.get(token));
-}
 
 const colorPattern = /url\([^)]*\)|#[\da-f]{8}\b|#[\da-f]{6}\b|#[\da-f]{4}\b|#[\da-f]{3}\b|\brgba?\(\s*\d+[^)]*\)/gi;
 

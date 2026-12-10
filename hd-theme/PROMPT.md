@@ -69,3 +69,10 @@ Nền app sáng nên giờ, pin, sóng, thông báo phải là CHỮ/BIỂU TƯ�
 3. Đo tương phản chữ/nền mọi màn: tối thiểu 4.5:1. Liệt kê và sửa chỗ thiếu.
 4. Thử trên: iPhone SE, iPhone 15 (Dynamic Island), Android 3 phím ảo, Android vuốt, Safari web và app cài ra màn hình chính (PWA). Mỗi máy gửi ảnh header + footer, và quay 1 đoạn cuộn dài để chứng minh không nhảy.
 5. Báo cáo: danh sách file đã sửa, màn nào chưa đổi, vấn đề còn lại.
+
+## 7. Áp dụng cho TẤT CẢ chức năng và giữ chuẩn cho chức năng sau này
+- Quét toàn bộ repo, lập danh sách mọi màn/route/module (gồm cả màn quản trị, gói cước, tài khoản khách hàng, hộp thoại, bảng trượt, trang lỗi, trang trống). Đổi hết theo mẫu. Gửi lại danh sách có đánh dấu đã đổi.
+- Gom header, footer, nút, ô nhập, thẻ, chip, tab, nhãn trạng thái thành thành phần dùng chung (web: component/class; Flutter: widget). Màn hình chỉ gọi thành phần dùng chung, không tự viết style.
+- Chép nội dung `hd-theme/AGENTS_THIET_KE.md` vào `AGENTS.md` ở thư mục gốc repo (tạo mới nếu chưa có) để mọi lần giao việc sau Codex tự tuân theo.
+- Tạo mẫu màn trống `templates/man-moi` (web và/hoặc Flutter) đã gắn sẵn khung chuẩn; chức năng mới phải tạo từ mẫu này.
+- Tạo script `scripts/check-design`: báo lỗi nếu file màn hình có mã màu ghi cứng hoặc không dùng khung chuẩn. Chạy trong CI/trước khi build.
