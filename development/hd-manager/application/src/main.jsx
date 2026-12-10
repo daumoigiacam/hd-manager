@@ -32,6 +32,7 @@ import './design-system/customer-detail.css';
 import './design-system/customer-directory.css';
 import './design-system/order-workspace-reference.css';
 import './design-system/order-receipt-reference.css';
+import './design-system/hd-theme.css';
 import { initPerformanceMonitor, recordPerformanceEvent, recordReactRender } from './services/performanceMonitor.js';
 import { flushStartupEvents, recordStartupEvent } from './services/startupTelemetry.js';
 import { installReleaseFreshnessMonitor } from './services/releaseFreshness.js';

@@ -1,0 +1,213 @@
+
+/* HD Manager palette shared by the staff, customer and sign-in workspaces. */
+:root {
+  --hd-page-rgb: 245 247 244;
+  --hd-surface-rgb: 255 255 255;
+  --hd-field-rgb: 246 248 246;
+  --hd-line-rgb: 226 232 226;
+  --hd-input-line-rgb: 213 221 214;
+  --hd-ink-rgb: 14 26 18;
+  --hd-muted-rgb: 70 83 75;
+  --hd-hint-rgb: 107 120 111;
+  --hd-primary-rgb: 16 48 30;
+  --hd-green-rgb: 46 158 80;
+  --hd-green-text-rgb: 31 107 58;
+  --hd-tint-rgb: 227 242 230;
+  --hd-amber-rgb: 122 69 8;
+  --hd-amber-bg-rgb: 255 241 220;
+  --hd-red-rgb: 179 38 30;
+  --hd-red-bg-rgb: 252 232 230;
+  --hd-blue-rgb: 31 63 122;
+  --hd-blue-bg-rgb: 230 238 251;
+  --hd-page: rgb(var(--hd-page-rgb));
+  --hd-surface: rgb(var(--hd-surface-rgb));
+  --hd-field: rgb(var(--hd-field-rgb));
+  --hd-line: rgb(var(--hd-line-rgb));
+  --hd-input-line: rgb(var(--hd-input-line-rgb));
+  --hd-ink: rgb(var(--hd-ink-rgb));
+  --hd-muted: rgb(var(--hd-muted-rgb));
+  --hd-hint: rgb(var(--hd-hint-rgb));
+  --hd-primary: rgb(var(--hd-primary-rgb));
+  --hd-green: rgb(var(--hd-green-rgb));
+  --hd-green-text: rgb(var(--hd-green-text-rgb));
+  --hd-tint: rgb(var(--hd-tint-rgb));
+  --hd-amber: rgb(var(--hd-amber-rgb));
+  --hd-amber-bg: rgb(var(--hd-amber-bg-rgb));
+  --hd-red: rgb(var(--hd-red-rgb));
+  --hd-red-bg: rgb(var(--hd-red-bg-rgb));
+  --hd-blue: rgb(var(--hd-blue-rgb));
+  --hd-blue-bg: rgb(var(--hd-blue-bg-rgb));
+
+  --hd-color-canvas: var(--hd-page);
+  --hd-color-canvas-raised: var(--hd-surface);
+  --hd-color-surface: var(--hd-surface);
+  --hd-color-surface-muted: var(--hd-field);
+  --hd-color-surface-accent: var(--hd-tint);
+  --hd-color-ink: var(--hd-ink);
+  --hd-color-ink-soft: var(--hd-muted);
+  --hd-color-muted: var(--hd-muted);
+  --hd-color-border: var(--hd-line);
+  --hd-color-border-strong: var(--hd-input-line);
+  --hd-color-focus: var(--hd-green-text);
+  --hd-color-overlay: rgb(var(--hd-ink-rgb) / .52);
+  --hd-color-on-primary: var(--hd-surface);
+  --hd-color-success-surface: var(--hd-tint);
+  --hd-color-warning-surface: var(--hd-amber-bg);
+  --hd-color-danger-surface: var(--hd-red-bg);
+  --hd-color-info-surface: var(--hd-blue-bg);
+  --hd-success: var(--hd-green-text);
+  --hd-warning: var(--hd-amber);
+  --hd-danger: var(--hd-red);
+  --hd-info: var(--hd-blue);
+  --hd-primary-hover: var(--hd-primary);
+  --hd-primary-active: var(--hd-primary);
+  --hd-gradient: var(--hd-primary);
+  --hd-glass-blur: 0px;
+  color-scheme: light;
+}
+
+body {
+  background: radial-gradient(120% 50% at 50% -12%, rgb(var(--hd-green-rgb) / .18), transparent 62%) var(--hd-page);
+  color: var(--hd-ink);
+}
+
+body :is(.hd-enterprise-app-shell, .hd-role-reference, .hd-service-workspace, .settings-reference,
+  .hd-instant-home, .hd-instant-modules, .customer-portal-main, .hd-auth-reference) {
+  background: transparent;
+  color: var(--hd-ink);
+}
+
+body :is(.hd-app-content, .hd-shell-content, .hd-role-reference, .hd-service-workspace) {
+  background-color: transparent;
+}
+
+body .hd-shell--staff.hd-app-shell[data-mobile-template] {
+  --hd-module-header-fill: var(--hd-surface);
+}
+
+body :is(.hd-enterprise-app-shell.hd-app-shell, .hd-role-reference, .hd-service-workspace, .customer-portal-shell)
+  :is(.hd-enterprise-header, .hd-dispatch-nav, .pr-header, .hd-payroll-reference-header, .attendance-header,
+    .business-report-header, .business-report-subheader, .hd-chat-list-head, .hd-chat-toolbar,
+    .hd-pdf-employee-header, .hd-ledger-detail-hero, .hd-customer-detail-identity,
+    .settings-ref-bank-header, .rp-header, .hd-service-head, .cp-header) {
+  background: transparent !important;
+  color: var(--hd-ink) !important;
+  box-shadow: none !important;
+}
+
+body :is(.hd-enterprise-header, .hd-dispatch-nav, .pr-header, .attendance-header,
+  .business-report-header, .business-report-subheader, .hd-chat-list-head, .hd-chat-toolbar,
+  .hd-pdf-employee-header, .hd-ledger-detail-hero, .hd-customer-detail-identity,
+  .settings-ref-bank-header, .rp-header, .hd-service-head, .cp-header)
+  :is(h1, h2, .text-white, [class*="text-white/"]):not(button, button *, [role="tab"], [role="tab"] *) {
+  color: var(--hd-ink) !important;
+}
+
+body :is(.hd-enterprise-app-shell.hd-app-shell, .hd-role-reference, .hd-service-workspace, .customer-portal-shell)
+  :is(.hd-header-actions > button, .hd-header-title-group > button, .rp-back, .hd-service-head .sc-round,
+    .attendance-header > button, .hd-chat-toolbar > button, .hd-chat-list-head > button,
+    .hd-pdf-employee-header-actions > button, .hd-ledger-detail-back, .settings-ref-round,
+    .business-report-header > button, .business-report-subheader > button) {
+  background: var(--hd-surface) !important;
+  border-color: var(--hd-line) !important;
+  box-shadow: inset 0 0 0 1px var(--hd-line) !important;
+  color: var(--hd-ink) !important;
+}
+
+body :is(.hd-app-shell[data-mobile-template] > .hd-app-content, .hd-service-workspace, .customer-portal-shell)
+  :is(.hd-finance-summary, .hd-dispatch-summary, .hd-delivery-report-summary,
+    .hd-catalog-summary, .hd-attendance-summary, .hd-asset-kpis,
+    .hd-pdf-pricing-hero, .hd-pdf-quote-intro, .hd-pdf-role-scope, .hd-pdf-payroll-hero,
+    [data-payroll-detail-summary], .premium-data-summary,
+    .hd-debt-summary, .hd-debt-customer-overview, .hd-customer-summary-grid,
+    .hd-settings-identity, .sc-banner) {
+  background: var(--hd-surface) !important;
+  border-color: var(--hd-line) !important;
+  color: var(--hd-ink) !important;
+}
+
+body :is(.hd-finance-summary, .hd-dispatch-summary, .hd-delivery-report-summary,
+  .hd-catalog-summary, .hd-attendance-summary, .hd-asset-kpis,
+  .hd-pdf-pricing-hero, .hd-pdf-quote-intro, .hd-pdf-role-scope, .hd-pdf-payroll-hero,
+  [data-payroll-detail-summary], .premium-data-summary,
+  .hd-debt-summary, .hd-debt-customer-overview, .hd-customer-summary-grid, .hd-settings-identity, .sc-banner)
+  :is(.text-white, [class*="text-white/"], small):not(button, button *, [role="tab"], [role="tab"] *) {
+  color: var(--hd-muted) !important;
+}
+
+body :is(input, textarea)::placeholder {
+  color: var(--hd-hint) !important;
+  opacity: 1;
+}
+
+body :is(input, textarea, select):not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"]) {
+  border-color: var(--hd-input-line);
+}
+
+body :is(.hd-service-workspace, .hd-role-reference, .hd-app-shell, .customer-portal-shell)
+  :is([role="tab"][aria-selected="true"], .hd-ledger-segments button[aria-pressed="true"],
+    .hd-dispatch-nav button[aria-pressed="true"]) {
+  background: var(--hd-primary) !important;
+  color: var(--hd-surface) !important;
+}
+
+body .hd-enterprise-app-shell.hd-app-shell[data-hd-instant-shell],
+body .customer-portal-shell.cp-shell[data-hd-instant-shell],
+body .hd-app-shell[data-hd-instant-shell] .hd-role-reference,
+body .hd-app-shell[data-hd-instant-shell] .hd-service-workspace:not(.hd-service-overlay) {
+  background: transparent !important;
+}
+
+body .hd-app-shell .settings-ref .st-profile {
+  background: var(--hd-surface) !important;
+  border-color: var(--hd-line) !important;
+  color: var(--hd-ink) !important;
+  box-shadow: none;
+}
+body .hd-app-shell .settings-ref .st-profile :is(small, .st-chevron) { color: var(--hd-muted); }
+body .hd-app-shell .settings-ref .st-profile .st-icon {
+  background: var(--hd-tint);
+  color: var(--hd-primary);
+}
+
+body :is(.hd-enterprise-app-shell, .hd-service-workspace, .hd-role-reference, .hd-auth-reference) *,
+body :is(.hd-enterprise-app-shell, .hd-service-workspace, .hd-role-reference, .hd-auth-reference) *::before,
+body :is(.hd-enterprise-app-shell, .hd-service-workspace, .hd-role-reference, .hd-auth-reference) *::after {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+body .hd-service-workspace {
+  --sc-ink: var(--hd-ink);
+  --sc-muted: var(--hd-muted);
+  --sc-border: var(--hd-line);
+  --sc-soft: var(--hd-tint);
+  --sc-green: var(--hd-primary);
+}
+body .hd-service-workspace .sc-balance { border-color: var(--hd-line); }
+
+body .hd-app-shell .hd-ledger .hd-ledger-banner,
+body .hd-app-shell .hd-dispatch-reference-header {
+  background: transparent;
+  color: var(--hd-ink);
+}
+
+body .hd-app-shell .hd-ledger .hd-ledger-banner h2 { color: var(--hd-ink); }
+body .hd-app-shell .hd-ledger .hd-ledger-banner :is(p, .hd-ledger-hero-balance span, .hd-ledger-directory-balances span) { color: var(--hd-muted); }
+body .hd-app-shell .hd-ledger .hd-ledger-banner .hd-ledger-back,
+body .hd-app-shell .hd-dispatch-reference-header .hd-dispatch-back {
+  background: var(--hd-surface);
+  color: var(--hd-ink);
+  box-shadow: inset 0 0 0 1px var(--hd-line);
+}
+body .hd-app-shell .hd-ledger .hd-ledger-directory-balances > button {
+  background: var(--hd-surface);
+  border: 1px solid var(--hd-line);
+}
+body .hd-app-shell .hd-ledger .hd-ledger-directory-balances > button[aria-pressed="true"],
+body .hd-app-shell .hd-dispatch-reference-header .hd-dispatch-tabs > button:is(.is-active, [aria-selected="true"], [aria-pressed="true"]) {
+  background: var(--hd-primary);
+  color: var(--hd-surface);
+}
+body .hd-app-shell .hd-ledger .hd-ledger-directory-balances > button[aria-pressed="true"] > span { color: inherit; }
+body .hd-role-reference .rp-footer-wash { background: none; }
