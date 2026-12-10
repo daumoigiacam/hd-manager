@@ -19,7 +19,7 @@ const deferred = () => {
   return { promise, resolve, reject };
 };
 
-function harness({ claimsImpl } = {}) {
+function harness({ claimsImpl, company = {} } = {}) {
   const claims = deferred(), token = deferred(), device = deferred(), commit = deferred();
   const events = [], writes = [], committed = [];
   const identity = { status: 'active', passwordHash: 'fixture-hash', credentialVersion: 3,
@@ -39,9 +39,14 @@ function harness({ claimsImpl } = {}) {
     deleteUser: async uid => { events.push('delete-user:' + uid); },
   };
   const deviceRef = { device: true };
+  const companyRef = { company: true };
   const identityRef = { id: 'employee-a', get: async () => { events.push('identity-recheck'); return identitySnapshot(); },
     collection: () => ({ doc: () => deviceRef }) };
   const db = {
+    doc: path => {
+      assert.equal(path, 'artifacts/app-fixture/public/data/companies/company-a');
+      return companyRef;
+    },
     collection: () => ({ doc: () => ({ audit: true }) }),
     runTransaction: async callback => {
       events.push('transaction-start');
@@ -49,6 +54,7 @@ function harness({ claimsImpl } = {}) {
       const result = await callback({
         get: ref => {
           if (ref === identityRef) return Promise.resolve(identitySnapshot());
+          if (ref === companyRef) return Promise.resolve({ ref, data: () => company });
           assert.equal(ref, deviceRef); events.push('device-start'); return device.promise;
         },
         set: (ref, value) => { staged.push({ ref, value }); writes.push({ ref, value }); },
@@ -59,10 +65,12 @@ function harness({ claimsImpl } = {}) {
     },
   };
   const issue = new Function('db', 'admin', 'getIdentityRef', 'sanitizeDevice', 'safeIdPart',
-    'buildPublicIdentity', 'IDENTITY_AUDIT_COLLECTION', 'requiresIdentitySetup',
+    'buildPublicIdentity', 'IDENTITY_AUDIT_COLLECTION', 'requiresIdentitySetup', 'getAppId', 'publicPath', 'dateKey',
     `const assertCurrentIdentity = (${functionSource('assertCurrentIdentity')}); return (${functionSource('issueSession')});`)(
     db, { auth: () => auth }, () => identityRef, v => v, v => v,
-    v => ({ companyId: v.companyId, accountType: v.accountType }), 'audit-fixture', requiresIdentitySetup);
+    v => ({ companyId: v.companyId, accountType: v.accountType }), 'audit-fixture', requiresIdentitySetup,
+    () => 'app-fixture', (app, collection, id) => 'artifacts/' + app + '/public/data/' + collection + '/' + id,
+    require('../functions/serviceBillingDomain').dateKey);
   const input = { identityId: 'employee-a', identity, device: { deviceId: 'device-a', platform: 'android' },
     loginRateRef: { rate: true } };
   return { claims, token, device, commit, events, writes, committed, auth,
@@ -139,6 +147,17 @@ for (const change of [{ status: 'deleted' }, { status: 'deleting' }, { lockedAt:
     assert.deepEqual(cleanup, ['deleted', 'deleting'].includes(change?.status) ? ['delete-user:identity_employee-a'] : []);
   });
 }
+
+test('a locked company cannot persist or return a login session', async () => {
+  const h = harness({ company: { serviceAccountLocked: true } });
+  const rejected = assert.rejects(h.run(), { statusCode: 403 });
+  h.claims.resolve();
+  h.device.resolve({ exists: false });
+  h.token.resolve('must-not-escape');
+  await rejected;
+  assert.equal(h.writes.length, 0);
+  assert.equal(h.committed.length, 0);
+});
 
 test('passkey response rechecks the original credential after its post-session audit', async () => {
   for (const change of [null, { status: 'deleted' }, { status: 'deleting' }, { lockedAt: new Date() },
