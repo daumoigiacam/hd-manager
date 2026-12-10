@@ -45,3 +45,4 @@ export {
   HDCustomerCard,
   HDProductCard,
 } from './components.jsx';
+export { HDScreen } from './HDScreen.jsx';

@@ -188,7 +188,6 @@ body .hd-app-shell .hd-dispatch-reference-header .hd-dispatch-tabs > button:is(.
   color: var(--hd-surface);
 }
 body .hd-app-shell .hd-ledger .hd-ledger-directory-balances > button[aria-pressed="true"] > span { color: inherit; }
-body .hd-role-reference .rp-footer-wash { background: none; }
 
 body .hd-app-shell :is(.hd-header-actions, .hd-header-title-group) > button :is(svg, .text-white) {
   color: inherit !important;

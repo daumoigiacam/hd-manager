@@ -207,6 +207,12 @@ function installResponsiveViewportVars() {
   updateVars();
   updateKeyboardState();
   window.addEventListener('resize', scheduleWindowResize, { passive: true });
+  document.addEventListener('scroll', event => {
+    const region = event.target;
+    if (!region.matches?.('.hd-app-content, .rp-scroll, .hd-service-scroll, .customer-portal-main, .hd-standard-screen > .hd-content')) return;
+    const scrolled = region.scrollTop > 0;
+    if (region.hasAttribute('data-hd-scrolled') !== scrolled) region.toggleAttribute('data-hd-scrolled', scrolled);
+  }, { capture: true, passive: true });
   refreshDeviceFrame();
   window.addEventListener('orientationchange', refreshDeviceFrame, { passive: true });
   window.addEventListener('pageshow', refreshDeviceFrame, { passive: true });

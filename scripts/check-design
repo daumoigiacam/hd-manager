@@ -1,0 +1,163 @@
+#!/usr/bin/env node
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { relative, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import postcss from 'postcss';
+import { nativeThemeFile, nativeThemeJson } from './design/generate-native-colors.mjs';
+import { jsxAttribute, jsxLiteral, jsxName, parseJsx, walkJsxTree } from './design/jsx.mjs';
+
+const root = fileURLToPath(new URL('../', import.meta.url));
+const canonical = 'development/hd-manager/application/src';
+const forbiddenColor = /#[\da-f]{8}\b|#[\da-f]{6}\b|#[\da-f]{4}\b|#[\da-f]{3}\b|\b(?:rgb|rgba|hsl|hsla)\(\s*\d/i;
+const colorProperty = /(?:color|background|border|shadow|stroke|fill|outline)/i;
+const screens = /(?:App|Screen|View|Workspace|Layout|Directory|Route|Portal|Dialog|Sheet|Modal|Empty|Error|Denied)(?:s)?\.[jt]sx?$/;
+const pageName = /(?:Screen|View|Workspace|Layout|Directory|Route|Portal)(?:s)?\.[jt]sx?$/;
+const inheritedScreens = new Set(JSON.parse(readFileSync(new URL('./design/embedded-screens.json', import.meta.url), 'utf8')));
+const inheritedPath = [canonical + '/App.jsx', canonical + '/features/', canonical + '/layout/'];
+const assetPath = /(?:bank-brand|brand-logo|qr-code|qr-canvas)/i;
+const slash = path => path.split(sep).join('/');
+const read = file => readFileSync(resolve(root, file), 'utf8');
+
+function filesIn(folder) {
+  return readdirSync(resolve(root, folder), { recursive: true, withFileTypes: true })
+    .filter(entry => entry.isFile() && /\.(?:[jt]sx?|css)$/.test(entry.name))
+    .map(entry => slash(relative(root, resolve(entry.parentPath, entry.name))))
+    .filter(file => !file.split('/').some(part => ['node_modules', 'dist', 'test-results'].includes(part)))
+    .sort();
+}
+
+const violations = [];
+const inventory = [];
+const raise = (file, line, issue) => violations.push({ file, line, issue });
+
+function attributeColors(element, file) {
+  for (const attribute of element.attributes) {
+    if (attribute.type !== 'JSXAttribute') continue;
+    const name = attribute.name.name;
+    const directColor = /^(?:fill|stroke|color|backgroundColor|borderColor|tintColor|placeholderTextColor)$/.test(name);
+    if (!directColor && name !== 'style' && name !== 'className') continue;
+    const leaf = (value, parent) => {
+      if (value.type !== 'StringLiteral' && value.type !== 'TemplateElement') return;
+      if (name === 'style' && parent?.type === 'ObjectProperty' && !colorProperty.test(parent.key.name ?? parent.key.value ?? '')) return;
+      const text = value.type === 'TemplateElement' ? value.value.raw : value.value;
+      if (forbiddenColor.test(text.replace(/url\([^)]+\)/gi, ''))) {
+        raise(file, value.loc.start.line, 'Màu giao diện phải dùng token từ theme');
+      }
+    };
+    walkJsxTree(attribute.value, leaf);
+  }
+}
+
+function cssChecks(file, source) {
+  if (file === canonical + '/design-system/hd-theme.css') return;
+  postcss.parse(source, { from: file }).walkDecls(declaration => {
+    const selector = declaration.parent.selector || '';
+    if (assetPath.test(selector)) return;
+    for (let parent = declaration.parent; parent; parent = parent.parent) {
+      if (parent.name === 'media' && /\bprint\b/.test(parent.params)) return;
+    }
+    if (forbiddenColor.test(declaration.value.replace(/url\([^)]+\)/gi, ''))) {
+      raise(file, declaration.source.start.line, 'Mã màu ghi cứng trong CSS');
+    }
+  });
+}
+
+function jsxChecks(file, source, scope) {
+  const tree = parseJsx(source, file);
+  const occurrences = [];
+  const exports = new Set();
+  const frames = new Set();
+  let usesJsx = false;
+  let standardScreen = false;
+
+  walkJsxTree(tree, (node, parent) => {
+    if (node.type === 'FunctionDeclaration' && node.id && /^[A-Z].*(?:Screen|View|Workspace|Portal|Layout|Route|Dialog|Modal|Sheet|Empty|Error|Denied)$/.test(node.id.name)) {
+      exports.add(node.id.name);
+    }
+    if (scope === 'ios-wrapper' && node.type === 'ObjectProperty' && colorProperty.test(node.key.name ?? node.key.value ?? '') && node.value.type === 'StringLiteral' && forbiddenColor.test(node.value.value)) {
+      raise(file, node.loc.start.line, 'Màu iOS phải dùng token sinh từ theme');
+    }
+    if (node.type !== 'JSXOpeningElement') return;
+    usesJsx = true;
+    const tag = jsxName(node);
+    if (tag === 'HDScreen') standardScreen = true;
+    if (['HDScreen', 'AppShell', 'HDHeader', 'HDNavigation', 'main', 'HDUI.Main'].includes(tag)) frames.add(tag);
+    const role = jsxLiteral(jsxAttribute(node, 'role'));
+    const label = jsxLiteral(jsxAttribute(node, 'aria-label')) || jsxLiteral(jsxAttribute(node, 'title'));
+    const classes = jsxLiteral(jsxAttribute(node, 'className'));
+    const qualification = (
+      tag === 'dialog' ? 'dialog'
+      : ['dialog', 'alertdialog', 'status', 'alert'].includes(role) ? role
+      : /(?:Sheet|Dialog|Modal)$/.test(tag || '') ? tag
+      : /(?:EmptyState|ErrorState|ErrorBoundary|StatusState)$/.test(tag || '') ? tag
+      : /(?:sheet|modal)[-_](?:layer|overlay)|(?:empty|error)-state/.test(classes) ? 'surface'
+      : jsxAttribute(node, 'data-hd-modal-root') ? 'dialog-layer'
+      : jsxAttribute(node, 'data-hd-module') || jsxAttribute(node, 'data-screen') ? 'screen'
+      : null
+    );
+    if (qualification) occurrences.push({
+      type: qualification, tag, label: label || null, line: node.loc.start.line,
+    });
+    if (scope === 'application' && !assetPath.test(classes) && parent.type === 'JSXElement') {
+      attributeColors(node, file);
+    }
+    if (scope === 'ios-wrapper') attributeColors(node, file);
+  });
+
+  if (usesJsx && (screens.test(file) || occurrences.length || frames.size || exports.size)) {
+    let entry = 'inventory';
+    if (standardScreen) entry = 'HDScreen';
+    else if (scope === 'application' && inheritedPath.some(path => file.startsWith(path))) entry = 'inherited app shell and shared primitives';
+    else if (scope === 'ios-wrapper') entry = 'native WebView wrapper';
+    inventory.push({ file, scope, entry, frames: [...frames], components: [...exports], surfaces: occurrences });
+  }
+
+  if (file === 'templates/man-moi/Screen.jsx' && !standardScreen) {
+    raise(file, 1, 'Mẫu màn thiếu HDScreen');
+  }
+  if (scope === 'application' && usesJsx && !standardScreen &&
+      (file.startsWith(canonical + '/screens/') || (pageName.test(file.split('/').at(-1)) &&
+      !frames.has('AppShell') && !inheritedScreens.has(file.slice(canonical.length + 1))))) {
+    raise(file, 1, 'Màn chưa đăng ký phải dùng HDScreen hoặc AppShell');
+  }
+}
+
+for (const [folder, scope] of [
+  [canonical, 'application'],
+  ['src', 'legacy-source'],
+  ['ios-expo', 'ios-wrapper'],
+  ['hdconnect-website/src', 'public-website'],
+  ['templates/man-moi', 'template'],
+]) {
+  let files;
+  try { files = filesIn(folder); }
+  catch (error) { if (error.code === 'ENOENT' && scope === 'public-website') continue; throw error; }
+  for (const file of files) {
+    const source = read(file);
+    if (file.endsWith('.css')) {
+      if (scope === 'application' || scope === 'template') cssChecks(file, source);
+      continue;
+    }
+    if (!/\.[jt]sx$/.test(file) && !/<[A-Za-z][\w.]*[\s/>]/.test(source)) continue;
+    jsxChecks(file, source, scope);
+  }
+}
+
+if (readFileSync(nativeThemeFile, 'utf8') !== nativeThemeJson()) {
+  raise('ios-expo/hd-colors.generated.json', 1, 'Chạy node scripts/design/generate-native-colors.mjs để đồng bộ màu iOS');
+}
+const appEntry = read(canonical + '/main.jsx');
+if (!/<HDThemeProvider>/.test(appEntry)) raise(canonical + '/main.jsx', 1, 'Thiếu theme phủ toàn ứng dụng');
+const appShell = read(canonical + '/layout/AppShell.jsx');
+if (!/data-hd-frame="standard"/.test(appShell) || !/hd-enterprise-app-shell/.test(appShell) || !/data-hd-region="header"/.test(appShell) || !/data-hd-region="navigation"/.test(appShell)) {
+  raise(canonical + '/layout/AppShell.jsx', 1, 'Khung chung thiếu vùng header, nội dung hoặc điều hướng');
+}
+const reportPath = process.argv[2];
+if (reportPath) {
+  const folder = resolve(root, reportPath);
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(resolve(folder, 'inventory.json'), JSON.stringify({ inventory, violations }, null, 2) + '\n');
+}
+for (const item of violations) console.error(item.file + ':' + item.line + ' ' + item.issue);
+console.log('check-design: ' + violations.length + ' lỗi, ' + inventory.length + ' tệp giao diện trong danh mục');
+process.exitCode = violations.length ? 1 : 0;

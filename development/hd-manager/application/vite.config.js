@@ -1,3 +1,4 @@
+import { designChrome, designGate } from './scripts/helpers/design-chrome.mjs';
 import {companyHomeDomainPlugin} from './scripts/helpers/company-home-domain.mjs';
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
@@ -394,7 +395,7 @@ export default defineConfig(({ mode }) => {
   };
 
   return {
-    plugins: [nativeStartupEntryPlugin, localStartupShell, earlyPlugin, react(), employeeHomeDomainPlugin('@hd/company-home-domain',['buildOrderDuplicateSignature']),
+    plugins: [nativeStartupEntryPlugin, localStartupShell, earlyPlugin, designGate(), designChrome(), react(), employeeHomeDomainPlugin('@hd/company-home-domain',['buildOrderDuplicateSignature']),
       // Vite serves development workers through the main plugin container.
       employeeHomeDomainPlugin('@hd/online-home-payroll',['buildDashboardPayrollCostRows','getDateKeyFromAnyValue','normalizeEmployeeReviewMonthKey']),
       // Reuse the existing audited pure-domain extractor. Finance needs the

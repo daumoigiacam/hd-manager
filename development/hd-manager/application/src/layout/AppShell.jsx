@@ -16,6 +16,7 @@ export const AppShell = React.forwardRef(function AppShell({
     <div
       ref={ref}
       data-hd-shell="enterprise"
+      data-hd-frame="standard"
       data-hd-theme={theme}
       className={`hd-enterprise-app-shell hd-theme-${theme} ${className}`.trim()}
       onPointerDownCapture={event => {

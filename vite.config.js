@@ -1,3 +1,4 @@
+import { designGate } from './development/hd-manager/application/scripts/helpers/design-chrome.mjs';
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import { fileURLToPath, URL } from 'node:url';
@@ -126,7 +127,7 @@ export default defineConfig(({ mode }) => {
   };
 
   return {
-    plugins: [react(), releaseManifestPlugin],
+    plugins: [designGate(), react(), releaseManifestPlugin],
     base: './',
     // Only the API-only staging bundle omits the legacy Firebase/provider
     // surface. Production compatibility mode keeps the proven Firebase path.

@@ -4,8 +4,8 @@
   "description": "Quản lý toàn diện - vận hành hiệu quả",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#ffffff",
-  "theme_color": "#ffffff",
+  "background_color": "#F5F7F4",
+  "theme_color": "#E3F2E6",
   "icons": [
     {
       "src": "/brand/hd-manager-icon-192.png?v=20261128-logo3",

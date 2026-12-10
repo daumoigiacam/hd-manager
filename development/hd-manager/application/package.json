@@ -14,6 +14,7 @@
     "test:export-restore": "node scripts/verify-export-restore.mjs",
     "test:export-scope": "node --test tests/export-restore-scope.test.mjs",
     "build": "vite build",
+    "check-design": "node ../../../scripts/check-design",
     "test": "npm run test:all",
     "test:attendance-wifi": "node --test tests/attendance-wifi.test.mjs tests/attendance-auto-wifi.test.mjs",
     "test:ai-zalo": "node tests/ai-zalo-assistant.test.mjs",
@@ -201,6 +202,7 @@
     "sql.js": "1.15.2"
   },
   "devDependencies": {
+    "@babel/parser": "^7.29.7",
     "@capacitor/cli": "8.4.3",
     "@firebase/rules-unit-testing": "^5.0.1",
     "@types/node": "^26.2.0",

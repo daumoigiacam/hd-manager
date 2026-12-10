@@ -1,3 +1,4 @@
+import colors from './hd-colors.generated.json';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import { StatusBar } from 'expo-status-bar';
@@ -131,8 +132,8 @@ export default function App() {
   if (!isReady) {
     return (
       <SafeAreaView style={styles.centerScreen}>
-        <StatusBar style="light" />
-        <ActivityIndicator color="#22d3ee" size="large" />
+        <StatusBar style="dark" />
+        <ActivityIndicator color={colors.primary} size="large" />
         <Text style={styles.loadingText}>Dang mo HD Manager...</Text>
       </SafeAreaView>
     );
@@ -140,7 +141,7 @@ export default function App() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar style="light" />
+      <StatusBar style="dark" />
       <WebView
         ref={webViewRef}
         source={{ uri: webUrl }}
@@ -160,7 +161,7 @@ export default function App() {
         }}
         renderLoading={() => (
           <View style={styles.loadingOverlay}>
-            <ActivityIndicator color="#10b981" size="large" />
+            <ActivityIndicator color={colors.primary} size="large" />
             <Text style={styles.loadingText}>Dang nap du lieu...</Text>
           </View>
         )}
@@ -206,6 +207,7 @@ export default function App() {
               autoCorrect={false}
               keyboardType="url"
               placeholder="http://192.168.1.25:5173"
+              placeholderTextColor={colors.hint}
               style={styles.input}
             />
             <Text style={styles.modalHint}>{helperText}</Text>
@@ -227,27 +229,27 @@ export default function App() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#059669',
+    backgroundColor: colors.tint,
   },
   webview: {
     flex: 1,
-    backgroundColor: '#f4f6f8',
+    backgroundColor: colors.page,
   },
   centerScreen: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#f4f6f8',
+    backgroundColor: colors.page,
   },
   loadingOverlay: {
     ...StyleSheet.absoluteFillObject,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#f4f6f8',
+    backgroundColor: colors.page,
   },
   loadingText: {
     marginTop: 12,
-    color: '#475569',
+    color: colors.muted,
     fontSize: 14,
     fontWeight: '700',
   },
@@ -256,12 +258,12 @@ const styles = StyleSheet.create({
     top: 54,
     right: 12,
     borderRadius: 999,
-    backgroundColor: 'rgba(15, 23, 42, 0.68)',
+    backgroundColor: colors.primary,
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
   settingsButtonText: {
-    color: '#fff',
+    color: colors.surface,
     fontSize: 11,
     fontWeight: '900',
   },
@@ -272,59 +274,59 @@ const styles = StyleSheet.create({
     top: '30%',
     borderRadius: 28,
     borderWidth: 1,
-    borderColor: '#fee2e2',
-    backgroundColor: '#fff',
+    borderColor: colors.redBg,
+    backgroundColor: colors.surface,
     padding: 18,
-    shadowColor: '#0f172a',
+    shadowColor: colors.ink,
     shadowOpacity: 0.18,
     shadowRadius: 24,
     shadowOffset: { width: 0, height: 12 },
     elevation: 10,
   },
   errorTitle: {
-    color: '#0f172a',
+    color: colors.ink,
     fontSize: 18,
     fontWeight: '900',
   },
   errorText: {
     marginTop: 8,
-    color: '#dc2626',
+    color: colors.red,
     fontSize: 13,
     fontWeight: '800',
   },
   errorHint: {
     marginTop: 8,
-    color: '#64748b',
+    color: colors.muted,
     fontSize: 12,
     lineHeight: 18,
   },
   primaryButton: {
     marginTop: 14,
     borderRadius: 18,
-    backgroundColor: '#10b981',
+    backgroundColor: colors.primary,
     paddingVertical: 12,
     alignItems: 'center',
   },
   primaryButtonText: {
-    color: '#fff',
+    color: colors.surface,
     fontSize: 14,
     fontWeight: '900',
   },
   modalBackdrop: {
     flex: 1,
     justifyContent: 'flex-end',
-    backgroundColor: 'rgba(15, 23, 42, 0.58)',
+    backgroundColor: colors.ink + '94',
   },
   settingsCard: {
     borderTopLeftRadius: 32,
     borderTopRightRadius: 32,
-    backgroundColor: '#fff',
+    backgroundColor: colors.surface,
     paddingHorizontal: 20,
     paddingTop: 22,
     paddingBottom: 30,
   },
   modalEyebrow: {
-    color: '#059669',
+    color: colors.greenText,
     fontSize: 11,
     fontWeight: '900',
     letterSpacing: 1.4,
@@ -332,13 +334,13 @@ const styles = StyleSheet.create({
   },
   modalTitle: {
     marginTop: 6,
-    color: '#0f172a',
+    color: colors.ink,
     fontSize: 24,
     fontWeight: '900',
   },
   modalText: {
     marginTop: 8,
-    color: '#64748b',
+    color: colors.muted,
     fontSize: 13,
     lineHeight: 20,
     fontWeight: '600',
@@ -347,19 +349,19 @@ const styles = StyleSheet.create({
     marginTop: 14,
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: '#99f6e4',
-    backgroundColor: '#ecfeff',
+    borderColor: colors.line,
+    backgroundColor: colors.tint,
     paddingHorizontal: 14,
     paddingVertical: 12,
   },
   onlineButtonText: {
-    color: '#0f766e',
+    color: colors.greenText,
     fontSize: 13,
     fontWeight: '900',
   },
   onlineButtonUrl: {
     marginTop: 4,
-    color: '#155e75',
+    color: colors.muted,
     fontSize: 12,
     fontWeight: '700',
   },
@@ -367,17 +369,17 @@ const styles = StyleSheet.create({
     marginTop: 14,
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: '#bbf7d0',
-    backgroundColor: '#f0fdf4',
+    borderColor: colors.inputLine,
+    backgroundColor: colors.field,
     paddingHorizontal: 14,
     paddingVertical: 13,
-    color: '#0f172a',
+    color: colors.ink,
     fontSize: 15,
     fontWeight: '800',
   },
   modalHint: {
     marginTop: 8,
-    color: '#f97316',
+    color: colors.amber,
     fontSize: 12,
     lineHeight: 18,
     fontWeight: '700',
@@ -390,24 +392,24 @@ const styles = StyleSheet.create({
   secondaryButton: {
     flex: 1,
     borderRadius: 18,
-    backgroundColor: '#f1f5f9',
+    backgroundColor: colors.field,
     paddingVertical: 13,
     alignItems: 'center',
   },
   secondaryButtonText: {
-    color: '#475569',
+    color: colors.muted,
     fontSize: 14,
     fontWeight: '900',
   },
   saveButton: {
     flex: 1,
     borderRadius: 18,
-    backgroundColor: '#10b981',
+    backgroundColor: colors.primary,
     paddingVertical: 13,
     alignItems: 'center',
   },
   saveButtonText: {
-    color: '#fff',
+    color: colors.surface,
     fontSize: 14,
     fontWeight: '900',
   },

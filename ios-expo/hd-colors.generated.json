@@ -1,0 +1,20 @@
+{
+  "page": "#F5F7F4",
+  "surface": "#FFFFFF",
+  "field": "#F6F8F6",
+  "line": "#E2E8E2",
+  "inputLine": "#D5DDD6",
+  "ink": "#0E1A12",
+  "muted": "#46534B",
+  "hint": "#6B786F",
+  "primary": "#10301E",
+  "green": "#2E9E50",
+  "greenText": "#1F6B3A",
+  "tint": "#E3F2E6",
+  "amber": "#7A4508",
+  "amberBg": "#FFF1DC",
+  "red": "#B3261E",
+  "redBg": "#FCE8E6",
+  "blue": "#1F3F7A",
+  "blueBg": "#E6EEFB"
+}

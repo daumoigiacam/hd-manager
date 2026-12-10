@@ -142,7 +142,7 @@ public class MainActivity extends BridgeActivity {
             Window window = getWindow();
             WindowCompat.setDecorFitsSystemWindows(window, false);
             window.setStatusBarColor(Color.TRANSPARENT);
-            window.setNavigationBarColor(Color.TRANSPARENT);
+            window.setNavigationBarColor(getColor(R.color.hdSystemNavigation));
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 window.setNavigationBarContrastEnforced(false);
             }

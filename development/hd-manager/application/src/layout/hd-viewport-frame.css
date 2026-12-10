@@ -5,7 +5,7 @@
   --hd-frame-footer-height: calc(var(--hd-bottom-nav-height) + var(--hd-safe-bottom));
   --hd-action-gap: 14px;
   --hd-content-end-gap: 24px;
-  --hd-footer-paint: rgb(var(--hd-page-rgb) / .97);
+  --hd-footer-paint: var(--hd-page);
 }
 
 /* The Android WebView's dynamic CSS viewport can lag the measured frame
@@ -37,7 +37,7 @@ body [data-hd-instant-shell="staff"].hd-app-shell.hd-enterprise-app-shell > .hd-
 body [data-hd-instant-shell="staff"] :is(.hd-dispatch-nav, .hd-dispatch-reference-header) {
   padding-block-start: var(--hd-header-inset);
 }
-body :is(.settings-ref-bank-header, .hd-role-reference .rp-scroll, .hd-service-workspace .hd-service-scroll) {
+body :is(.settings-ref-bank-header, .hd-service-workspace .hd-service-scroll) {
   padding-block-start: var(--hd-header-inset);
 }
 body [data-hd-instant-shell="customer"].cp-shell > .cp-main {
@@ -48,14 +48,12 @@ body .hd-service-workspace .hd-service-scroll {
   padding-block-start: var(--hd-header-inset);
   padding-block-end: var(--hd-content-end-gap);
 }
-body .hd-service-workspace .hd-service-head,
-body .hd-role-reference .rp-header {
+body .hd-service-workspace .hd-service-head {
   position: sticky;
   top: var(--hd-header-inset);
   z-index: 2;
 }
-body .hd-service-workspace .hd-service-head::before,
-body .hd-role-reference .rp-header::before {
+body .hd-service-workspace .hd-service-head::before {
   content: "";
   position: absolute;
   inset: calc(-1 * var(--hd-header-inset)) 0 0;
@@ -161,6 +159,8 @@ body .hd-service-workspace .sc-nav button:first-child {
 
 @media (max-width: 767px) {
   body .mobile-app-shell.hd-app-shell[data-hd-instant-shell][data-active-tab] > nav.hd-app-navigation {
+    position: relative !important;
+    inset: auto !important;
     flex: 0 0 var(--hd-frame-footer-height);
     margin-block-start: auto;
     block-size: var(--hd-frame-footer-height) !important;
@@ -216,7 +216,6 @@ body .hd-service-workspace .sc-nav button:first-child {
     color: var(--hd-surface);
   }
 
-  body .hd-role-reference .rp-nav { inset: auto 0 0; }
   body .hd-app-shell .attendance-nav {
     height: var(--hd-frame-footer-height);
     min-height: var(--hd-frame-footer-height);
@@ -226,23 +225,6 @@ body .hd-service-workspace .sc-nav button:first-child {
     box-shadow: none;
     transform: translateZ(0);
   }
-  body .hd-role-reference .rp-save {
-    bottom: calc(var(--hd-frame-footer-height) + var(--hd-action-gap));
-    background: var(--hd-footer-paint);
-    border-color: var(--hd-line);
-    box-shadow: none;
-  }
-  body .hd-role-reference .rp-save-feedback {
-    bottom: calc(var(--hd-frame-footer-height) + var(--hd-action-gap) + 68px);
-  }
-  body .hd-role-reference .rp-scroll {
-    bottom: calc(var(--hd-frame-footer-height) + var(--hd-action-gap) + 60px);
-    padding-block-end: var(--hd-content-end-gap);
-  }
-  body .hd-role-reference[data-has-status="true"] .rp-scroll {
-    bottom: calc(var(--hd-frame-footer-height) + var(--hd-action-gap) + 128px);
-  }
-
   body .hd-app-shell[data-hd-instant-shell] :is(.hd-instant-home, .hd-instant-modules) {
     padding-block-start: var(--hd-header-inset);
   }
@@ -277,10 +259,153 @@ html.hd-keyboard-open body :is(
 ) {
   display: none !important;
 }
-html.hd-keyboard-open body .hd-role-reference .rp-scroll { bottom: 0; }
 
 @media (max-width: 767px) {
   html.hd-keyboard-open body [data-hd-instant-shell="staff"] > nav.hd-app-navigation {
     display: none !important;
+  }
+}
+
+/* Android edge-to-edge paints system insets from the app behind the bars. */
+html[data-hd-android-native="true"]::before,
+html[data-hd-android-native="true"]:not(.hd-keyboard-open)::after {
+  content: "";
+  position: fixed;
+  inset-inline: 0;
+  z-index: 2147483647;
+  pointer-events: none;
+}
+html[data-hd-android-native="true"]::before {
+  top: 0;
+  height: var(--hd-safe-top);
+  background: var(--hd-tint);
+}
+html[data-hd-android-native="true"]:not(.hd-keyboard-open)::after {
+  bottom: 0;
+  height: var(--hd-safe-bottom);
+  background: var(--hd-page);
+}
+
+/* Round icon buttons use one treatment on all light headers. */
+body :is(.hd-app-header, .hd-enterprise-header, .rp-header, .hd-service-head, .hd-dispatch-nav,
+  .attendance-header, .business-report-header, .business-report-subheader, .hd-chat-toolbar,
+  .hd-chat-list-head, .hd-pdf-employee-header, .hd-customer-detail-identity, .hd-ledger-banner,
+  .hd-driver-title, .hd-product-editor__header, .ha-frame, .cp-header)
+  :is(button, a)[aria-label]:has(> svg):not([role="tab"], [role="switch"], [aria-pressed]),
+body .hd-shell--staff .hd-product-editor__header .hd-product-editor__back {
+  color: var(--hd-ink) !important;
+  background: var(--hd-surface) !important;
+  border: 1px solid var(--hd-line) !important;
+  border-radius: 50% !important;
+  box-shadow: none !important;
+}
+body :is(.hd-app-header, .hd-driver-title, .hd-product-editor__header)
+  :is(button, a)[aria-label]:has(> svg):not([role="tab"], [aria-pressed]) > svg {
+  color: inherit !important;
+  opacity: 1;
+}
+body .hd-shell--staff .hd-product-editor__header {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) 42px;
+  letter-spacing: normal;
+  gap: 8px;
+  align-items: center;
+  background: var(--hd-page) !important;
+}
+body .hd-shell--staff .hd-product-editor__header > div { min-width: 0; text-align: center; }
+body .hd-shell--staff .hd-product-editor__header h3 { color: var(--hd-ink) !important; overflow-wrap: anywhere; }
+body .hd-shell--staff .hd-product-editor__header .hd-product-editor__back {
+  position: static;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+}
+
+body .hd-standard-screen {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  overflow: hidden;
+}
+body .hd-standard-screen > .hd-header {
+  flex: none;
+  padding: var(--hd-header-inset) 16px 10px;
+  background: var(--hd-tint);
+  border-radius: 0 0 26px 26px;
+  color: var(--hd-ink);
+}
+body .hd-standard-header-row { display: flex; align-items: center; gap: 12px; }
+body .hd-standard-screen > .hd-content {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding-block: 12px var(--hd-content-end-gap);
+}
+body .hd-standard-screen > .hd-action {
+  flex: none;
+  margin-block-end: var(--hd-action-gap);
+}
+body .hd-standard-screen > .hd-footer {
+  flex: 0 0 var(--hd-frame-footer-height);
+  padding-block-end: var(--hd-safe-bottom);
+  border-top: 1px solid var(--hd-line);
+  background: var(--hd-footer-paint);
+}
+html.hd-keyboard-open body .hd-standard-screen > :is(.hd-action, .hd-footer) { display: none; }
+
+/* Shared header paint and icon treatment for module-specific chrome. */
+body .hd-app-shell.hd-enterprise-app-shell > .hd-app-header,
+body :is(.hd-app-shell, .hd-role-reference, .hd-service-workspace) :is(
+  .hd-dispatch-nav, .hd-dispatch-reference-header, .rp-header, .hd-service-head,
+  .hd-driver-overview-heading, .hd-driver-banner, .hd-pdf-employee-header,
+  .attendance-header, .business-report-header, .business-report-subheader,
+  .hd-chat-list-head, .hd-chat-toolbar, .hd-ledger-detail-hero, .hd-ledger-banner,
+  .hd-product-editor__header, .settings-ref-bank-header
+) {
+  background: var(--hd-tint) !important;
+  color: var(--hd-ink) !important;
+}
+body .hd-app-shell.hd-enterprise-app-shell > .hd-app-header {
+  border-end-start-radius: 26px;
+  border-end-end-radius: 26px;
+}
+body .hd-app-shell.hd-enterprise-app-shell > .hd-app-header
+  :is(button, a)[aria-label]:has(> svg):not([role="tab"], [role="switch"], [aria-pressed]),
+body .hd-app-shell .hd-driver-workspace .hd-driver-back {
+  background: var(--hd-surface) !important;
+  color: var(--hd-ink) !important;
+  border: 1px solid var(--hd-line) !important;
+  border-radius: 50% !important;
+  box-shadow: none !important;
+}
+body .hd-app-shell .hd-driver-title h2 { color: var(--hd-ink); }
+body .hd-app-shell .hd-driver-stats button {
+  background: var(--hd-surface);
+  color: var(--hd-ink);
+  border-color: var(--hd-line);
+}
+body .hd-app-shell .hd-driver-stats button[aria-current] { border-color: var(--hd-green-text); }
+body .hd-role-reference .rp-header {
+  width: 100%;
+  max-width: none;
+  padding-inline: max(24px, calc((100% - var(--rp-content-width)) / 2));
+  padding-bottom: 8px;
+  border-radius: 0 0 26px 26px;
+}
+body :is(.hd-app-shell, .hd-standard-screen):has(> :is(.hd-app-content, .hd-content)[data-hd-scrolled]) > :is(.hd-app-header, .hd-header),
+body .hd-role-reference:has(> .rp-scroll[data-hd-scrolled]) > .rp-header,
+body .hd-service-scroll[data-hd-scrolled] .hd-service-head,
+body .hd-app-content[data-hd-scrolled] .hd-driver-overview-heading {
+  box-shadow: 0 2px 12px rgb(var(--hd-primary-rgb) / .08) !important;
+}
+html.hd-keyboard-open body :is(.mobile-order-action-bar, .hd-product-editor__actions, .personnel-footer) {
+  display: none !important;
+}
+
+@media (max-width: 599px) {
+  body .hd-shell--staff.hd-app-shell[data-mobile-template] .hd-product-editor__header {
+    padding-block-start: var(--hd-header-inset) !important;
   }
 }

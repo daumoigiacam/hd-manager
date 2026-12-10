@@ -1022,7 +1022,7 @@ svg {
 }
 
 .mobile-order-action-bar {
-  padding-bottom: calc(var(--hd-safe-bottom) + 5.5rem);
+  padding-bottom: calc(var(--hd-modal-safe-bottom, var(--hd-safe-bottom)) + var(--hd-action-gap));
 }
 
 .weight-entry-input::-webkit-outer-spin-button,
@@ -1034,12 +1034,6 @@ svg {
 .weight-entry-input {
   appearance: textfield;
   -moz-appearance: textfield;
-}
-
-@media (min-width: 640px) {
-  .mobile-order-action-bar {
-    padding-bottom: calc(var(--hd-safe-bottom) + 1rem);
-  }
 }
 
 .chat-soft-run-border {
