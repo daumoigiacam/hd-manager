@@ -1,24 +1,7 @@
 
 /* HD Manager palette shared by the staff, customer and sign-in workspaces. */
 :root {
-  --hd-page-rgb: 245 247 244;
-  --hd-surface-rgb: 255 255 255;
-  --hd-field-rgb: 246 248 246;
-  --hd-line-rgb: 226 232 226;
-  --hd-input-line-rgb: 213 221 214;
-  --hd-ink-rgb: 14 26 18;
-  --hd-muted-rgb: 70 83 75;
-  --hd-hint-rgb: 107 120 111;
-  --hd-primary-rgb: 16 48 30;
-  --hd-green-rgb: 46 158 80;
-  --hd-green-text-rgb: 31 107 58;
-  --hd-tint-rgb: 227 242 230;
-  --hd-amber-rgb: 122 69 8;
-  --hd-amber-bg-rgb: 255 241 220;
-  --hd-red-rgb: 179 38 30;
-  --hd-red-bg-rgb: 252 232 230;
-  --hd-blue-rgb: 31 63 122;
-  --hd-blue-bg-rgb: 230 238 251;
+  /* RGB channels are generated from hd-theme/web/hd-theme.css by PostCSS. */
   --hd-page: rgb(var(--hd-page-rgb));
   --hd-surface: rgb(var(--hd-surface-rgb));
   --hd-field: rgb(var(--hd-field-rgb));

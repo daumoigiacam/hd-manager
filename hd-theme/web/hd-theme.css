@@ -1,0 +1,81 @@
+/* HD Manager – màu & khung chuẩn cho bản web (app.hdconnect.net).
+   Chỉ màu + vị trí header/footer. Không đổi bố cục bên trong màn. */
+:root {
+  /* Nền */
+  --hd-page: #F5F7F4;
+  --hd-surface: #FFFFFF;
+  --hd-field: #F6F8F6;
+  --hd-line: #E2E8E2;
+  --hd-input-line: #D5DDD6;
+  /* Chữ */
+  --hd-ink: #0E1A12;      /* chữ chính */
+  --hd-muted: #46534B;    /* chữ phụ */
+  --hd-hint: #6B786F;     /* gợi ý ô nhập */
+  /* Thương hiệu */
+  --hd-primary: #10301E;  /* nút chính, chip đang chọn (chữ trắng) */
+  --hd-green: #2E9E50;    /* bật, trạng thái tốt */
+  --hd-green-text: #1F6B3A; /* số tiền/chữ xanh trên nền trắng */
+  --hd-tint: #E3F2E6;
+  /* Trạng thái */
+  --hd-amber: #7A4508; --hd-amber-bg: #FFF1DC;
+  --hd-red: #B3261E;   --hd-red-bg: #FCE8E6;
+  --hd-blue: #1F3F7A;  --hd-blue-bg: #E6EEFB;
+  /* Khung */
+  --hd-safe-top: env(safe-area-inset-top, 0px);
+  --hd-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --hd-header-gap: 8px;
+  --hd-footer-h: 60px;
+  --hd-action-gap: 14px;
+}
+
+html, body { height: 100%; margin: 0; background: var(--hd-page); color: var(--hd-ink); }
+body { overscroll-behavior-y: none; -webkit-text-size-adjust: 100%; }
+
+/* Khung 3 phần: header cố định – nội dung cuộn – footer cố định.
+   Dùng 100dvh để không nhảy khi thanh địa chỉ trình duyệt ẩn/hiện. */
+.hd-app {
+  height: 100vh;               /* dự phòng máy cũ */
+  height: 100dvh;
+  display: flex; flex-direction: column; overflow: hidden;
+  background: var(--hd-page) radial-gradient(120% 50% at 50% -12%, rgba(46,158,80,.18) 0%, rgba(46,158,80,0) 62%) no-repeat;
+}
+.hd-header {
+  flex: none;
+  padding: calc(var(--hd-safe-top) + var(--hd-header-gap)) 16px 10px;
+  background: var(--hd-tint);  /* xanh nhạt, tách lớp với nội dung */
+  border-radius: 0 0 26px 26px; /* giữ dáng bo góc như header cũ */
+  color: var(--hd-ink);
+  position: relative; z-index: 10;
+  transition: box-shadow .2s;
+}
+.hd-header.is-scrolled { box-shadow: 0 2px 12px rgba(16,48,30,.08); } /* bật khi .hd-content cuộn > 0 */
+.hd-header .hd-icon-btn { background: #fff; border: 1px solid var(--hd-line); color: var(--hd-ink); }
+.hd-content {
+  padding-top: 12px !important;
+  flex: 1; min-height: 0;
+  overflow-y: auto; -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  padding: 0 16px calc(var(--hd-footer-h) + var(--hd-safe-bottom) + 24px);
+}
+.hd-content.has-action {     /* màn có nút cố định (Lưu, Áp dụng…) */
+  padding-bottom: calc(var(--hd-footer-h) + var(--hd-safe-bottom) + 48px + var(--hd-action-gap) + 24px);
+}
+.hd-action {
+  position: fixed; left: 16px; right: 16px; z-index: 20;
+  bottom: calc(var(--hd-footer-h) + var(--hd-safe-bottom) + var(--hd-action-gap));
+}
+.hd-footer {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
+  height: calc(var(--hd-footer-h) + var(--hd-safe-bottom));
+  padding-bottom: var(--hd-safe-bottom);
+  box-sizing: border-box;
+  background: rgba(245,247,244,.97);
+  border-top: 1px solid var(--hd-line);
+  color: var(--hd-muted);
+  transform: translateZ(0);    /* không rung khi cuộn */
+}
+.hd-footer .active { color: var(--hd-primary); font-weight: 800; }
+.hd-footer .active .icon-wrap { background: var(--hd-tint); border-radius: 999px; }
+
+/* Bàn phím mở: ẩn footer & nút cố định để không che ô nhập */
+.hd-keyboard-open .hd-footer, .hd-keyboard-open .hd-action { display: none; }

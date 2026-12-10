@@ -3,9 +3,16 @@
    raster assets and generated documents retain their own palettes. */
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
-const paletteFile = readFileSync(join(__dirname, '../../src/design-system/hd-theme.css'), 'utf8');
-const palette = new Map([...paletteFile.matchAll(/--hd-([\w-]+)-rgb: (\d+ \d+ \d+);/g)]
-  .map(([, name, rgb]) => [rgb, name]));
+const referenceFile = join(__dirname, '../../../../../hd-theme/web/hd-theme.css');
+const referenceCss = readFileSync(referenceFile, 'utf8');
+const palette = new Map([...referenceCss.matchAll(/--hd-([\w-]+): #([\da-f]{6});/gi)]
+  .map(([, name, hex]) => [hex.match(/../g).map(channel => parseInt(channel, 16)).join(' '), name]));
+const channelsByName = new Map([...palette].map(([channels, name]) => [name, channels]));
+// Legacy information tokens keep their meaning and use the light green theme.
+const informationAliases = {blue: 'green-text', 'blue-bg': 'tint'};
+for (const [alias, token] of Object.entries(informationAliases)) {
+  channelsByName.set(alias, channelsByName.get(token));
+}
 
 const colorPattern = /url\([^)]*\)|#[\da-f]{8}\b|#[\da-f]{6}\b|#[\da-f]{4}\b|#[\da-f]{3}\b|\brgba?\(\s*\d+[^)]*\)/gi;
 
@@ -73,7 +80,17 @@ function themeColors() {
     postcssPlugin: 'hd-theme-colors',
     OnceExit(root, { result }) {
       const file = (result.opts.from || '').replaceAll('\\', '/');
-      if (!file.includes('/src/') || /\/hd-theme\.css$/.test(file)) return;
+      if (!file.includes('/src/')) return;
+      if (file.endsWith('/src/design-system/hd-theme.css')) {
+        const tokens = root.nodes.find(node => node.type === 'rule' && node.selector === ':root');
+        if (!tokens) throw Error('HD Manager theme root is missing');
+        tokens.prepend(...[...channelsByName].map(([name, channels]) => ({
+          prop: '--hd-' + name + '-rgb',
+          value: channels,
+        })));
+        result.messages.push({type: 'dependency', plugin: 'hd-theme-colors', file: referenceFile, parent: file});
+        return;
+      }
       root.walkDecls(declaration => {
         if (/^(?:-webkit-)?backdrop-filter$/.test(declaration.prop)) {
           declaration.value = 'none';
