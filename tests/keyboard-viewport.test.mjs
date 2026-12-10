@@ -17,6 +17,8 @@ test('native keyboard geometry does not depend on the active pointer being coars
     innerWidth: 390, innerHeight: 844, navigator: {},
     visualViewport: { height: 844, width: 390, offsetTop: 0, addEventListener() {} },
     requestAnimationFrame(callback) { frames.push(callback); return frames.length; },
+    setTimeout() { return 1; },
+    clearTimeout() {},
     matchMedia(query) { return { matches: query.includes('768') }; },
     addEventListener(name, callback) { events.set(name, callback); },
   };
@@ -119,20 +121,28 @@ test('navigation focus does not schedule keyboard layout, while editable blur re
   const installer = tree.program.body.find(node => node.type === 'FunctionDeclaration' && node.id.name === 'installResponsiveViewportVars');
   const properties = new Map(), classes = new Map(), events = new Map(), frames = [];
   let writes = 0;
+  let nativeInsetBottom = 24;
+  let nativeInsetUpdate;
   const classList = {toggle(name, enabled) {classes.set(name, enabled)}, contains(name) {return !!classes.get(name)}};
   const window = {innerWidth:390, innerHeight:844, navigator:{},
     visualViewport:{height:844,width:390,offsetTop:0,addEventListener(){}},
-    requestAnimationFrame(fn) {frames.push(fn);return 1},matchMedia:()=>({matches:true}),addEventListener(n,fn){events.set(n,fn)}};
+    requestAnimationFrame(fn) {frames.push(fn);return 1},matchMedia:()=>({matches:true}),addEventListener(n,fn){events.set(n,fn)},
+    setTimeout(fn) {nativeInsetUpdate = fn;return 1},clearTimeout(){nativeInsetUpdate = undefined}};
   const document = {documentElement:{style:{getPropertyValue:key=>properties.get(key),setProperty(k,v){writes++;properties.set(k,v)}},dataset:{},classList},
     body:{classList},activeElement:{tagName:'BUTTON'}};
   const bindings={window,document,navigator:{maxTouchPoints:5,userAgent:'Android'},globalThis:{},
-    Capacitor:{getPlatform:()=> 'android',isNativePlatform:()=>true},registerPlugin:()=>({getInsets:async()=>({})}),resolveStableViewport,resolveKeyboardViewport};
+    Capacitor:{getPlatform:()=> 'android',isNativePlatform:()=>true},registerPlugin:()=>({getInsets:async()=>({bottom:nativeInsetBottom})}),resolveStableViewport,resolveKeyboardViewport};
   new Function(...Object.keys(bindings),`${source.slice(installer.start,installer.end)};installResponsiveViewportVars()`)(...Object.values(bindings));
-  await Promise.resolve();await Promise.resolve();
+  await new Promise(setImmediate);
   const flush=()=>frames.splice(0).forEach(fn=>fn());flush();
   events.get('focusin')({target:document.activeElement});events.get('focusout')({target:document.activeElement});
   assert.equal(frames.length,0,'button focus must not trigger geometry work');
   const previousWrites=writes;events.get('resize')();flush();assert.equal(writes,previousWrites,'unchanged viewport writes no CSS variables');
+  assert.equal(properties.get('--hd-native-safe-bottom'),'24px');
+  nativeInsetBottom = 48;
+  nativeInsetUpdate();
+  await new Promise(setImmediate);
+  assert.equal(properties.get('--hd-native-safe-bottom'),'48px','same-orientation Android resize remeasures the navigation inset');
   const input={tagName:'INPUT',getAttribute:()=> 'text'};document.activeElement=input;
   window.innerHeight=window.visualViewport.height=504;events.get('focusin')({target:input});flush();
   assert.equal(classes.get('hd-keyboard-open'),true);assert.equal(properties.get('--hd-modal-viewport-height'),'504px');
