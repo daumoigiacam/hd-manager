@@ -29,7 +29,11 @@ try{
  });
  await check('five advanced ranges fit the Rules budget and survive a profile payload with unchanged legacy tiers',async()=>{
   const policy={...commissionPolicyFromDraft(hdSampleCommissionPolicy('2026-11-01')),status:'active',tiers:Array.from({length:5},(_,n)=>({id:'r-'+n,from:n*100000000,to:n===4?null:(n+1)*100000000,rate:0.02,fixedBonus:0,enabled:true}))};
+  await env.withSecurityRulesDisabled(context=>updateDoc(doc(context.firestore(),path('companies','a')),{serviceAccountLocked:false,serviceAllRevokedSecond:0,serviceOwnerRevokedSecond:0}));
   await assertSucceeds(updateDoc(doc(accounting,path('employees','staff-a')),{commissionPolicy:policy,commissionPolicyDraft:null}));
+  await env.withSecurityRulesDisabled(context=>updateDoc(doc(context.firestore(),path('companies','a')),{serviceAccountLocked:true}));
+  await assertFails(updateDoc(doc(accounting,path('employees','staff-a')),{commissionPolicy:{...policy,targetRevenue:policy.targetRevenue+1}}));
+  await env.withSecurityRulesDisabled(context=>updateDoc(doc(context.firestore(),path('companies','a')),{serviceAccountLocked:false}));
  });
  await check('advanced policy, approval and draft cannot bypass revoked action or tenant isolation',async()=>{
   const policy={...commissionPolicyFromDraft(hdSampleCommissionPolicy('2026-11-01')),status:'active'};

@@ -117,22 +117,22 @@ service cloud.firestore {
       let previousThreshold = index == 0 ? 0 : tiers[index-1].minExcessRevenue;
       let previousRate = index == 0 ? baseRate : tiers[index-1].rate;
       // Accessing both fields rejects missing keys; size rejects extra keys.
-      return tier is map && tier.keys().size() == 2
-        && threshold is int && threshold > previousThreshold
-        && threshold <= 9007199254740991
-        && rate is number && rate >= previousRate && rate <= 1;
+      return tier is map && [tier.keys().size() == 2,
+        threshold is int, threshold > previousThreshold, threshold <= 9007199254740991,
+        rate is number, rate >= previousRate, rate <= 1].hasOnly([true]);
     }
 
     function validEmployeeCommissionTiers(data) {
       let tiers = data.get('commissionTiers', []);
       let baseRate = data.get('commissionRate', 0);
-      return tiers is list && tiers.size() <= 5
-        && (tiers.size() == 0 || (baseRate is number && baseRate >= 0 && baseRate <= 1
+      let count = tiers is list ? tiers.size() : -1;
+      return count >= 0 && count <= 5
+        && (count == 0 || (baseRate is number && baseRate >= 0 && baseRate <= 1
           && validCommissionTierAt(tiers,0,baseRate)
-          && (tiers.size() <= 1 || validCommissionTierAt(tiers,1,baseRate))
-          && (tiers.size() <= 2 || validCommissionTierAt(tiers,2,baseRate))
-          && (tiers.size() <= 3 || validCommissionTierAt(tiers,3,baseRate))
-          && (tiers.size() <= 4 || validCommissionTierAt(tiers,4,baseRate))));
+          && (count <= 1 || validCommissionTierAt(tiers,1,baseRate))
+          && (count <= 2 || validCommissionTierAt(tiers,2,baseRate))
+          && (count <= 3 || validCommissionTierAt(tiers,3,baseRate))
+          && (count <= 4 || validCommissionTierAt(tiers,4,baseRate))));
     }
 
     function validCommissionRange(tier, start, last) {
@@ -194,22 +194,28 @@ service cloud.firestore {
         && (!existsAfter(period) || !isLockedPayrollStatus(getAfter(period).data.status));
     }
 
+    function canWriteEmployeeCommissionFields(appId, newData, changed) {
+      return !changed.hasAny(employeeCommissionPolicyKeys()) || (
+        canManageEmployeeCommissionPolicy(appId)
+        && (!changed.hasAny(['commissionTiers','commissionRate']) || validEmployeeCommissionTiers(newData))
+        && (!changed.hasAny(['commissionPolicy']) || validCommissionPolicy(newData.get('commissionPolicy', null), false))
+        && (!changed.hasAny(['commissionPolicyDraft']) || validCommissionPolicy(newData.get('commissionPolicyDraft', null), true))
+      );
+    }
+
     function canWriteEmployeeDocument(appId, employeeId, oldData, newData, creating) {
       let changed = creating ? newData.keys() : newData.diff(oldData).affectedKeys();
       return request.auth.token.accountType != 'employee' ? false
         : newData.companyId != request.auth.token.companyId ? false
         : (!creating && oldData.companyId != request.auth.token.companyId) ? false
+        : (!creating && changed.hasOnly(employeeCommissionPolicyKeys())) ? canWriteEmployeeCommissionFields(appId, newData, changed)
         : changed.hasAny(['payrollCustomerDebtSelection']) ? (!creating && changed.hasOnly(['payrollCustomerDebtSelection'])
           && canSaveEmployeePayrollDebtSelection(appId, oldData, newData))
         : !canChangeEmployeeCompanyAuthority(appId, oldData, newData, creating, changed) ? false
         : (changed.hasAny(['payrollSupplementStartMonth','payrollSupplementRevision'])
           && (creating || !employeePayrollInputMatchesEmployee(appId, employeeId, newData))) ? false
         : ((creating || changed.hasAny(employeeAttendanceSecurityKeys())) && !isPayrollManager(appId)) ? false
-        : !changed.hasAny(employeeCommissionPolicyKeys()) ? true
-        : !canManageEmployeeCommissionPolicy(appId) ? false
-        : (changed.hasAny(['commissionTiers','commissionRate']) && !validEmployeeCommissionTiers(newData)) ? false
-        : (changed.hasAny(['commissionPolicy']) && !validCommissionPolicy(newData.get('commissionPolicy', null), false)) ? false
-        : !changed.hasAny(['commissionPolicyDraft']) || validCommissionPolicy(newData.get('commissionPolicyDraft', null), true);
+        : canWriteEmployeeCommissionFields(appId, newData, changed);
     }
 
     function employeeReviewSettingsActionEnabled(appId) {
@@ -1721,6 +1727,15 @@ service cloud.firestore {
       return !exists(company) || request.time <= get(company).data.get('serviceGraceUntil', request.time);
     }
 
+    match /artifacts/{appId}/public/data/employees/{employeeId} {
+      // Keep employee writes within the expression budget for five-tier policies.
+      allow create: if hasBusinessSession() && companyServiceAllowsAccess(appId)
+        && canWriteEmployeeDocument(appId, employeeId, {}, request.resource.data, true);
+      allow update: if hasBusinessSession() && companyServiceAllowsAccess(appId)
+        && resource != null
+        && canWriteEmployeeDocument(appId, employeeId, resource.data, request.resource.data, false);
+    }
+
     match /artifacts/{appId}/public/data/{collectionId}/{docId} {
       allow get: if hasBusinessSession() && companyServiceAllowsAccess(appId)
         && (
@@ -1738,7 +1753,8 @@ service cloud.firestore {
         && canReadApplicationDocument(appId, collectionId, docId, resource.data, true)
         && canReadPayrollDocument(collectionId, resource.data);
 
-      allow create: if hasBusinessSession() && companyServiceAllowsAccess(appId)
+      allow create: if collectionId != 'employees'
+        && hasBusinessSession() && companyServiceAllowsAccess(appId)
         && (!(collectionId in ['orders','orderRequests']) || companyServiceAllowsNewOrders(appId))
         && (collectionId != 'orders' || validOrderCreationMarker(docId,{},request.resource.data,true))
         && !isServerManagedCustomerPaymentCollection(collectionId)
@@ -1746,7 +1762,7 @@ service cloud.firestore {
           : collectionId == 'companyDataCommands' ? canWriteCompanyDataCommand(appId,docId,{},request.resource.data,true)
           : collectionId == 'companies' ? canWriteCompanyDocument(appId,docId,{},request.resource.data)
           : collectionId == 'messages' ? canCreateTenantMessage(appId, request.resource.data)
-          : collectionId == 'employees' ? canWriteEmployeeDocument(appId, docId, {}, request.resource.data, true) : (
+          : (
           !isServerOwnedJournalCollection(collectionId)
         && !isInventoryManagedWarehouseDocument(collectionId,request.resource.data)
         && !isServerOwnedJournalAudit(collectionId,docId,request.resource.data)
@@ -1777,7 +1793,8 @@ service cloud.firestore {
           || (!isProtectedPayrollCollection(collectionId) && !isImmutablePayrollAudit(collectionId, request.resource.data))
         )));
 
-      allow update: if hasBusinessSession() && companyServiceAllowsAccess(appId)
+      allow update: if collectionId != 'employees'
+        && hasBusinessSession() && companyServiceAllowsAccess(appId)
         && resource != null
         && (collectionId != 'orders' || validOrderCreationMarker(docId,resource.data,request.resource.data,false))
         && (collectionId != 'orders' || canChangeOrderArchive(appId,resource.data,request.resource.data))
@@ -1788,7 +1805,6 @@ service cloud.firestore {
           : collectionId == 'companies' && request.resource.data.diff(resource.data).affectedKeys().hasAny(companyEmployeeReviewKeys())
           ? canWriteCompanyEmployeeReviewSettings(appId, docId)
           : collectionId == 'companies' ? canWriteCompanyDocument(appId,docId,resource.data,request.resource.data)
-          : collectionId == 'employees' ? canWriteEmployeeDocument(appId, docId, resource.data, request.resource.data, false)
           : collectionId in ['warehouseImports','warehouseDispatches','warehouseStockCounts']
             ? canUpdateWarehouseJournalDocument(appId,collectionId,docId,resource.data,request.resource.data) : (
           !isServerOwnedJournalCollection(collectionId)
