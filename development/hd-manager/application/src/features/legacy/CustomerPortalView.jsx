@@ -1,4 +1,3 @@
-import InstantHome,{InstantHomeNavigation} from '../../layout/InstantHome.jsx';
 import {createMessageSendController} from '../../services/messageSendController.js';
 import { useState, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { filterCustomerVisibleProducts, isCustomerVisibleProduct } from "../../utils/customerProductVisibility.js";
@@ -11,16 +10,18 @@ import { buildCustomerProductBillingSnapshot, isSameBillingUnit, resolveCustomer
 import { normalizeProductPricingUnit } from "../../services/productPricingUnits.js";
 import { buildPricingEngineSnapshot } from "../../services/pricingEngineService.js";
 import { getEnabledLoyaltyEligibilityConditions } from "../../utils/customerLoyaltyEligibility.js";
-import { Home, X, AlertCircle, ChevronLeft, UserCircle, CheckCircle, TrendingUp, ChevronDown, ChevronUp, CreditCard, ShoppingCart, Search, Star, Package, Wallet, Banknote, Target, Receipt, MoreHorizontal, Percent, Send, Gift, MessageCircle, Megaphone } from "lucide-react";
+import { Bell, CalendarDays, Check, FileText, MapPin, Settings, WalletCards, X, AlertCircle, ChevronLeft, UserCircle, CheckCircle, TrendingUp, ChevronDown, ChevronUp, CreditCard, ShoppingCart, Search, Star, Package, Wallet, Banknote, Target, Receipt, Percent, Send, Gift, MessageCircle, Megaphone } from "lucide-react";
 import { getOrderInputUnitOptions } from "../../services/smartCustomerOrdering.js";
-import { AppShell, HDHeader, HDBottomNavigation } from "../../layout/index.js";
-import AccountGreeting from "../../layout/AccountGreeting.jsx";
+import { AppShell } from "../../layout/index.js";
+import { PortalChips, PortalInbox, PortalNavigation, PortalNotificationSettings, PortalProduct, PortalRow, PortalSheet, PortalSignature, PortalTitle, PortalTracking, formatPortalChartAmount, portalNotificationGroup, usePortalPreferences } from '../customers/CustomerPortalScreens.jsx';
+import '../customers/customer-portal-reference.css';
 // Transitional bundle boundary. Only stable local module bindings are injected;
 // all actor/company/business data continues to arrive through current props.
 // Generated binding contract is checked against the real source AST.
 export function createCustomerPortalView(runtime) {
   const {AppSectionErrorBoundary,BANK_APP_OPEN_OPTIONS,BANK_ID_OPTIONS,CustomerEmptyState,CustomerStatCard,DEFAULT_CUSTOMER_LOYALTY_SETTINGS,PRICING_TODAY_PRICE_COLUMNS,appId,buildCustomerLedger,buildCustomerLocationFromPosition,buildLatestPricingInputsByGroup,buildPayosPaymentQrImageSource,buildPricingGroupRowsFromInputs,buildPricingSalesGroupsByActivity,buildPricingTodayPriceMatrix,calculateCustomerLoyaltySummary,copyTextToClipboard,formatCurrency,formatDateLabel,formatDateTimeLabel,formatNumber,formatOrderCode,formatPricingVnd,getBankOptionLabel,getCompanyDisplayName,getCompanyLogoUrl,getCustomerBranchById,getCustomerBranchDisplayName,getCustomerBranchFixedProductIds,getCustomerBranchProductConfigSource,getCustomerFixedProductIds,getCustomerLocationShareText,getCustomerPlainName,getCustomerProductAttribute,getCustomerProductSize,getDeliveryAssignmentIds,getEmployeeAvatarUrl,getEmployeePositionLabel,getEntityTimestamp,getFriendlyFirebaseErrorMessage,getInitials,getInvoiceTransferProfile,getOrderPlacedAtLabel,getPaymentDateKey,getTodayString,isCashflowOfficial,isSameLoginPhone,normalizeCustomerBranches,normalizeCustomerLocationFields,normalizeCustomerPhone,normalizeLookupText,normalizePricingRuleDraft,openExternalPaymentUrl,parseCustomerLocationInput,parseLooseMoneyValue,parseLooseQuantityValue,readImageFileAsDataUrl,requestCurrentLocation,requestCustomerDebtPaymentIntent,resolveCustomerProductBillingConfiguration,resolveEntityDateKey,roundMoneyValue} = runtime;
   function CustomerPortalView({
+  renderAccountSecurity,
   catalogState = {status:'ready',error:''},onRetryCatalog,
   financialState = {status:'loading',confirmedAt:null},
   firebaseUser,
@@ -50,7 +51,6 @@ export function createCustomerPortalView(runtime) {
   onMarkCustomerInboxItemsRead,
   onRedeemCustomerPoints,
   onLinkCustomerBankAccount,
-  renderAccountSecurity,
   onLogout
 }) {
   const financialReady=Boolean(financialState.scope&&financialState.status==='ready');
@@ -85,6 +85,21 @@ export function createCustomerPortalView(runtime) {
   const [deliveryDate, setDeliveryDate] = useState(getTodayString());
   const [orderNote, setOrderNote] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
+  const [productFilter, setProductFilter] = useState('all');
+  const [reviewingCart, setReviewingCart] = useState(false);
+  const [orderFilter, setOrderFilter] = useState('all');
+  const [orderPeriod, setOrderPeriod] = useState('all');
+  const [orderSearch, setOrderSearch] = useState('');
+  const [showOrderSearch, setShowOrderSearch] = useState(false);
+  const [statementPeriod, setStatementPeriod] = useState('current');
+  const [showStatement, setShowStatement] = useState(false);
+  const [showDeliveryReceipt, setShowDeliveryReceipt] = useState(false);
+  const [showFeedback, setShowFeedback] = useState(false);
+  const [feedbackTopic, setFeedbackTopic] = useState('Chất lượng hàng');
+  const [feedbackRating, setFeedbackRating] = useState(0);
+  const [feedbackText, setFeedbackText] = useState('');
+  const [confirmReceiptRow, setConfirmReceiptRow] = useState(null);
+  const confirmReceiptBusyRef = useRef(false);
   const [submitMessage, setSubmitMessage] = useState('');
   const [profileDraft, setProfileDraft] = useState(null);
   const [isSavingProfile, setIsSavingProfile] = useState(false);
@@ -186,6 +201,7 @@ export function createCustomerPortalView(runtime) {
     name: currentUser?.name || '',
     phone: currentUser?.phone || ''
   }, [customer, currentUser?.customerId, currentUser?.companyId, currentUser?.name, currentUser?.phone]);
+  const [portalPreferences, setPortalPreference] = usePortalPreferences(currentCompany?.id || customerProfile?.companyId, customerProfile?.id);
   const customerInboxCustomerId = `${customerProfile?.id || currentUser?.customerId || ''}`.trim();
   const customerBranches = useMemo(
     () => normalizeCustomerBranches(customerProfile || {}, customerVisibleProducts),
@@ -917,7 +933,7 @@ export function createCustomerPortalView(runtime) {
   ]);
 
   const getCustomerPortalOrderCode = (item = {}) => {
-    if (item.type === 'order') return formatOrderCode(item.id || item.orderId || item.code || item.orderCode || '');
+    if (item.type === 'order') return item.orderCode || item.code || formatOrderCode(item.id || item.orderId || '');
     return item.code || item.orderCode || item.requestCode || item.id || 'Đơn đặt';
   };
 
@@ -962,7 +978,12 @@ export function createCustomerPortalView(runtime) {
     return `Quy đổi: 1 ${conversion.fromUnit} = ${formatNumber(conversion.factor)} ${conversion.toUnit}`;
   };
 
-  const customerOrderTrackingSteps = ['Lên đơn', 'Nhận đơn', 'Đang giao', 'Đã giao'];
+  const statusLabel = (status = '') => {
+    const map = { pending: 'Chờ duyệt', accepted: 'Đã nhận', received: 'Đã nhận', confirmed: 'Đã xác nhận', preparing: 'Đang chuẩn bị', shipping: 'Đang giao', completed: 'Hoàn thành', cancelled: 'Đã hủy', draft: 'Chờ kiểm tra' };
+    return map[status] || map[`${status}`.toLowerCase()] || status || 'Đang xử lý';
+  };
+
+  const customerOrderTrackingSteps = ['Đã đặt hàng', 'Đã lên đơn', 'Đã cân hàng', 'Đang giao hàng', 'Chờ xác nhận'];
   const getCustomerPortalTrackingTimestamp = (item = {}) => (
     getEntityTimestamp(item)
     || Date.parse(item.updatedAt || item.createdAt || item.date || item.requestedAt || '') || 0
@@ -984,71 +1005,12 @@ export function createCustomerPortalView(runtime) {
     item.orderRequestId,
     item.orderRequestRowKey,
     item.customerRequestId,
+    item.requestId,
     item.requestRowKey,
     item.rowKey,
     item.sourceMessageId
   ].filter(Boolean).map(value => `${value}`));
-  const getCustomerPortalTrackingProductKeys = (item = {}) => {
-    const sourceLines = Array.isArray(item.items) && item.items.length
-      ? item.items
-      : [item.primaryItem || item].filter(Boolean);
-    const keys = new Set();
-    sourceLines.forEach((line = {}) => {
-      [
-        line.productId,
-        line.productCode,
-        line.productName,
-        line.productNameSnapshot,
-        line.name,
-        line.shortName,
-        line.product?.id,
-        line.product?.name,
-        line.product?.shortName,
-        item.productId,
-        item.productCode,
-        item.productName,
-        item.productNameSnapshot,
-        item.name,
-        item.shortName
-      ].filter(Boolean).forEach((value) => {
-        keys.add(`${value}`);
-        keys.add(normalizeLookupText(value));
-      });
-    });
-    return keys;
-  };
-  const hasCustomerPortalTrackingIntersection = (leftSet, rightSet) => {
-    if (!leftSet?.size || !rightSet?.size) return false;
-    for (const value of leftSet) {
-      if (rightSet.has(value)) return true;
-    }
-    return false;
-  };
-  const isCustomerPortalDispatchLinked = (dispatch, sourceItem, sourceProductKeys, sourceRefs) => {
-    const dispatchRefs = getCustomerPortalTrackingRefs(dispatch);
-    if (hasCustomerPortalTrackingIntersection(sourceRefs, dispatchRefs)) return true;
-    if (!hasCustomerPortalTrackingIntersection(sourceProductKeys, getCustomerPortalTrackingProductKeys(dispatch))) return false;
-    const sourceTime = getCustomerPortalTrackingTimestamp(sourceItem);
-    const dispatchTime = getCustomerPortalTrackingTimestamp(dispatch);
-    if (sourceTime && dispatchTime) return dispatchTime >= sourceTime - (60 * 60 * 1000);
-    const sourceDateKey = getCustomerPortalTrackingDateKey(sourceItem);
-    const dispatchDateKey = getCustomerPortalTrackingDateKey(dispatch);
-    if (sourceDateKey && dispatchDateKey) return dispatchDateKey >= sourceDateKey;
-    return true;
-  };
-  const isCustomerPortalDeliveryLinked = (report, sourceItem, matchedDispatches, sourceProductKeys, sourceRefs) => {
-    const reportRefs = getCustomerPortalTrackingRefs(report);
-    if (hasCustomerPortalTrackingIntersection(sourceRefs, reportRefs)) return true;
-    const dispatchIdSet = new Set(matchedDispatches.map(dispatch => `${dispatch.id || ''}`).filter(Boolean));
-    if (report.dispatchId && dispatchIdSet.has(`${report.dispatchId}`)) return true;
-    if (!hasCustomerPortalTrackingIntersection(sourceProductKeys, getCustomerPortalTrackingProductKeys(report))) return false;
-    const sourceTime = getCustomerPortalTrackingTimestamp(sourceItem);
-    const reportTime = getCustomerPortalTrackingTimestamp(report);
-    if (sourceTime && reportTime) return reportTime >= sourceTime - (60 * 60 * 1000);
-    const sourceDateKey = getCustomerPortalTrackingDateKey(sourceItem);
-    const reportDateKey = getCustomerPortalTrackingDateKey(report);
-    return Boolean(sourceDateKey && reportDateKey && reportDateKey >= sourceDateKey);
-  };
+  const getReceiptConfirmation = (item = {}) => item.customerReceivedConfirmedAt || item.customerReceivedAt || item.receivedConfirmedAt || '';
   const isCustomerPortalTrackingDelivered = (item = {}) => {
     if (
       item.customerConfirmedReceived
@@ -1111,65 +1073,81 @@ export function createCustomerPortalView(runtime) {
       .filter(report => report.customerId === customerId && !report.isArchived);
     const receivedStatusWords = ['approved', 'confirmed', 'accepted', 'converted', 'processing', 'preparing', 'da duyet', 'da nhan', 'da xac nhan', 'xac nhan'];
 
-    return customerRequests
-      .slice(0, 12)
-      .map((request) => {
-        const requestItem = { ...request, type: 'request' };
-        if (isCustomerPortalTrackingDelivered(requestItem)) return null;
-        const sourceRefs = getCustomerPortalTrackingRefs(requestItem);
-        const sourceProductKeys = getCustomerPortalTrackingProductKeys(requestItem);
-        const matchedOrders = customerOrders.filter((order) => {
-          const orderRefs = getCustomerPortalTrackingRefs(order);
-          if (hasCustomerPortalTrackingIntersection(sourceRefs, orderRefs)) return true;
-          const hasSameProducts = hasCustomerPortalTrackingIntersection(sourceProductKeys, getCustomerPortalTrackingProductKeys(order));
-          if (!hasSameProducts) return false;
-          const requestDateKey = getCustomerPortalTrackingDateKey(requestItem);
-          const orderDateKey = getCustomerPortalTrackingDateKey(order);
-          return Boolean(requestDateKey && orderDateKey && orderDateKey >= requestDateKey);
-        });
-        const matchedDispatches = customerDispatches.filter(dispatch => (
-          isCustomerPortalDispatchLinked(dispatch, requestItem, sourceProductKeys, sourceRefs)
-        ));
-        const matchedReports = customerReports.filter(report => (
-          isCustomerPortalDeliveryLinked(report, requestItem, matchedDispatches, sourceProductKeys, sourceRefs)
-        ));
-        const normalizedStatus = normalizeLookupText(`${request.status || ''} ${request.reviewStatus || ''} ${request.orderStatus || ''}`);
-        const isReceived = matchedOrders.length > 0 || receivedStatusWords.some(word => normalizedStatus.includes(word));
-        const stageIndex = matchedReports.length > 0
-          ? 3
-          : (matchedDispatches.length > 0 ? 2 : (isReceived ? 1 : 0));
-        if (stageIndex >= 3) return null;
-        const assignedDriverSummary = stageIndex >= 2 ? getCustomerPortalDispatchDriverSummary(matchedDispatches) : '';
-        const lines = getCustomerPortalOrderLines(requestItem);
-        const productSummary = lines
-          .slice(0, 3)
-          .map(line => `${line.productName}${line.quantity ? ` ${formatCustomerQuantityLabel(line)}` : ''}`)
-          .join(', ');
-        const rowId = request.id || request.clientRequestId || request.requestCode || `${request.customerId}_${request.createdAt || request.date || ''}`;
+    const indexByReference = (rows, getRefs = getCustomerPortalTrackingRefs) => {
+      const index = new Map();
+      for (const row of rows) for (const ref of getRefs(row)) {
+        if (!index.has(ref)) index.set(ref, []);
+        index.get(ref).push(row);
+      }
+      return index;
+    };
+    const ordersByRef = indexByReference(customerOrders.filter(order => !order.isArchived));
+    const dispatchesByRef = indexByReference(customerDispatches);
+    const reportsByRef = indexByReference(customerReports);
+    const reportsByDispatch = indexByReference(customerReports, report => report.dispatchId ? [String(report.dispatchId)] : []);
+    const linked = (index, refs) => [...new Set([...refs].flatMap(ref => index.get(ref) || []))];
 
+    return customerRequests.map(request => {
+        const requestItem = { ...request, type: 'request' };
+        const sourceRefs = getCustomerPortalTrackingRefs(requestItem);
+        const matchedOrders = linked(ordersByRef, sourceRefs);
+        const relatedRefs = new Set([...sourceRefs, ...matchedOrders.flatMap(order => [...getCustomerPortalTrackingRefs(order)])]);
+        const referencedDispatchIds = new Set(matchedOrders.flatMap(order => [
+          ...(Array.isArray(order.sourceDispatchIds) ? order.sourceDispatchIds : []), order.sourceDispatchId, order.dispatchId,
+        ]).filter(Boolean).map(String));
+        const matchedDispatches = linked(dispatchesByRef, new Set([...relatedRefs, ...referencedDispatchIds]));
+        const dispatchIds = matchedDispatches.map(dispatch => String(dispatch.id));
+        const matchedReports = [...new Set([...linked(reportsByRef, relatedRefs), ...linked(reportsByDispatch, dispatchIds)])];
+        const normalizedStatus = normalizeLookupText(`${request.status || ''} ${request.reviewStatus || ''} ${request.orderStatus || ''}`);
+        const stopped = /cancel|reject|tu choi|da huy/.test(normalizedStatus);
+        const confirmedAt = getReceiptConfirmation(request);
+        const confirmed = Boolean(confirmedAt || request.customerConfirmedReceived);
+        const delivered = confirmed || isCustomerPortalTrackingDelivered(requestItem)
+          || matchedDispatches.some(isCustomerPortalTrackingDelivered) || matchedReports.some(isCustomerPortalTrackingDelivered);
+        const isReceived = matchedOrders.length > 0 || receivedStatusWords.some(word => normalizedStatus.includes(word));
+        const assigned = matchedDispatches.find(dispatch => getDeliveryAssignmentIds(dispatch).length || dispatch.driverName || dispatch.assignedDriverName);
+        const stageIndex = delivered ? 4 : assigned ? 3 : matchedDispatches.length > 0 ? 2 : isReceived ? 1 : 0;
+        const driver = assigned && customerPortalEmployeeLookup.get(getCustomerPortalDispatchDriverInfo(assigned).driverId);
+        const assignedPhone = assigned?.assignedDriverPhoneSnapshot || assigned?.driverPhoneSnapshot || driver?.phone;
+        const driverPhone = assignedPhone && normalizeCustomerPhone(assignedPhone);
+        const lines = getCustomerPortalOrderLines(requestItem);
+        const productSummary = lines.slice(0, 3)
+          .map(line => `${line.productName}${line.quantity ? ` ${formatCustomerQuantityLabel(line)}` : ''}`).join(', ');
         return {
-          id: rowId,
+          id: request.id || request.clientRequestId || request.requestCode || `${request.customerId}_${request.createdAt || request.date || ''}`,
           sourceRequestId: request.id || '',
+          invoiceIds: matchedOrders.map(order => order.id),
           code: getCustomerPortalDisplayOrderCode(requestItem),
           dateLabel: formatDateTimeLabel(request.updatedAt || request.createdAt || request.date || request.requestedAt),
           productSummary: productSummary || 'Đơn đặt hàng',
           stageIndex,
-          statusLabel: customerOrderTrackingSteps[stageIndex],
-          assignedDriverSummary,
-          canConfirmReceived: stageIndex >= 2 && Boolean(request.id),
-          dispatchCount: matchedDispatches.length,
-          reportCount: matchedReports.length,
+          statusLabel: stopped ? statusLabel(request.status || request.reviewStatus)
+            : confirmed ? 'Đã xác nhận nhận hàng' : customerOrderTrackingSteps[stageIndex],
+          assignedDriverSummary: stageIndex >= 2 ? getCustomerPortalDispatchDriverSummary(matchedDispatches) : '',
+          driverPhone,
+          orderCode: matchedOrders[0] ? getCustomerPortalDisplayOrderCode({ ...matchedOrders[0], type: 'order' }) : '',
+          weightSummary: matchedDispatches.map(dispatch => {
+            const quantity = dispatch.weightKg ?? dispatch.kg;
+            return quantity > 0 ? `${formatNumber(quantity)} kg` : '';
+          }).filter(Boolean).join(' · '),
+          canConfirmReceived: Boolean(request.id && delivered && !confirmed && !stopped),
+          confirmed,
+          confirmedAt: confirmedAt ? formatDateTimeLabel(confirmedAt) : '',
+          stopped,
           timestamp: getCustomerPortalTrackingTimestamp(requestItem)
         };
       })
-      .filter(Boolean)
-      .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0))
-      .slice(0, 6);
+      .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
   }, [customerOrders, customerPortalEmployeeLookup, customerProfile?.id, customerRequests, safeDeliveryReports, safeWarehouseDispatches]);
-
-  const handleConfirmCustomerOrderReceived = async (row) => {
+  const handleConfirmCustomerOrderReceived = async (row, signature) => {
     const requestId = row?.sourceRequestId || '';
-    if (!requestId || typeof onEditOrderRequest !== 'function') return;
+    if (!requestId || !row.canConfirmReceived || confirmReceiptBusyRef.current || !hasFreshFinancialAccess()
+      || typeof onEditOrderRequest !== 'function') return;
+    if (!signature?.name || signature.image.length > 100000) {
+      setSubmitMessage('Chữ ký quá lớn. Vui lòng ký lại.');
+      return;
+    }
+    confirmReceiptBusyRef.current = true;
     const now = new Date().toISOString();
     setConfirmingReceivedTrackingId(row.id || requestId);
     try {
@@ -1182,13 +1160,17 @@ export function createCustomerPortalView(runtime) {
         customerConfirmedReceived: true,
         customerReceivedAt: now,
         customerReceivedConfirmedAt: now,
+        customerReceiptSignerName: signature.name,
+        customerReceiptSignature: signature.image,
         deliveredAt: now,
         completedAt: now
       }, 'customer_portal');
+      setConfirmReceiptRow(null);
       setSubmitMessage('Đã xác nhận nhận hàng.');
     } catch (error) {
       setSubmitMessage(getFriendlyFirebaseErrorMessage(error, 'Chưa xác nhận được đã nhận hàng. Vui lòng thử lại.'));
     } finally {
+      confirmReceiptBusyRef.current = false;
       setConfirmingReceivedTrackingId('');
     }
   };
@@ -1551,9 +1533,9 @@ export function createCustomerPortalView(runtime) {
     }
   };
 
-  const handleSendCustomerMessage = async () => {
+  const handleSendCustomerMessage = async (messageOverride) => {
     if (isSendingCustomerMessage || customerSendControllerRef.current.isBusy(customerSendScope)) return;
-    const cleanText = customerMessageText.trim();
+    const cleanText = (typeof messageOverride === 'string' ? messageOverride : customerMessageText).trim();
     if (!cleanText) {
       setSubmitMessage('Vui lòng nhập nội dung tin nhắn.');
       return;
@@ -1595,6 +1577,7 @@ export function createCustomerPortalView(runtime) {
       setSubmitMessage(responsibleEmployeeId
         ? 'Đã gửi tin nhắn cho nhân viên phụ trách.'
         : 'Đã gửi tin nhắn vào hàng chờ phân loại.');
+      return true;
     } catch (error) {
       if (!isCurrentCustomerSendScope(scope)) return;
       setSubmitMessage(getFriendlyFirebaseErrorMessage(error, 'Chưa gửi được tin nhắn, vui lòng thử lại.'));
@@ -1613,7 +1596,7 @@ export function createCustomerPortalView(runtime) {
     return (
       <div
         style={{display:financialReady?undefined:'none'}} aria-hidden={!financialReady}
-        className="fixed inset-0 z-[93] flex items-end justify-center bg-black/45 p-4 sm:items-center"
+        className="fixed inset-0 z-[93] flex items-end justify-center bg-black/45 p-4 sm:items-center cp-point-sheet cp-legacy"
         onClick={() => setIsPointWithdrawSheetOpen(false)}
       >
         <div
@@ -2065,6 +2048,7 @@ export function createCustomerPortalView(runtime) {
     setOrderNote(request.note || '');
     setEditingOrderRequestId(request.id);
     setSubmitMessage(`Đang sửa đơn ${request.code || request.orderCode || request.id}. Bấm cập nhật để lưu bản mới nhất.`);
+    setReviewingCart(true);
     setActiveTab('order');
   };
 
@@ -2200,6 +2184,7 @@ export function createCustomerPortalView(runtime) {
       setSubmitMessage(editingOrderRequestId
         ? 'Đã cập nhật đơn đặt hàng. Công ty sẽ chỉ thấy bản mới nhất.'
         : 'Đã gửi đơn đặt hàng. Đơn đã vào danh sách của nhân viên phụ trách.');
+      setReviewingCart(false);
       setActiveTab('orders');
     } catch (error) {
       setSubmitMessage(getFriendlyFirebaseErrorMessage(error, 'Chưa gửi được đơn đặt hàng.'));
@@ -2276,10 +2261,7 @@ export function createCustomerPortalView(runtime) {
     }
   };
 
-  const statusLabel = (status = '') => {
-    const map = { pending: 'Chờ duyệt', accepted: 'Đã nhận', received: 'Đã nhận', confirmed: 'Đã xác nhận', preparing: 'Đang chuẩn bị', shipping: 'Đang giao', completed: 'Hoàn thành', cancelled: 'Đã hủy', draft: 'Chờ kiểm tra' };
-    return map[status] || map[`${status}`.toLowerCase()] || status || 'Đang xử lý';
-  };
+
 
   const handleCustomerBankLinkSubmit = async (event) => {
     event?.preventDefault?.();
@@ -2325,12 +2307,74 @@ export function createCustomerPortalView(runtime) {
     );
   }
 
-  const navItems = [
-    { id: 'home', label: 'Trang chủ', icon: Home },
-    { id: 'order', label: 'Đặt hàng', icon: ShoppingCart },
-    { id: 'orders', label: 'Đơn hàng', icon: Package },
-    { id: 'more', label: 'Thêm', icon: MoreHorizontal }
-  ];
+  const customerName = getCustomerPlainName(customerProfile) || customerProfile.name || 'Khách hàng';
+  const portalMoney = amount => `${formatCurrency(amount)} đ`;
+  const viewMoney = (key, amount) => financialValue(key, portalMoney(amount));
+  const today = getTodayString();
+  const linkedLedgerOrders = new Map((ledger.orders || []).filter(item => !item.isArchived && !item.isOpeningDebt)
+    .map(item => [String(item.id || item.orderId || ''), item]));
+  const checkedOrders = customerOrders.filter(item => item.id && !item.isArchived && linkedLedgerOrders.has(String(item.id)));
+  const favoriteNames = new Set(customerOrders.slice(0, 12).flatMap(order => getCustomerPortalOrderLines(order)
+    .map(line => normalizeLookupText(line.productName))).filter(Boolean));
+  const isFrequentProduct = product => favoriteNames.has(normalizeLookupText(product.name || product.shortName));
+  const promotionFor = product => activePromotions.find(promotion => promotion.productId === product.id
+    || (Array.isArray(promotion.productIds) && promotion.productIds.includes(product.id)));
+  const productFilters = [['all', 'Tất cả'], ['promo', 'Khuyến mãi'], ['frequent', 'Hay đặt'], ['duck', 'Vịt'], ['chicken', 'Gà']];
+  const matchesProductFilter = product => {
+    if (productFilter === 'all') return true;
+    if (productFilter === 'promo') return Boolean(promotionFor(product));
+    if (productFilter === 'frequent') return isFrequentProduct(product);
+    return normalizeLookupText(product.name || product.category || '').includes(productFilter === 'duck' ? 'vit' : 'ga');
+  };
+  const renderPortalProduct = (product, fromHome = false) => {
+    const price = resolveCustomerUnitPrice(product, selectedBranchId);
+    const billing = resolveCustomerPortalProductConfiguration(product, selectedBranchId);
+    return <PortalProduct key={product.id} product={product}
+      price={price > 0 ? portalMoney(price) + (billing.billingUnit ? '/' + billing.billingUnit : '') : 'Liên hệ để biết giá'}
+      meta={getCustomerProductSize(customerProfile, product) || product.category}
+      frequent={isFrequentProduct(product)} discount={Boolean(promotionFor(product))}
+      disabled={isOrderingLocked || !onAddOrderRequest} onAdd={() => {
+        addToCart(product);
+        if (fromHome) {
+          setReviewingCart(false);
+          setActiveTab('order');
+        }
+      }} />;
+  };
+  const periodOptions = [['current', 'Tháng này'], ['previous', 'Tháng trước'], ['quarter', '3 tháng'], ['year', 'Năm nay']];
+  const dayFromToday = offset => {
+    const [year, month, day] = today.split('-').map(Number);
+    return new Date(Date.UTC(year, month - 1, day + offset)).toISOString().slice(0, 10);
+  };
+  const shiftedMonth = offset => {
+    const [year, month] = today.split('-').map(Number);
+    const date = new Date(Date.UTC(year, month - 1 + offset, 1));
+    return date.toISOString().slice(0, 7);
+  };
+  const orderMonth = item => getCustomerPortalTrackingDateKey(item).slice(0, 7);
+  const matchesPeriod = (item, period) => {
+    const month = orderMonth(item);
+    if (!month || month > today.slice(0, 7)) return false;
+    if (period === 'current') return month === today.slice(0, 7);
+    if (period === 'previous') return month === shiftedMonth(-1);
+    if (period === 'year') return month.startsWith(today.slice(0, 4));
+    return month >= shiftedMonth(-2);
+  };
+  const periodOrders = period => checkedOrders.filter(item => matchesPeriod(item, period));
+  const orderBalance = (item, key) => Math.round(parseLooseMoneyValue(linkedLedgerOrders.get(String(item.id))?.[key]));
+  const debtRow = () => <div className="cp-card cp-rows cp-debt">
+    <PortalRow icon={WalletCards} tone="orange" title={`Chưa thu · ${unpaidCustomerOrdersForPayment.length} đơn`}
+      value={viewMoney('debt', ledger.currentDebt || 0)} onClick={() => setActiveTab('debt')} />
+  </div>;
+  const goPortal = tab => {
+    if (tab === 'order') { setReviewingCart(false); setProductFilter('all'); setSearchTerm(''); }
+    setActiveTab(tab);
+    document.querySelector('.customer-portal-main')?.scrollTo(0, 0);
+  };
+  const openTrackingOrder = row => {
+    const request = customerRequests.find(item => item.id === row.sourceRequestId);
+    if (request) openCustomerOrderDetail({ ...request, type: 'request' });
+  };
   const renderCustomerOverview = () => (
     <div className="space-y-4">
       <div aria-busy={!financialReady} data-hd-customer-financial-status={financialStatus} className="rounded-[2rem] bg-gradient-to-br from-emerald-500 to-teal-600 text-white p-5 shadow-lg">
@@ -2378,7 +2422,7 @@ export function createCustomerPortalView(runtime) {
           <p className="rounded-2xl bg-gray-50 p-4 text-center text-sm font-semibold text-gray-400">Chưa có đơn nào để theo dõi.</p>
         ) : (
           <div className="space-y-3">
-            {customerOrderTrackingRows.map((row) => (
+            {customerOrderTrackingRows.filter(row => !row.stopped && !row.confirmed).slice(0, 6).map((row) => (
               <div key={`customer_tracking_${row.id}`} className="rounded-3xl border border-rose-100 bg-gradient-to-br from-white to-emerald-50/40 p-3 shadow-sm">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
@@ -2411,7 +2455,7 @@ export function createCustomerPortalView(runtime) {
                 {row.canConfirmReceived && (
                   <button
                     type="button"
-                    onClick={() => handleConfirmCustomerOrderReceived(row)}
+                    onClick={() => setConfirmReceiptRow(row)}
                     disabled={confirmingReceivedTrackingId === row.id}
                     className="mt-3 w-full rounded-2xl bg-emerald-500 px-4 py-2.5 text-sm font-black text-white shadow-sm transition active:scale-[0.98] disabled:opacity-60"
                   >
@@ -2498,69 +2542,34 @@ export function createCustomerPortalView(runtime) {
   );
 
   const renderOrder = () => (
-    <div className="space-y-4">
-      <div className="bg-white rounded-3xl p-4 border border-gray-100 shadow-sm">
-        <div className="flex items-center gap-2 bg-gray-50 rounded-2xl px-3 py-2 border border-gray-100">
-          <Search size={18} className="text-gray-400" />
-          <input data-hd-search-input="true" value={searchTerm} onChange={e => setSearchTerm(e.target.value)} placeholder="Tìm sản phẩm hoặc tên viết tắt" className="bg-transparent outline-none flex-1 text-sm" />
+    <>
+      <PortalTitle title={reviewingCart ? 'Xem lại đơn' : 'Đặt hàng'}
+        subtitle={reviewingCart ? undefined : 'Chọn số con hoặc số kg theo sản phẩm'}
+        onBack={reviewingCart ? () => setReviewingCart(false) : undefined}>
+        {!reviewingCart && cart.length > 0 && <button type="button" aria-label="Mở giỏ hàng" className="cp-icon-button" onClick={() => setReviewingCart(true)}><ShoppingCart size={20} /><small>{cartItemCount}</small></button>}
+      </PortalTitle>
+      {!reviewingCart && <>
+        <label className="cp-search"><Search size={17} /><input aria-label="Tìm sản phẩm" data-hd-search-input="true" value={searchTerm}
+          onChange={event => setSearchTerm(event.target.value)} placeholder="Tìm vịt, gà, tên viết tắt…" /></label>
+        <PortalChips label="Lọc sản phẩm" options={productFilters} value={productFilter} onChange={setProductFilter} />
+        {customerBranches.length > 0 && <label className="cp-card">Chi nhánh đặt hàng
+          <select aria-label="Chi nhánh đặt hàng" className="cp-field" value={selectedBranchId} onChange={event => setSelectedBranchId(event.target.value)}>
+            {customerBranches.map((branch, index) => <option key={branch.id} value={branch.id}>{getCustomerBranchDisplayName(branch, index)}</option>)}
+          </select>
+        </label>}
+        {isOrderingLocked && <div className="cp-notice">Bạn cần thanh toán công nợ trước khi đặt đơn mới. <CustomerDebtPaymentButton compact /></div>}
+        <div className="cp-catalog">
+          {availableProducts.filter(matchesProductFilter).map(product => renderPortalProduct(product))}
+          {!availableProducts.some(matchesProductFilter) && <p className="cp-empty">Không có sản phẩm phù hợp.</p>}
         </div>
-        {customerBranches.length > 0 && (
-          <div className="mt-3 rounded-2xl border border-sky-100 bg-sky-50/60 p-3">
-            <label className="mb-1 block text-[11px] font-black uppercase tracking-[0.16em] text-sky-700">Chi nhánh đặt hàng</label>
-            <select
-              value={selectedBranchId}
-              onChange={e => setSelectedBranchId(e.target.value)}
-              className="w-full rounded-xl border border-sky-100 bg-white px-3 py-2.5 text-sm font-bold text-slate-800 outline-none focus:ring-2 focus:ring-sky-400"
-            >
-              {customerBranches.map((branch, index) => (
-                <option key={branch.id} value={branch.id}>{getCustomerBranchDisplayName(branch, index)}</option>
-              ))}
-            </select>
-            {selectedCustomerBranch?.address && (
-              <p className="mt-2 line-clamp-2 text-[11px] font-semibold text-sky-700">{selectedCustomerBranch.address}</p>
-            )}
-          </div>
-        )}
-      </div>
-      {isOrderingLocked && (
-        <div className="rounded-2xl border border-red-100 bg-red-50 p-3 text-sm font-semibold text-red-700">
-          <p>Bạn cần thanh toán công nợ hiện tại trước khi đặt hàng mới.</p>
-          <CustomerDebtPaymentButton compact />
-        </div>
-      )}
-      <div className="grid grid-cols-3 gap-2">
-        {availableProducts.map(product => {
-          const productTitle = product.shortName || product.name || 'Sản phẩm';
-          const productMeta = product.shortName && product.name
-            ? product.name
-            : (getCustomerProductSize(customerProfile, product) || getCustomerProductAttribute(customerProfile, product) || product.category || 'Sản phẩm');
-          return (
-            <button
-              key={product.id}
-              type="button"
-              disabled={isOrderingLocked}
-              onClick={() => addToCart(product)}
-              className={`min-h-[92px] rounded-3xl border bg-white p-2.5 text-left shadow-sm transition ${isOrderingLocked ? 'opacity-60' : 'active:scale-[0.98] hover:border-emerald-200 hover:bg-emerald-50/40'} border-gray-100`}
-            >
-              <span className="flex items-start justify-between gap-1">
-                <span className="line-clamp-2 min-w-0 text-sm font-extrabold leading-snug text-gray-900">{productTitle}</span>
-                <span className="shrink-0 text-[11px] font-black text-emerald-600">{formatCurrency(resolveCustomerUnitPrice(product, selectedBranchId))}</span>
-              </span>
-              <span className="mt-1 block line-clamp-2 min-h-[28px] text-[10px] font-semibold leading-snug text-gray-400">{productMeta}</span>
-            </button>
-          );
-        })}
-      </div>
-      <div className="customer-portal-cart-sticky bg-white rounded-3xl p-4 border border-gray-100 shadow-lg sticky">
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <h3 className="font-extrabold">{editingOrderRequestId ? 'Sửa đơn đặt' : 'Giỏ hàng'}</h3>
-            {editingOrderRequestId && <p className="mt-1 text-[11px] font-semibold text-amber-600">Đang cập nhật bản mới nhất, không tạo đơn trùng.</p>}
-          </div>
-          <span className="text-sm font-bold text-emerald-600">{formatCurrency(cartTotal)}</span>
-        </div>
-        {cart.length === 0 ? <p className="text-sm text-gray-400 mt-3">Chưa chọn sản phẩm.</p> : (
-          <div className="space-y-2 mt-3">
+        {cart.length > 0 && <button type="button" className="cp-primary cp-cart-summary" onClick={() => setReviewingCart(true)}>
+          <span>Xem lại đơn · {cart.length} mặt hàng</span><strong>{formatCurrency(cartTotal)} đ</strong>
+        </button>}
+      </>}
+      {reviewingCart && <div className="customer-portal-cart cp-stack cp-legacy">
+        {editingOrderRequestId && <p className="cp-notice">Đang chỉnh sửa đơn đã lưu.</p>}
+        {cart.length === 0 ? <p className="cp-empty">Chưa chọn sản phẩm.</p> : (
+          <section className="cp-card cp-stack">
             {cart.map((item, index) => {
               const lineId = item.lineId || `${item.productId || 'item'}_${item.branchId || 'main'}_${index}`;
               const cartProduct = item.productId
@@ -2585,14 +2594,22 @@ export function createCustomerPortalView(runtime) {
               const isMissingUnitConversion = ['MISSING_BILLING_QUANTITY', 'ACTUAL_UNIT_NOT_ALLOWED']
                 .includes(item.billingSnapshotError);
               return (
-              <div key={lineId} className="rounded-2xl bg-gray-50 p-2">
-                <div className="grid grid-cols-[1fr_64px_84px_32px] gap-2 items-center">
+              <div key={lineId} className="cp-cart-line">
+                <div className="cp-cart-line-main">
                   <div>
-                    <p className="font-bold text-sm">{item.shortName || item.productName}</p>
+                    <p className="font-bold text-sm">{item.productName || item.shortName}</p>
                     <p className="text-xs text-gray-500">{formatCurrency(item.unitPrice)} / {item.billingUnit || item.pricingUnit}</p>
                     {item.branchName && <p className="mt-0.5 truncate text-[11px] font-bold text-sky-700">{item.branchName}</p>}
                   </div>
-                <input type="number" value={item.quantity} onChange={e => updateCartItem(lineId, { quantity: e.target.value })} className="w-full rounded-xl border border-gray-200 p-2 text-center outline-none" />
+                <div className="cp-stepper">
+                  <button type="button" aria-label={'Giảm số lượng ' + item.productName}
+                    disabled={parseLooseQuantityValue(item.quantity) <= 1}
+                    onClick={() => updateCartItem(lineId, { quantity: Math.max(1, parseLooseQuantityValue(item.quantity) - 1) })}>−</button>
+                  <input type="number" min="0" step="any" inputMode="decimal" aria-label={'Số lượng ' + item.productName}
+                    value={item.quantity} onChange={event => updateCartItem(lineId, { quantity: event.target.value })} />
+                  <button type="button" aria-label={'Tăng số lượng ' + item.productName}
+                    onClick={() => updateCartItem(lineId, { quantity: parseLooseQuantityValue(item.quantity) + 1 })}>+</button>
+                </div>
                 <select
                   aria-label={`Đơn vị đặt của ${item.shortName || item.productName || 'sản phẩm'}`}
                   value={selectedOrderUnit}
@@ -2601,7 +2618,7 @@ export function createCustomerPortalView(runtime) {
                 >
                   {orderUnitOptions.map(unit => <option key={unit} value={unit}>{unit}</option>)}
                 </select>
-                <button onClick={() => removeCartItem(lineId)} className="text-red-400"><X size={18} /></button>
+                <button type="button" aria-label={`Bỏ ${item.productName}`} onClick={() => removeCartItem(lineId)} className="cp-remove"><X size={16} /></button>
                 </div>
                 {(item.billingSnapshotValid === false || item.pricingPendingActual) && (
                   <p className="mt-2 rounded-xl bg-amber-50 px-2 py-1.5 text-[11px] font-semibold text-amber-700">
@@ -2632,12 +2649,28 @@ export function createCustomerPortalView(runtime) {
               </div>
               );
             })}
-            <div className="grid grid-cols-2 gap-2">
-              <input type="date" value={deliveryDate} onChange={e => setDeliveryDate(e.target.value)} className="rounded-2xl border border-gray-200 p-3 text-sm outline-none" />
-              <input value={orderNote} onChange={e => setOrderNote(e.target.value)} placeholder="Ghi chú" className="rounded-2xl border border-gray-200 p-3 text-sm outline-none" />
-            </div>
-            <div className="grid grid-cols-1 gap-2">
-              <button disabled={!financialReady || isSubmittingOrder || isOrderingLocked || cartHasUnresolvedPricing} onClick={submitOrderRequest} className="w-full bg-emerald-500 text-white font-extrabold py-3 rounded-2xl disabled:bg-gray-300">{isSubmittingOrder ? 'Đang gửi...' : (editingOrderRequestId ? 'Cập nhật đơn' : 'Gửi đơn đặt')}</button>
+            <button type="button" className="cp-text cp-start" onClick={() => setReviewingCart(false)}>+ Thêm hàng</button>
+          </section>
+        )}
+        {cart.length > 0 && <>
+          <section className="cp-card cp-stack">
+            <h3>Ngày giao</h3>
+            <PortalChips label="Ngày giao nhanh" options={['Hôm nay', 'Ngày mai', 'Ngày kia'].map((label, offset) => [dayFromToday(offset), label])}
+              value={deliveryDate} onChange={setDeliveryDate} />
+            <input type="date" aria-label="Chọn ngày giao" value={deliveryDate} min={editingOrderRequestId ? undefined : today}
+              onChange={event => setDeliveryDate(event.target.value)} className="cp-field" />
+            <PortalRow icon={MapPin} title={selectedCustomerBranch?.address || customerProfile.address || 'Địa chỉ giao hàng'}
+              value="Đổi" onClick={() => customerBranches.length ? setReviewingCart(false) : openCustomerProfileEditor()} />
+          </section>
+          <section className="cp-card cp-stack">
+            <label className="cp-stack">Dặn thêm
+              <input value={orderNote} onChange={event => setOrderNote(event.target.value)} placeholder="VD: giao trước 6 giờ sáng" className="cp-field" />
+            </label>
+            <div className="cp-between"><strong>Tạm tính</strong><strong>{portalMoney(cartTotal)}</strong></div>
+            <button type="button" disabled={!financialReady || isSubmittingOrder || isOrderingLocked || cartHasUnresolvedPricing}
+              onClick={submitOrderRequest} className="cp-primary cp-wide">
+              {isSubmittingOrder ? 'Đang gửi…' : (editingOrderRequestId ? 'Cập nhật đơn' : 'Gửi đơn đặt')}
+            </button>
               {editingOrderRequestId && (
                 <button
                   type="button"
@@ -2652,157 +2685,73 @@ export function createCustomerPortalView(runtime) {
                   Hủy sửa đơn
                 </button>
               )}
-            </div>
-          </div>
-        )}
-      </div>
-      <div className="rounded-3xl border border-rose-100 bg-white p-4 shadow-sm">
-        <div className="mb-3 flex items-center justify-between gap-3">
-          <h3 className="font-extrabold text-gray-900">Lịch sử đơn đặt hàng</h3>
-          <span className="rounded-full bg-rose-50 px-3 py-1 text-xs font-black text-rose-600">{customerRequests.length} đơn</span>
-        </div>
-        {customerRequests.length === 0 ? (
-          <p className="rounded-2xl bg-gray-50 p-4 text-center text-sm font-semibold text-gray-400">Chưa có đơn đặt nào.</p>
-        ) : (
-          <div className="space-y-3">
-            {customerRequests.slice(0, 30).map(item => {
-              const requestItem = { ...item, type: 'request' };
-              const lines = getCustomerPortalOrderLines(requestItem);
-              const total = getCustomerPortalOrderTotal(requestItem);
-              const orderCode = getCustomerPortalDisplayOrderCode(requestItem);
-              return (
-                <div
-                  key={`request_history_${item.id}`}
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => openCustomerOrderDetail(requestItem)}
-                  onKeyDown={event => {
-                    if (event.key === 'Enter' || event.key === ' ') {
-                      event.preventDefault();
-                      openCustomerOrderDetail(requestItem);
-                    }
-                  }}
-                  className="relative overflow-hidden rounded-3xl border border-rose-100 bg-white p-4 shadow-[0_10px_26px_rgba(244,63,94,0.08),inset_0_1px_0_rgba(255,255,255,0.95)] ring-1 ring-rose-50/80 cursor-pointer active:scale-[0.99] transition hover:border-rose-200"
-                >
-                  <div className="pointer-events-none absolute inset-x-4 top-0 h-px bg-gradient-to-r from-transparent via-rose-300/70 to-transparent" />
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="font-extrabold text-gray-900">{orderCode}</p>
-                      <p className="mt-1 text-xs text-gray-400">Đặt lúc {getOrderPlacedAtLabel(requestItem)}</p>
-                    </div>
-                    <span className="shrink-0 rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700">{statusLabel(requestItem.status || requestItem.reviewStatus)}</span>
-                  </div>
-                  <div className="mt-3 space-y-2">
-                    {lines.slice(0, 3).map((line, index) => (
-                      <div key={index} className="rounded-2xl bg-gray-50 px-3 py-2">
-                        <div className="flex items-start justify-between gap-2">
-                          <span className="min-w-0 font-extrabold text-sm text-gray-800">{line.productName}</span>
-                          <span className="shrink-0 text-sm font-black text-emerald-700">{formatCurrency(line.lineTotal)} đ</span>
-                        </div>
-                        <div className="mt-1 grid grid-cols-3 gap-1 text-[11px] font-bold text-gray-500">
-                          <span>SL: {formatCustomerQuantityLabel(line)}</span>
-                          <span>Giá: {formatCustomerUnitPriceLabel(line)}</span>
-                          <span className="text-right">TT: {formatCurrency(line.lineTotal)} đ</span>
-                        </div>
-                      </div>
-                    ))}
-                    {lines.length > 3 && <p className="text-xs font-bold text-gray-400">+{lines.length - 3} dòng khác</p>}
-                  </div>
-                  <div className="mt-3 flex justify-between border-t border-gray-100 pt-3 font-extrabold">
-                    <span>Tổng tiền</span>
-                    <span>{formatCurrency(total)} đ</span>
-                  </div>
-                  {canCustomerEditRequest(requestItem) && (
-                    <button
-                      type="button"
-                      onClick={event => {
-                        event.stopPropagation();
-                        startEditCustomerRequest(requestItem);
-                      }}
-                      className="mt-3 w-full rounded-2xl bg-emerald-50 py-3 text-sm font-extrabold text-emerald-700"
-                    >
-                      Sửa đơn đặt
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-    </div>
+          </section>
+        </>}
+      </div>}
+    </>
   );
 
   const renderOrders = () => {
-    const orderItems = customerOrders.map(item => ({ ...item, type: 'order' })).slice(0, 80);
-
-    return (
-      <div className="space-y-3">
-        <h2 className="text-xl font-extrabold">Đơn hàng của tôi</h2>
-        {orderItems.map(item => {
-          const lines = getCustomerPortalOrderLines(item);
-          const total = getCustomerPortalOrderTotal(item);
-          const orderCode = getCustomerPortalDisplayOrderCode(item);
-
-          return (
-            <div
-              key={`${item.type}_${item.id}`}
-              role="button"
-              tabIndex={0}
-              onClick={() => openCustomerOrderDetail(item)}
-              onKeyDown={event => {
-                if (event.key === 'Enter' || event.key === ' ') {
-                  event.preventDefault();
-                  openCustomerOrderDetail(item);
-                }
-              }}
-              className="relative overflow-hidden rounded-3xl border border-rose-100 bg-white p-4 shadow-[0_10px_26px_rgba(244,63,94,0.08),inset_0_1px_0_rgba(255,255,255,0.95)] ring-1 ring-rose-50/80 cursor-pointer active:scale-[0.99] transition hover:border-rose-200 hover:shadow-[0_14px_30px_rgba(244,63,94,0.12),inset_0_1px_0_rgba(255,255,255,0.95)]"
-            >
-              <div className="pointer-events-none absolute inset-x-4 top-0 h-px bg-gradient-to-r from-transparent via-rose-300/70 to-transparent" />
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="font-extrabold text-gray-900">{orderCode}</p>
-                  <p className="text-xs text-gray-400 mt-1">Tạo lúc {getOrderPlacedAtLabel(item)} • Hóa đơn</p>
-                </div>
-                <span className="shrink-0 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-bold">{statusLabel(item.status || item.reviewStatus)}</span>
-              </div>
-
-              <div className="mt-3 space-y-2">
-                {lines.slice(0, 4).map((line, index) => (
-                  <div key={index} className="rounded-2xl bg-gray-50 px-3 py-2">
-                    <div className="flex items-start justify-between gap-2">
-                      <span className="min-w-0 font-extrabold text-sm text-gray-800">
-                        {line.productName}
-                        {line.branchName && (
-                          <span className="mt-0.5 block truncate text-[11px] font-bold text-sky-700">{line.branchName}</span>
-                        )}
-                      </span>
-                      <span className="shrink-0 text-sm font-black text-emerald-700">{formatCurrency(line.lineTotal)} đ</span>
-                    </div>
-                    <div className="mt-1 grid grid-cols-3 gap-1 text-[11px] font-bold text-gray-500">
-                      <span>SL: {formatCustomerQuantityLabel(line)}</span>
-                      <span>Giá: {formatCustomerUnitPriceLabel(line)}</span>
-                      <span className="text-right">TT: {formatCurrency(line.lineTotal)} đ</span>
-                    </div>
-                  </div>
-                ))}
-                {lines.length > 4 && <p className="text-xs font-bold text-gray-400">+{lines.length - 4} dòng khác, bấm để xem chi tiết</p>}
-              </div>
-
-              <div className="mt-3 pt-3 border-t border-gray-100 flex justify-between font-extrabold">
-                <span>Tổng tiền</span>
-                <span>{formatCurrency(total)} đ</span>
-              </div>
-            </div>
-          );
-        })}
-        {customerOrders.length === 0 && <CustomerEmptyState text="Bạn chưa có đơn hàng công ty nào." />}
+    const invoiceRows = customerOrders.filter(item => !item.isArchived).map(item => ({ ...item, type: 'order' }));
+    const invoicedRequestIds = new Set(invoiceRows.flatMap(item => [
+      item.sourceCustomerRequestId, item.sourceOrderRequestId, item.customerOrderRootId, item.orderRequestId,
+    ]).filter(Boolean));
+    const pendingRows = customerRequests.filter(item => ![item.id, item.customerOrderRootId].some(id => invoicedRequestIds.has(id)))
+      .map(item => ({ ...item, type: 'request' }));
+    const needle = normalizeLookupText(orderSearch);
+    const rows = [...invoiceRows, ...pendingRows].filter(item => {
+      if (orderPeriod !== 'all' && !matchesPeriod(item, orderPeriod)) return false;
+      if (orderFilter === 'unpaid' && (item.type !== 'order' || !unpaidPaymentOrderIdSet.has(String(item.id)))) return false;
+      if (orderFilter === 'pending' && (item.type !== 'request' || isCustomerPortalTrackingDelivered(item))) return false;
+      return !needle || normalizeLookupText([
+        getCustomerPortalDisplayOrderCode(item),
+        ...getCustomerPortalOrderLines(item).map(line => line.productName)
+      ].join(' ')).includes(needle);
+    }).sort((a, b) => getCustomerPortalTrackingTimestamp(b) - getCustomerPortalTrackingTimestamp(a));
+    const groups = new Map();
+    for (const item of rows) {
+      const month = orderMonth(item);
+      if (!groups.has(month)) groups.set(month, []);
+      groups.get(month).push(item);
+    }
+    return <>
+      <PortalTitle title="Đơn hàng">
+        <button type="button" className="cp-icon-button" onClick={() => setShowOrderSearch(value => !value)} aria-label="Tìm đơn"><Search size={18} /></button>
+        <button type="button" className="cp-secondary" onClick={() => setShowStatement(true)}><FileText size={15} /> Sao kê</button>
+      </PortalTitle>
+      {showOrderSearch && <label className="cp-search"><Search size={17} /><input data-hd-search-input="true" aria-label="Tìm theo mã hoặc sản phẩm"
+        placeholder="Mã đơn, tên sản phẩm…" value={orderSearch} onChange={event => setOrderSearch(event.target.value)} /></label>}
+      <div className="cp-order-tools">
+        <select className="cp-order-period" aria-label="Thời gian đơn hàng" value={orderPeriod} onChange={event => setOrderPeriod(event.target.value)}>
+          <option value="all">Mọi lúc</option>
+          {periodOptions.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+        </select>
+        <PortalChips label="Trạng thái đơn" options={[[ 'all','Tất cả' ],[ 'pending','Đang xử lý' ],[ 'unpaid','Chưa thu' ]]}
+          value={orderFilter} onChange={setOrderFilter} />
       </div>
-    );
+      {unpaidCustomerOrdersForPayment.length > 0 && debtRow()}
+      {Array.from(groups).map(([month, items]) => <section key={month} className="cp-month-list">
+        <div className="cp-between cp-subheading"><h2 className="cp-section-title">{month ? 'Tháng ' + month.slice(5) + '/' + month.slice(0, 4) : 'Chưa rõ ngày'}</h2>
+          <small className="cp-form-note">{items.length} đơn · {portalMoney(items.reduce((sum, item) => sum + getCustomerPortalOrderTotal(item), 0))}</small>
+        </div>
+        <div className="cp-card cp-rows">
+          {items.map(item => {
+            const tracking = customerOrderTrackingRows.find(row => item.type === 'request' ? row.sourceRequestId === item.id : row.invoiceIds.includes(item.id));
+            const unpaid = item.type === 'order' && unpaidPaymentOrderIdSet.has(String(item.id));
+            return <PortalRow key={item.type + ':' + item.id} icon={unpaid ? Receipt : Check} tone={unpaid ? 'orange' : 'green'}
+              title={getCustomerPortalDisplayOrderCode(item)} note={[getCustomerPortalTrackingDateKey(item) && formatDateLabel(getCustomerPortalTrackingDateKey(item)),
+                getCustomerPortalOrderLines(item).map(line => line.productName).join(', ')].filter(Boolean).join(' · ')}
+              value={<><strong>{portalMoney(getCustomerPortalOrderTotal(item))}</strong><small>{tracking?.statusLabel || (unpaid ? 'Chưa thu' : statusLabel(item.status || item.reviewStatus))}</small></>}
+              onClick={() => openCustomerOrderDetail(item)} />;
+          })}
+        </div>
+      </section>)}
+      {!rows.length && <p className="cp-empty">Chưa có đơn hàng phù hợp.</p>}
+    </>;
   };
 
   const renderCustomerOrderDetailSheet = () => {
-    if (!selectedCustomerOrderSelection) return null;
+    if (!selectedCustomerOrderSelection || !financialReady) return null;
     if (!selectedCustomerOrderItem) {
       return (
         <div className="fixed inset-0 z-[80] bg-slate-50" role="dialog" aria-modal="true" aria-label="Chi tiết đơn hàng">
@@ -2832,12 +2781,15 @@ export function createCustomerPortalView(runtime) {
     const orderCode = getCustomerPortalDisplayOrderCode(item);
     const customerName = item.customerName || item.customerNameSnapshot || customerProfile?.name || 'Khách hàng';
     const customerPhone = item.customerPhone || item.phone || customerProfile?.phone || '';
-    const orderStatus = statusLabel(item.status || item.reviewStatus);
+    const tracking = customerOrderTrackingRows.find(row => item.type === 'request' ? row.sourceRequestId === item.id : row.invoiceIds.includes(item.id));
+    const orderStatus = tracking?.statusLabel || statusLabel(item.status || item.reviewStatus);
+    const canEdit = item.type === 'request' && canCustomerEditRequest(item) && !tracking?.stageIndex && !tracking?.stopped;
+    const received = tracking?.confirmed || getReceiptConfirmation(item) || item.customerConfirmedReceived;
     const statusHistory = [item.statusHistory, item.orderStatusHistory, item.statusTimeline, item.timeline]
       .find(value => Array.isArray(value)) || [];
 
     return (
-      <div className="fixed inset-0 z-[80] bg-slate-50" role="dialog" aria-modal="true" aria-label={`Chi tiết ${orderCode}`} data-view-only="true">
+      <div className="fixed inset-0 z-[80] cp-detail-view cp-legacy" role="dialog" aria-modal="true" aria-label={`Chi tiết ${orderCode}`}>
         <div className="flex h-[100dvh] min-h-0 flex-col" style={{ paddingTop: 'env(safe-area-inset-top)', paddingBottom: 'env(safe-area-inset-bottom)' }}>
           <header className="shrink-0 border-b border-slate-200 bg-white px-4 py-3 shadow-sm">
             <div className="mx-auto flex max-w-5xl items-center gap-3">
@@ -2867,7 +2819,15 @@ export function createCustomerPortalView(runtime) {
             </div>
           </header>
           <main className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-slate-50 px-4 py-4 pb-6">
-            <div className="mx-auto w-full max-w-5xl space-y-4">
+                        <div className="cp-detail-content">
+              {tracking && !tracking.stopped && <PortalTracking key={tracking.id} row={tracking}
+                onSupport={() => { closeCustomerOrderDetail(); openCustomerSalesConversation(); }}
+                onConfirm={() => setConfirmReceiptRow(tracking)} onDriver={tracking.driverPhone && 'tel:' + tracking.driverPhone} />}
+              <div className="cp-card cp-rows">
+                {received && <PortalRow icon={FileText} title="Phiếu giao nhận" onClick={() => setShowDeliveryReceipt(true)} />}
+                {canEdit && <PortalRow icon={ShoppingCart} title="Sửa đơn đặt" onClick={() => { closeCustomerOrderDetail(); startEditCustomerRequest(item); }} />}
+                <PortalRow icon={MessageCircle} title="Góp ý · phản ánh" onClick={() => { setSubmitMessage(''); setShowFeedback(true); }} />
+              </div>
               <section className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
@@ -2876,7 +2836,7 @@ export function createCustomerPortalView(runtime) {
                     {customerPhone && <p className="mt-1 text-sm font-semibold text-slate-500">{customerPhone}</p>}
                   </div>
                   <span className="rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-extrabold text-emerald-700 sm:hidden">{orderStatus}</span>
-                  <span className="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-extrabold text-slate-600">Chỉ xem</span>
+
                 </div>
               </section>
 
@@ -2937,7 +2897,7 @@ export function createCustomerPortalView(runtime) {
               <section className="flex items-center justify-between gap-4 rounded-3xl bg-slate-950 px-5 py-4 text-white shadow-lg">
                 <div>
                   <p className="text-sm font-bold text-white/70">Tổng tiền</p>
-                  <p className="mt-1 text-xs font-semibold text-white/60">Thông tin được lấy từ hóa đơn đã lưu.</p>
+                  <p className="mt-1 text-xs font-semibold text-white/60">{item.type === 'request' ? 'Theo đơn đặt hàng' : 'Theo hóa đơn đã lưu'}</p>
                 </div>
                 <p className="shrink-0 text-right text-xl font-black sm:text-2xl">{formatCurrency(total)} đ</p>
               </section>
@@ -3257,44 +3217,24 @@ export function createCustomerPortalView(runtime) {
   };
 
   const renderPoints = () => (
-    <div className="space-y-4">
-      <div className="rounded-[2rem] border border-amber-100 bg-gradient-to-br from-amber-50 via-white to-emerald-50 p-5 shadow-sm">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <p className="text-xs font-black uppercase tracking-[0.2em] text-amber-700">Tích điểm</p>
-            <h2 className="mt-2 text-3xl font-black text-gray-900">{formatNumber(availableCustomerPoints)} điểm</h2>
-            <p className="mt-1 text-sm font-semibold text-gray-500">Giá trị quy đổi: {formatCurrency(redeemablePointMoney)} đ</p>
-          </div>
-          <div className="h-14 w-14 rounded-3xl bg-amber-100 text-amber-700 flex items-center justify-center shadow-inner">
-            <Star size={28} />
-          </div>
+    <div className="cp-stack cp-legacy">
+      <PortalTitle title="Tích điểm" />
+      <section className="cp-card cp-points">
+        <div className="cp-between"><div><small>ĐIỂM KHẢ DỤNG</small>
+          <h2>{formatNumber(availableCustomerPoints)} điểm</h2><p>Quy đổi {portalMoney(redeemablePointMoney)}</p></div>
+          <span className="cp-feature-icon"><Star size={24} /></span></div>
+        <div className="cp-points-totals">
+          {[['Tổng tích', totalCustomerPoints], ['Đã dùng', usedCustomerPoints], ['Hết hạn', expiredCustomerPoints]].map(([title, amount]) =>
+            <div key={title}><small>{title}</small><strong>{formatNumber(amount)}</strong></div>)}
         </div>
-        <div className="mt-4 grid grid-cols-3 gap-2">
-          <div className="rounded-2xl bg-white/80 p-3 text-center">
-            <p className="text-[10px] font-black uppercase text-gray-400">Tổng tích</p>
-            <p className="mt-1 font-black text-gray-900">{formatNumber(totalCustomerPoints)}</p>
-          </div>
-          <div className="rounded-2xl bg-white/80 p-3 text-center">
-            <p className="text-[10px] font-black uppercase text-gray-400">Đã dùng</p>
-            <p className="mt-1 font-black text-emerald-700">{formatNumber(usedCustomerPoints)}</p>
-          </div>
-          <div className="rounded-2xl bg-white/80 p-3 text-center">
-            <p className="text-[10px] font-black uppercase text-gray-400">Hết hạn</p>
-            <p className="mt-1 font-black text-gray-700">{formatNumber(expiredCustomerPoints)}</p>
-          </div>
-        </div>
-        <p className="mt-3 rounded-2xl bg-white/70 px-3 py-2 text-xs font-semibold text-gray-500">
-          Quy đổi hiện tại: 1 điểm = {formatCurrency(loyaltyPointValue)} đ. Điểm tự cập nhật khi công ty xác nhận đơn hàng, thanh toán hoặc dùng điểm.
-        </p>
-        <button
-          type="button"
-          onClick={openPointWithdrawSheet}
-          disabled={availableCustomerPoints <= 0}
-          className="mt-3 w-full rounded-2xl bg-gradient-to-r from-amber-500 to-orange-400 px-4 py-3 text-sm font-extrabold text-white shadow-lg shadow-amber-100 disabled:from-gray-300 disabled:to-gray-300 disabled:shadow-none"
-        >
-          Rút điểm
-        </button>
-      </div>
+        <button type="button" className="cp-primary cp-wide" onClick={openPointWithdrawSheet} disabled={availableCustomerPoints <= 0}>Dùng điểm</button>
+        <small>1 điểm = {portalMoney(loyaltyPointValue)}</small>
+      </section>
+      <section className="cp-card cp-rows">
+        <PortalRow icon={Star} tone="orange" title="Hạng thành viên" onClick={() => goPortal('membership')} />
+        <PortalRow icon={Gift} tone="orange" title="Quà đổi điểm" onClick={() => { openPointWithdrawSheet(); setPointWithdrawMode('gift'); }} />
+        <PortalRow icon={Send} title="Giới thiệu bạn bè" onClick={() => goPortal('referral')} />
+      </section>
 
       {enabledLoyaltyEligibilityConditions.length > 0 && (
         <section className="rounded-3xl border border-emerald-100 bg-emerald-50/40 p-4 shadow-sm">
@@ -3530,102 +3470,343 @@ export function createCustomerPortalView(runtime) {
     </div>
   );
 
-  const renderHome=()=> <InstantHome ready={Boolean(customerProfile?.id&&currentCompany?.id)} scope={JSON.stringify([currentCompany?.id,currentUser?.id,customerProfile?.id])}
-    identity={{companyName:getCompanyDisplayName(currentCompany),logo:getCompanyLogoUrl(currentCompany),name:getCustomerPlainName(customerProfile)||customerProfile.name,avatar:customerProfile.avatarUrl}}
-    modules={navItems.filter(item=>item.id!=='home').map(item=>({id:item.id,label:item.label}))}
-    onNavigate={setActiveTab} onProfile={()=>setActiveTab('overview')} onNotifications={()=>setActiveTab('messages')} offline={!navigator.onLine}/>;
-  const renderContent = () => {
-    if(!financialReady&&['orders','debt','payments','points'].includes(activeTab))return <div role="status" aria-busy="true" data-hd-customer-financial-status="loading" className="rounded-2xl border border-slate-100 bg-white p-4 text-sm text-slate-500">Đang đối chiếu đơn hàng, công nợ và thanh toán…</div>;
-    if (activeTab === 'order') return renderOrder();
-    if (activeTab === 'orders') return renderOrders();
-    if (activeTab === 'messages') return renderCustomerMessages();
-    if (activeTab === 'debt') return renderDebt();
-    if (activeTab === 'payments') return renderPayments();
-    if (activeTab === 'bank') return renderBank();
-    if (activeTab === 'points') return renderPoints();
-    if (activeTab === 'more') return <>{renderMore()}<button type="button" onClick={()=>setActiveTab('overview')}>Thông tin tài khoản</button></>;
-    if (activeTab === 'settings') return <section className="divide-y divide-gray-200 bg-white"><h2 className="p-4 text-xl font-extrabold">Cài đặt</h2><button type="button" onClick={()=>setActiveTab('more')} className="block w-full p-4 text-left font-bold">Hồ sơ cá nhân</button>{renderAccountSecurity && <button type="button" onClick={() => setActiveTab('security')} className="block w-full p-4 text-left font-bold">Bảo mật</button>}<button type="button" onClick={onLogout} className="block w-full p-4 text-left font-bold text-red-600">Đăng xuất</button></section>;
-    if (activeTab === 'security' && renderAccountSecurity) return (
-      <section>
-        <button type="button" onClick={() => setActiveTab('settings')} className="mb-3 rounded-xl bg-white px-4 py-3 font-bold">Quay lại cài đặt</button>
-        {renderAccountSecurity()}
-      </section>
-    );
-    if (activeTab === 'overview') return renderCustomerOverview();
-    return renderHome();
+  const renderHome = () => {
+    const hour = new Date().getHours();
+    const tracking = financialReady ? customerOrderTrackingRows.find(row => !row.stopped) : null;
+    const promotion = activePromotions[0];
+    return <>
+      <header className="cp-greeting">
+        <span className="cp-avatar">{customerProfile.avatarUrl
+          ? <img src={customerProfile.avatarUrl} alt="" /> : getInitials(customerName)}</span>
+        <div className="cp-greeting-text"><small>{hour < 12 ? 'Chào buổi sáng' : hour < 18 ? 'Chào buổi chiều' : 'Chào buổi tối'}</small><strong>{customerName}</strong></div>
+        <button type="button" className="cp-icon-button" aria-label="Tìm sản phẩm" onClick={() => goPortal('order')}><Search size={19} /></button>
+        <button type="button" className="cp-icon-button" aria-label="Thông báo" onClick={() => goPortal('notifications')}><Bell size={19} />
+          {customerMessageBadgeCount > 0 && <small>{customerMessageBadgeCount}</small>}
+        </button>
+      </header>
+      {tracking ? <PortalTracking key={tracking.id} row={tracking} onDetail={() => openTrackingOrder(tracking)}
+        onSupport={openCustomerSalesConversation} onConfirm={() => setConfirmReceiptRow(tracking)}
+        onDriver={tracking.driverPhone && 'tel:' + tracking.driverPhone} /> : <section className="cp-card cp-tracking" aria-busy={!financialReady}>
+        <small>Theo dõi đơn</small><h2>{financialReady ? 'Chưa có đơn đang giao' : 'Đang cập nhật đơn hàng…'}</h2>
+      </section>}
+      {financialReady && debtPaymentAmount > 0 && debtRow()}
+      {!financialReady && <p role="status" className="cp-form-note">Đang đối chiếu công nợ và thanh toán…</p>}
+      {promotion && <div className="cp-promotion"><PortalRow icon={Gift} tone="orange"
+        title={promotion.title || promotion.name || 'Khuyến mãi'} onClick={() => { goPortal('order'); setProductFilter('promo'); }} /></div>}
+      <div className="cp-between"><h2 className="cp-section-title">Giá hôm nay</h2><small className="cp-form-note">{formatDateLabel(today)}</small></div>
+      {availableProducts.length ? <div className="cp-card cp-rows cp-lines">
+        {availableProducts.slice(0, 4).map(product => renderPortalProduct(product, true))}
+      </div> : <p className="cp-empty">Chưa có sản phẩm được công ty cài đặt cho tài khoản này.</p>}
+      <button type="button" className="cp-text" onClick={() => goPortal('order')}>Xem tất cả hàng ›</button>
+    </>;
   };
 
+  const renderDeliveryReceipt = () => {
+    const item = selectedCustomerOrderItem;
+    if (!showDeliveryReceipt || !item || !financialReady) return null;
+    const tracking = customerOrderTrackingRows.find(row => item.type === 'request' ? row.sourceRequestId === item.id : row.invoiceIds.includes(item.id));
+    const source = (tracking && customerRequests.find(request => request.id === tracking.sourceRequestId)) || item;
+    const confirmedAt = tracking?.confirmedAt || (getReceiptConfirmation(item) ? formatDateTimeLabel(getReceiptConfirmation(item)) : '');
+    const signature = source.customerReceiptSignature;
+    return <PortalSheet title="Phiếu giao nhận" onClose={() => setShowDeliveryReceipt(false)}>
+      <section className="cp-print-document cp-stack">
+        <h2>Phiếu giao nhận · {getCustomerPortalDisplayOrderCode(item)}</h2>
+        <PortalRow title={getCompanyDisplayName(currentCompany)} note={getOrderPlacedAtLabel(item)} />
+        <PortalRow title="Người nhận" value={source.customerReceiptSignerName || customerName} note={item.deliveryAddress || customerProfile.address} />
+        <table className="cp-receipt-table">
+          <thead><tr>{['Mặt hàng', 'Số lượng', 'Đơn giá', 'Thành tiền'].map(title => <th key={title}>{title}</th>)}</tr></thead>
+          <tbody>{getCustomerPortalOrderLines(item).map((line, index) => <tr key={line.id || index}>
+            <td>{line.productName}</td><td>{formatCustomerQuantityLabel(line)}</td><td>{formatCustomerUnitPriceLabel(line)}</td>
+            <td>{portalMoney(line.lineTotal)}</td>
+          </tr>)}</tbody>
+        </table>
+        <div className="cp-summary"><div><span>Tổng tiền</span><strong>{portalMoney(getCustomerPortalOrderTotal(item))}</strong></div>
+          <div><span>Đã xác nhận nhận hàng</span><strong>{confirmedAt}</strong></div></div>
+        {typeof signature === 'string' && /^data:image\/png;base64,[a-z0-9+/=]+$/i.test(signature) &&
+          <img className="cp-receipt-signature" src={signature} alt="Chữ ký người nhận" />}
+        <button type="button" className="cp-primary cp-no-print" onClick={() => window.print()}>In / Lưu PDF</button>
+      </section>
+    </PortalSheet>;
+  };
+
+  const renderStatement = () => {
+    if (!showStatement || !financialReady) return null;
+    const orders = periodOrders(statementPeriod);
+    const total = orders.reduce((sum, item) => sum + orderBalance(item, 'amount'), 0);
+    const paid = orders.reduce((sum, item) => sum + orderBalance(item, 'appliedAmount'), 0);
+    const debt = orders.reduce((sum, item) => sum + orderBalance(item, 'outstandingAmount'), 0);
+    const summary = [['Số đơn', orders.length], ['Tổng tiền hàng', portalMoney(total)], ['Đã thu', portalMoney(paid)], ['Còn nợ', portalMoney(debt)]];
+    const exportStatement = async () => {
+      try {
+        const { buildCustomerReconciliationWorkbook, downloadCustomerReconciliationWorkbook } = await import('../../utils/customerReconciliationExport.js');
+        if (!hasFreshFinancialAccess()) return;
+        const rows = orders.map(item => ({
+          dateLabel: formatDateLabel(getCustomerPortalTrackingDateKey(item)), direction: 'customer_purchase',
+          reference: getCustomerPortalDisplayOrderCode({ ...item, type: 'order' }), amount: orderBalance(item, 'amount'),
+          detail: getCustomerPortalOrderLines(item).map(line => line.productName).join(', '),
+          amountLabel: `Đã thu ${portalMoney(orderBalance(item, 'appliedAmount'))} · Còn nợ ${portalMoney(orderBalance(item, 'outstandingAmount'))}`,
+        }));
+        const bytes = buildCustomerReconciliationWorkbook({ companyName: getCompanyDisplayName(currentCompany),
+          customerName, filter: 'customer_purchase', rows,
+          balances: [{ label: 'Đã thu theo đơn đã lọc', amount: paid }, { label: 'Còn nợ theo đơn đã lọc', amount: debt }] });
+        downloadCustomerReconciliationWorkbook({ bytes, fileName: 'sao-ke-don-hang-' + today + '.xlsx' });
+      } catch (error) {
+        setSubmitMessage(getFriendlyFirebaseErrorMessage(error, 'Chưa tải được sao kê Excel.'));
+      }
+    };
+    return <PortalSheet title="Sao kê đơn hàng" onClose={() => setShowStatement(false)}>
+      <PortalChips label="Kỳ sao kê" options={periodOptions} value={statementPeriod} onChange={setStatementPeriod} />
+      <div className="cp-summary" data-cp-statement>
+        {summary.map(([label, value]) => <div key={label}><span>{label}</span><strong>{value}</strong></div>)}
+      </div>
+      <div className="cp-actions">
+        <button type="button" className="cp-secondary" onClick={() => { setShowStatement(false); goPortal('statement-print'); }}>Tải PDF</button>
+        <button type="button" className="cp-primary" onClick={exportStatement}>Tải Excel</button>
+      </div>
+    </PortalSheet>;
+  };
+
+  const renderStatementPrint = () => <section className="cp-card cp-print-document">
+    <h2>Sao kê đơn hàng · {customerName}</h2>
+    <p>{periodOptions.find(([id]) => id === statementPeriod)?.[1]}</p>
+    <table className="cp-receipt-table"><thead><tr>{['Đơn', 'Tổng tiền', 'Đã thu', 'Còn nợ'].map(value => <th key={value}>{value}</th>)}</tr></thead>
+      <tbody>{periodOrders(statementPeriod).map(item => <tr key={item.id}><td>{getCustomerPortalDisplayOrderCode({ ...item, type: 'order' })}</td>
+        {['amount','appliedAmount','outstandingAmount'].map(key => <td key={key}>{portalMoney(orderBalance(item, key))}</td>)}</tr>)}</tbody></table>
+    <button type="button" className="cp-primary cp-no-print" onClick={() => window.print()}>In / Lưu PDF</button>
+  </section>;
+
+  const renderAccount = () => <>
+    <PortalTitle title="Tài khoản" />
+    <section className="cp-card cp-greeting">
+      <span className="cp-avatar">{customerProfile.avatarUrl ? <img src={customerProfile.avatarUrl} alt="" /> : getInitials(customerName)}</span>
+      <div className="cp-greeting-text"><strong>{customerName}</strong><small>{customerProfile.phone || currentUser?.phone}</small></div>
+      <button type="button" className="cp-text" onClick={openCustomerProfileEditor}>Sửa</button>
+    </section>
+    <section className="cp-card cp-rows"><PortalRow icon={Star} tone="orange" title="Điểm tích lũy"
+      value={financialValue('points', formatNumber(availableCustomerPoints)) + ' điểm'} note={financialReady ? portalMoney(redeemablePointMoney) : undefined}
+      onClick={() => goPortal('points')} /></section>
+    <h2 className="cp-section-title cp-subheading">TIỆN ÍCH</h2>
+    <section className="cp-card cp-rows">
+      <PortalRow icon={Receipt} tone="orange" title="Sổ nhập hàng" value={viewMoney('monthlySales', monthlySales)} onClick={() => goPortal('purchases')} />
+      <PortalRow icon={CalendarDays} tone="orange" title="Đơn định kỳ" value={portalPreferences.repeatProduct ? 'Đã lưu mẫu' : 'Chưa có'} onClick={() => goPortal('recurring')} />
+      <PortalRow icon={FileText} title="Sao kê công nợ" onClick={() => financialReady ? setShowStatement(true) : goPortal('debt')} />
+    </section>
+    <h2 className="cp-section-title cp-subheading">CÀI ĐẶT</h2>
+    <section className="cp-card cp-rows">
+      <PortalRow icon={UserCircle} title="Thông tin cá nhân" onClick={openCustomerProfileEditor} />
+      <PortalRow icon={MapPin} title="Địa chỉ giao hàng" note={customerProfile.address} onClick={openCustomerProfileEditor} />
+      <PortalRow icon={Bell} title="Thông báo đơn hàng" onClick={() => goPortal('notification-settings')} />
+      {renderAccountSecurity && <PortalRow icon={Settings} title="Bảo mật tài khoản" onClick={() => goPortal('security')} />}
+      <div className="cp-row"><span className="cp-row-icon"><Settings size={17} /></span>
+        <label className="cp-pref-row grow">Chữ lớn <input type="checkbox" role="switch" checked={Boolean(portalPreferences.largeText)}
+          onChange={event => setPortalPreference('largeText', event.target.checked)} /></label></div>
+      <PortalRow icon={Gift} title="Mã giới thiệu" onClick={() => goPortal('referral')} />
+    </section>
+    <h2 className="cp-section-title cp-subheading">HỖ TRỢ</h2>
+    <section className="cp-card cp-rows">
+      <PortalRow icon={MessageCircle} title="Góp ý · phản ánh" onClick={() => { setSubmitMessage(''); setShowFeedback(true); }} />
+      <PortalRow icon={WalletCards} title="Ngân hàng & thanh toán" onClick={() => goPortal('bank')} />
+      <PortalRow icon={FileText} title="Thông tin tài khoản" onClick={() => goPortal('overview')} />
+      <button type="button" className="cp-row cp-orange" onClick={onLogout}>Đăng xuất</button>
+    </section>
+  </>;
+
+  const renderPurchases = () => {
+    const purchases = periodOrders(statementPeriod);
+    const total = purchases.reduce((sum, item) => sum + orderBalance(item, 'amount'), 0);
+    const totalsByMonth = Array.from({ length: 6 }, (_, index) => {
+      const month = shiftedMonth(index - 5);
+      return [month, checkedOrders.filter(item => orderMonth(item) === month).reduce((sum, item) => sum + orderBalance(item, 'amount'), 0)];
+    });
+    const highest = Math.max(1, ...totalsByMonth.map(([, amount]) => amount));
+    const byProduct = new Map();
+    for (const item of purchases) for (const line of getCustomerPortalOrderLines(item)) {
+      byProduct.set(line.productName, (byProduct.get(line.productName) || 0) + line.lineTotal);
+    }
+    return <>
+      <PortalChips label="Kỳ nhập hàng" options={periodOptions} value={statementPeriod} onChange={setStatementPeriod} />
+      <section className="cp-card"><small>Tiền nhập hàng</small><h2>{portalMoney(total)}</h2><small>{purchases.length} đơn</small></section>
+      <section className="cp-card"><h3>6 tháng gần đây</h3><div className="cp-chart">
+        {totalsByMonth.map(([month, amount]) => <div key={month} title={portalMoney(amount)}>
+          <small>{amount ? formatPortalChartAmount(amount) : '0'}</small>
+          <span style={{ height: Math.max(3, amount / highest * 74) }} /><small>T{Number(month.slice(5))}</small>
+        </div>)}
+      </div></section>
+      <section className="cp-card"><h3>Theo mặt hàng</h3>
+        {[...byProduct].sort((a, b) => b[1] - a[1]).map(([name, amount]) => <PortalRow key={name} title={name} value={portalMoney(amount)} />)}
+        {!byProduct.size && <small>Chưa có hàng được ghi nhận trong kỳ này.</small>}
+      </section>
+    </>;
+  };
+
+  const renderRecurring = () => {
+    const product = availableProducts.find(item => item.id === portalPreferences.repeatProduct);
+    return <section className="cp-card cp-stack">
+      <h2>Mẫu đặt hàng</h2>
+      <p className="cp-muted">Lưu mặt hàng thường đặt trên thiết bị này để dùng lại khi cần.</p>
+      <label className="cp-stack">Mặt hàng
+        <select className="cp-field" value={product?.id || ''} onChange={event => setPortalPreference('repeatProduct', event.target.value)}>
+          <option value="">Chọn mặt hàng</option>
+          {availableProducts.map(item => <option key={item.id} value={item.id}>{item.name || item.shortName}</option>)}
+        </select>
+      </label>
+      <button type="button" className="cp-primary cp-wide" disabled={!product} onClick={() => {
+        addToCart(product);
+        setActiveTab('order');
+        setReviewingCart(true);
+      }}>Dùng mẫu đặt hàng</button>
+    </section>;
+  };
+
+  const renderReferral = () => {
+    const referralCode = customerProfile.referralCode || pointsInfo.referralCode;
+    return <section className="cp-card cp-stack">
+      <span className="cp-feature-icon"><Gift size={24} /></span>
+      <h2>Giới thiệu bạn bè</h2>
+      {referralCode ? <>
+        <div className="cp-summary"><div><span>Mã của bạn</span><strong>{referralCode}</strong></div></div>
+        <button type="button" className="cp-primary" onClick={async () => {
+          try {
+            const copied = await copyTextToClipboard(String(referralCode));
+            setSubmitMessage(copied === false ? 'Chưa sao chép được mã giới thiệu.' : 'Đã sao chép mã giới thiệu.');
+          } catch {
+            setSubmitMessage('Chưa sao chép được mã giới thiệu.');
+          }
+        }}>Sao chép mã</button>
+      </> : <p className="cp-muted">Tài khoản chưa được cấp mã giới thiệu.</p>}
+    </section>;
+  };
+
+  const renderMembership = () => <section className="cp-card cp-stack">
+    <span className="cp-feature-icon"><Star size={24} /></span>
+    <h2>{customerProfile.memberTierName || customerProfile.tierName || 'Thành viên'}</h2>
+    <PortalRow title="Điểm khả dụng" value={formatNumber(availableCustomerPoints) + ' điểm'} />
+    <PortalRow title="Giá trị quy đổi" value={portalMoney(redeemablePointMoney)} />
+    {enabledLoyaltyEligibilityConditions.length > 0 && <><h3>Điều kiện nhận điểm</h3>
+      {enabledLoyaltyEligibilityConditions.map(condition => <PortalRow key={condition.id} icon={Check} title={condition.label} />)}
+    </>}
+  </section>;
+
+  const renderFeedback = () => showFeedback && <PortalSheet title="Góp ý · phản ánh" onClose={() => {
+    if (!isSendingCustomerMessage) setShowFeedback(false);
+  }}>
+    <PortalRow icon={MessageCircle} title="Người nhận" value={responsibleEmployeeName || 'Hỗ trợ HD'} />
+    <form className="cp-stack" onSubmit={async event => {
+      event.preventDefault();
+      if (!feedbackText.trim()) return;
+      const reference = selectedCustomerOrderItem ? ' · ' + getCustomerPortalDisplayOrderCode(selectedCustomerOrderItem) : '';
+      const rating = feedbackRating ? ' · ' + feedbackRating + '/5 sao' : '';
+      const sent = await handleSendCustomerMessage('Góp ý · ' + feedbackTopic + rating + reference + '\n' + feedbackText.trim());
+      if (!sent) return;
+      setFeedbackText('');
+      setFeedbackRating(0);
+      setShowFeedback(false);
+    }}>
+      <label className="cp-stack">Nội dung góp ý
+        <select className="cp-field" value={feedbackTopic} onChange={event => setFeedbackTopic(event.target.value)}>
+          {['Chất lượng hàng', 'Giao hàng', 'Hóa đơn & công nợ', 'Khác'].map(topic => <option key={topic}>{topic}</option>)}
+        </select>
+      </label>
+      <div className="cp-rating" role="group" aria-label="Đánh giá mức độ hài lòng">
+        {[1, 2, 3, 4, 5].map(rating => <button key={rating} type="button" aria-label={rating + ' sao'}
+          aria-pressed={feedbackRating === rating} onClick={() => setFeedbackRating(rating)}>
+          <Star size={25} fill={rating <= feedbackRating ? 'currentColor' : 'none'} />
+        </button>)}
+      </div>
+      <textarea className="cp-field" placeholder="Chia sẻ ý kiến của bạn" aria-label="Chi tiết góp ý" rows={4} maxLength={1000}
+        required value={feedbackText} onChange={event => setFeedbackText(event.target.value)} />
+      {submitMessage && <p role="status" className="cp-muted">{submitMessage}</p>}
+      <button type="submit" className="cp-primary" disabled={isSendingCustomerMessage || !feedbackText.trim()}>
+        <Send size={16} /> {isSendingCustomerMessage ? 'Đang gửi…' : 'Gửi góp ý'}
+      </button>
+    </form>
+  </PortalSheet>;
+
+  const renderNotificationInbox = () => {
+    const items = customerNotificationItems.filter(item => portalPreferences[portalNotificationGroup(item)] !== false);
+    const unread = new Set(customerInboxConversations.flatMap(conversation => getUnreadCustomerInboxItems(conversation, customerInboxCustomerId))
+      .filter(item => item.__inboxKind === 'notification').map(item => item.id));
+    const read = ids => {
+      for (const conversation of customerInboxConversations) {
+        const matching = conversation.items.filter(item => item.__inboxKind === 'notification' && ids.has(item.id));
+        if (matching.length) void markCustomerConversationAsRead({ ...conversation, items: matching });
+      }
+    };
+    return <PortalInbox notifications={items} unread={unread} formatDate={formatDateTimeLabel}
+      onRead={item => read(new Set([item.id]))} onReadAll={() => read(new Set(items.map(item => item.id)))} onMessages={openCustomerInbox} />;
+  };
+
+  const secondaryTitles = { more: 'Thông tin cá nhân', debt: 'Công nợ', bank: 'Ngân hàng & thanh toán',
+    payments: 'Thanh toán', messages: 'Hộp thư hỗ trợ', notifications: 'Thông báo', purchases: 'Sổ nhập hàng', recurring: 'Đơn định kỳ',
+    referral: 'Mã giới thiệu', membership: 'Hạng thành viên', security: 'Bảo mật tài khoản', 'notification-settings': 'Cài đặt thông báo', 'statement-print': 'Sao kê đơn hàng', overview: 'Thông tin tài khoản' };
+  const renderContent = () => {
+    const financialScreens = ['orders','debt','payments','points','purchases','statement-print','membership'];
+    if (!financialReady && financialScreens.includes(activeTab)) return <div role="status" aria-busy="true"
+      data-hd-customer-financial-status="loading" className="cp-notice">Đang đối chiếu đơn hàng, công nợ và thanh toán…</div>;
+    switch (activeTab) {
+      case 'home': return renderHome();
+      case 'order': return renderOrder();
+      case 'orders': return renderOrders();
+      case 'points': return renderPoints();
+      case 'account':
+      case 'settings': return renderAccount();
+      case 'purchases': return renderPurchases();
+      case 'notifications': return renderNotificationInbox();
+      case 'notification-settings': return <PortalNotificationSettings preferences={portalPreferences} onChange={setPortalPreference} />;
+      case 'recurring': return renderRecurring();
+      case 'security': return renderAccountSecurity?.();
+      case 'referral': return renderReferral();
+      case 'membership': return renderMembership();
+      case 'statement-print': return renderStatementPrint();
+      case 'messages': return <div className="cp-legacy">{renderCustomerMessages()}</div>;
+      case 'debt': return <div className="cp-legacy">{renderDebt()}</div>;
+      case 'payments': return <div className="cp-legacy">{renderPayments()}</div>;
+      case 'bank': return <div className="cp-legacy">{renderBank()}</div>;
+      case 'more': return <div className="cp-legacy">{renderMore()}</div>;
+      case 'overview': return <div className="cp-legacy">{renderCustomerOverview()}</div>;
+      default: return renderHome();
+    }
+  };
+
+  const primaryTab = ['home','orders','order','points','account'].includes(activeTab) ? activeTab : 'account';
+  const switchBack = () => {
+    if (activeTab === 'statement-print') { goPortal('orders'); setShowStatement(true); }
+    else goPortal(activeTab === 'membership' ? 'points' : activeTab === 'debt' ? 'orders' : activeTab === 'messages' ? 'notifications' : 'account');
+  };
   return (
-    <AppShell data-hd-instant-shell="customer" data-hd-customer-financial-source={financialStatus} className="customer-portal-shell hd-shell--customer min-h-screen">
+    <AppShell data-hd-instant-shell="customer" data-hd-customer-financial-source={financialStatus}
+      className={`customer-portal-shell hd-shell--customer min-h-screen cp-shell${portalPreferences.largeText ? ' cp-large' : ''}`}>
       {renderPaymentSheet()}
       {renderCustomerOrderDetailSheet()}
       {renderPointWithdrawSheet()}
-      <HDHeader style={{display:activeTab==='home'?'none':undefined}} className="sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-gray-100 px-4 py-3 flex items-center justify-between">
-        <button
-          type="button"
-          onClick={openCustomerProfileEditor}
-          className="flex flex-1 items-center gap-3 min-w-0 text-left rounded-2xl pr-2 active:scale-[0.99] transition"
-          title="Bấm để chỉnh sửa hồ sơ khách hàng"
-        >
-          {activeTab === 'home' ? <AccountGreeting name={getCustomerPlainName(customerProfile) || customerProfile.name || currentUser?.phone || 'Bạn'} companyName={getCompanyDisplayName(currentCompany)} logoUrl={getCompanyLogoUrl(currentCompany)} /> : <><div className="w-11 h-11 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center font-black overflow-hidden">
-            {customerProfile.avatarUrl ? <img src={customerProfile.avatarUrl} alt="" className="w-full h-full object-cover" /> : getInitials(customerProfile.name || 'KH')}
-          </div>
-          <div className="min-w-0"><p className="text-xs text-gray-400 font-bold uppercase">{currentCompany?.name || 'HD Manager'}</p><h1 className="font-extrabold truncate">{customerProfile.name || currentUser?.phone}</h1></div></>}
-        </button>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setActiveTab('order')}
-            className="relative w-10 h-10 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center"
-            aria-label="Mở giỏ hàng"
-            title="Giỏ hàng"
-          >
-            <ShoppingCart size={21} />
-            {cartItemCount > 0 && (
-              <span className="absolute -right-1 -top-1 flex min-w-[18px] h-[18px] items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-black leading-none text-white shadow">
-                {cartItemCount > 99 ? '99+' : cartItemCount}
-              </span>
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={openCustomerInbox}
-            className="relative w-10 h-10 rounded-2xl bg-sky-50 text-sky-600 flex items-center justify-center"
-            aria-label="Mở hộp thư"
-            title="Hộp thư"
-          >
-            <MessageCircle size={21} />
-            {customerMessageBadgeCount > 0 && (
-              <span className="absolute -right-1 -top-1 flex min-w-[18px] h-[18px] items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-black leading-none text-white shadow">
-                {customerMessageBadgeCount > 99 ? '99+' : customerMessageBadgeCount}
-              </span>
-            )}
-          </button>
-          {activeTab !== 'home' && <button onClick={() => setActiveTab('more')} className="w-10 h-10 rounded-2xl bg-gray-50 flex items-center justify-center"><UserCircle size={22} className="text-emerald-600" /></button>}
+      {renderStatement()}
+      {renderDeliveryReceipt()}
+      {renderFeedback()}
+      {confirmReceiptRow && <PortalSheet title="Xác nhận đã nhận hàng" onClose={() => {
+        if (!confirmingReceivedTrackingId) setConfirmReceiptRow(null);
+      }}>
+        <div className="cp-summary"><div><span>{confirmReceiptRow.code}</span><strong>{confirmReceiptRow.productSummary}</strong></div>
+          {confirmReceiptRow.weightSummary && <div><span>Số kg</span><strong>{confirmReceiptRow.weightSummary}</strong></div>}</div>
+        {submitMessage && <p role="status" className="cp-muted">{submitMessage}</p>}
+        <PortalSignature name={customerName} busy={Boolean(confirmingReceivedTrackingId)}
+          onConfirm={signature => handleConfirmCustomerOrderReceived(customerOrderTrackingRows.find(row => row.id === confirmReceiptRow.id), signature)} />
+      </PortalSheet>}
+      <main className="customer-portal-main hd-shell-content cp-main">
+        <div className="cp-page">
+          {secondaryTitles[activeTab] && <PortalTitle title={secondaryTitles[activeTab]} onBack={switchBack} />}
+          {submitMessage && <div role="status" className="cp-notice cp-between"><span>{submitMessage}</span>
+            <button type="button" aria-label="Đóng thông báo" onClick={() => setSubmitMessage('')}><X size={17} /></button></div>}
+          <AppSectionErrorBoundary name={`customer_${activeTab}`} resetKey={activeTab} onReset={() => goPortal('home')}>
+            {(['home','account','settings','security'].includes(activeTab) || catalogState.status === 'ready') ? renderContent() : <div data-hd-customer-bootstrap-status={catalogState.status}
+              data-hd-module-loading aria-busy="true" className="cp-card">
+              {catalogState.status === 'error' ? <><p role="alert">{catalogState.error}</p><button type="button" onClick={onRetryCatalog}
+                className="cp-primary">Thử lại</button></> : <p role="status">Đang lấy danh mục và thông tin khách hàng…</p>}
+            </div>}
+          </AppSectionErrorBoundary>
         </div>
-      </HDHeader>
-      {activeTab === 'home' && pointsInfo.pendingRewardDate === getTodayString() && Number(pointsInfo.pendingRewardPoints) > 0 && (
-        <div role="status" className="mx-4 mt-4 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
-          Hãy thanh toán để nhận số tiền {formatCurrency(pointsInfo.pendingRewardMoney)} đ tương đương {formatCurrency(pointsInfo.pendingRewardPoints)} tích điểm.
-        </div>
-      )}
-      {submitMessage && (
-        <div className="mx-4 mt-4 rounded-2xl bg-emerald-50 border border-emerald-100 p-3 text-sm font-semibold text-emerald-700 flex justify-between gap-3">
-          <span>{submitMessage}</span><button onClick={() => setSubmitMessage('')}><X size={16} /></button>
-        </div>
-      )}
-      <main className="customer-portal-main hd-shell-content p-4">
-        <AppSectionErrorBoundary
-          name={`customer_${activeTab}`}
-          resetKey={activeTab}
-          onReset={() => setActiveTab('home')}
-        >
-          {(['home','settings','security'].includes(activeTab)||catalogState.status==='ready')?renderContent():<div data-hd-customer-bootstrap-status={catalogState.status} data-hd-module-loading aria-busy="true" className="rounded-2xl border border-gray-100 bg-white p-5 text-sm text-slate-600">
-            {catalogState.status==='error'?<><p role="alert">{catalogState.error}</p><button type="button" onClick={onRetryCatalog} className="mt-3 rounded-xl bg-emerald-600 px-4 py-2 font-bold text-white">Thử lại</button></>:<p role="status">Đang lấy danh mục và thông tin khách hàng…</p>}
-          </div>}
-        </AppSectionErrorBoundary>
       </main>
-      <div className="customer-portal-nav fixed left-1/2 z-30 -translate-x-1/2 bg-white"><InstantHomeNavigation active={activeTab} onNavigate={setActiveTab} onSettings={()=>setActiveTab('settings')} onQuickCreate={onAddOrderRequest?()=>setActiveTab('order'):undefined}/></div>
+      <div className="customer-portal-nav cp-bottom"><PortalNavigation current={primaryTab} onNavigate={goPortal}
+        pendingOrders={financialReady ? unpaidCustomerOrdersForPayment.length : 0} /></div>
     </AppShell>
   );
 }

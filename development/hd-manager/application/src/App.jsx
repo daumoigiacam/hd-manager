@@ -699,6 +699,7 @@ import {
   identityLogin,
   identityBiometricLogin,
   readTrustedDeviceSecret,
+  identityCheckRegistrationPhone,
   identityRegisterCompany,
   identityLogout,
   identityRequestRecovery,
@@ -22011,6 +22012,7 @@ function ApplicationView({offlineWorkspace,initialWorkspaceTab,initialWorkspaceI
           onLogin={handleIdentityLogin}
           onBiometricLogin={handleIdentityBiometricLogin}
           onRegister={handleRegisterCompany}
+          onCheckRegistrationPhone={phone => identityCheckRegistrationPhone({ phone, appId })}
           onForgotPassword={handleIdentityRecovery}
           onCompleteRecovery={handleIdentityCompleteRecovery}
           onCompleteIdentitySetup={handleIdentitySetup}
@@ -49776,7 +49778,7 @@ function VpsEmailAuthView({
 }
 
 function LoginRegisterView({
-  offlineRestoreError, onLogin, onBiometricLogin, onRegister, onForgotPassword,
+  offlineRestoreError, onLogin, onBiometricLogin, onRegister, onCheckRegistrationPhone, onForgotPassword,
   onCompleteRecovery, onCompleteIdentitySetup, onVpsEmailRegistrationStart, onVpsEmailRegistrationVerify,
   onVpsEmailRegistrationComplete, onVpsEmailPasswordResetStart, onVpsEmailPasswordResetVerify,
   onVpsEmailPasswordResetComplete, onVpsInitialPasswordChange, vpsStagingMode = false,
@@ -49793,7 +49795,8 @@ function LoginRegisterView({
   />;
   return <React.Suspense fallback={<main className="min-h-screen bg-[#e9eee9]" aria-label="Đang mở đăng nhập" aria-busy="true" />}>
     <LazyHdLoginReference offlineRestoreError={offlineRestoreError} onLogin={onLogin} onBiometricLogin={onBiometricLogin}
-      onRegister={onRegister} onForgotPassword={onForgotPassword} onCompleteRecovery={onCompleteRecovery}
+      onRegister={onRegister} onCheckRegistrationPhone={onCheckRegistrationPhone}
+      onForgotPassword={onForgotPassword} onCompleteRecovery={onCompleteRecovery}
       renderSetup={context => <IdentitySetupWizard context={context} onComplete={onCompleteIdentitySetup} />} />
   </React.Suspense>;
 }

@@ -117,7 +117,7 @@ function PhoneField({ phone, setPhone, disabled, recovery = false }) {
 }
 
 export default function HdLoginReference({
-  onLogin, onBiometricLogin, onRegister, onForgotPassword, onCompleteRecovery,
+  onLogin, onBiometricLogin, onRegister, onCheckRegistrationPhone, onForgotPassword, onCompleteRecovery,
   renderSetup, offlineRestoreError = '', otpEnabled = firebasePhoneOtpEnabled, smsTransport,
 }) {
   const [screen, setScreen] = useState(() => {
@@ -192,6 +192,21 @@ export default function HdLoginReference({
   };
 
   const sendCode = async (intent, number) => {
+    if (intent === 'register') {
+      let availability;
+      try {
+        availability = await onCheckRegistrationPhone(number);
+      } catch (problem) {
+        if (problem?.code === 'ACCOUNT_EXISTS' || problem?.statusCode === 409) {
+          clear('register');
+          setPhone(localPhone(number));
+          setSheet('exists');
+          return;
+        }
+        throw new Error('Chưa kiểm tra được số điện thoại. Vui lòng thử lại.');
+      }
+      if (availability?.canSendOtp !== true) throw new Error('Chưa kiểm tra được số điện thoại. Vui lòng thử lại.');
+    }
     try {
       if (!(await sms.send(number))) return;
       setVerifiedPhone(number); setFlow(intent); setCode(''); setResendAt(Date.now() + 30000); setScreen('otp');

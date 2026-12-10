@@ -571,6 +571,9 @@ const identityPasskeyLogin = async () => {
   } catch (error) { throw passkeyError(error); }
 };
 
+export const identityCheckRegistrationPhone = ({ phone, appId }) =>
+  requestIdentityApi('/api/identity/register-company', { phone, appId, checkPhoneOnly: true });
+
 export const identityRegisterCompany = async ({ companyName, ownerName, phone, password, appId, companySettings, smsToken }) => {
   const result = await requestIdentityApi('/api/identity/register-company', {
     companyName,

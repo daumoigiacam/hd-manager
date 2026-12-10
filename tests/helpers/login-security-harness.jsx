@@ -31,6 +31,14 @@ if (location.search.includes('security')) {
     if (password === 'correct123' && !proof) return { code: 'SMS_OTP_REQUIRED', phone };
     if (proof) { state.signedIn = !!proof; return { success: true }; }
     return { success: false, message: 'Số điện thoại hoặc mật khẩu không đúng.' };
+  }} onCheckRegistrationPhone={async () => {
+    const scenario = new URLSearchParams(location.search).get('registration');
+    state.registrationChecks = (state.registrationChecks || 0) + 1;
+    if (scenario === 'unavailable') throw new Error('Fixture connection failure');
+    if (scenario === 'duplicate' || state.registeredSinceFirstCheck) {
+      throw Object.assign(new Error('Fixture account exists'), { statusCode: 409, code: 'ACCOUNT_EXISTS' });
+    }
+    return { success: true, canSendOtp: true };
   }} onRegister={async (name, phone, password, ownerName, proof) => {
     state.register = { name, phone, ownerName, verified: !!proof };
     return { success: true, requiresSetup: true };

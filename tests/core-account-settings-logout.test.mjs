@@ -53,21 +53,27 @@ test('personal settings bypass company reads in subscription activation and read
 
 test('customer settings remain reachable before catalog and financial data finish loading',()=>{
  const customer=fs.readFileSync(new URL('../development/hd-manager/application/src/features/legacy/CustomerPortalView.jsx',import.meta.url),'utf8');
- const parsed=parse(customer,{sourceType:'module',plugins:['jsx']});const render=find(parsed,n=>n.type==='VariableDeclarator'&&n.id?.name==='renderContent').init;
+ const parsed=parse(customer,{sourceType:'module',plugins:['jsx']});
+ const section=name=>find(parsed,n=>n.type==='VariableDeclarator'&&n.id?.name===name).init;
+ const scope=name=>{const node=section(name);return 'return ('+customer.slice(node.start,node.end)+');';};
  let calls=0, selectedTab;
- const onLogout=()=>calls++;
- const setActiveTab=tab=>{selectedTab=tab;};
  const renderAccountSecurity=()=> 'account-security-fixture';
- const renderTab=activeTab=>compile('return ('+customer.slice(render.start,render.end)+');',{
-  activeTab,financialReady:false,setActiveTab,onLogout,renderAccountSecurity,
- })();
- const tree=renderTab('settings');
+ const renderAccount=compile(scope('renderAccount'),{
+  renderAccountSecurity,onLogout:()=>calls++,goPortal:tab=>{selectedTab=tab;},
+  PortalTitle:'header',PortalRow:'button',getInitials:()=> 'KH',customerName:'Khách thử',customerProfile:{},currentUser:{},
+  openCustomerProfileEditor:()=>{},financialValue:()=> '—',formatNumber:String,availableCustomerPoints:0,financialReady:false,
+  viewMoney:()=> '—',monthlySales:0,portalPreferences:{},
+  Star:'i',Receipt:'i',CalendarDays:'i',FileText:'i',UserCircle:'i',MapPin:'i',Bell:'i',Settings:'i',Gift:'i',
+  MessageCircle:'i',WalletCards:'i',
+ });
+ const renderTab=activeTab=>compile(scope('renderContent'),{activeTab,financialReady:false,renderAccount,renderAccountSecurity})();
+ const tree=renderTab('account');
  const logout=find(tree,n=>n.type==='button'&&n.props?.children==='Đăng xuất');
  assert.ok(logout);logout.props.onClick();assert.equal(calls,1);
- const security=find(tree,n=>n.type==='button'&&n.props?.children==='Bảo mật');
+ const security=find(tree,n=>n.type==='button'&&n.props?.title==='Bảo mật tài khoản');
  assert.ok(security);security.props.onClick();assert.equal(selectedTab,'security');
- assert.ok(find(renderTab('security'),n=>n.props?.children?.includes?.('account-security-fixture')));
- assert.match(customer,/\['home','settings','security'\]\.includes\(activeTab\)\|\|catalogState\.status==='ready'/);
+ assert.equal(renderTab('security'),'account-security-fixture');
+ assert.match(customer,/\['home','account','settings','security'\]\.includes\(activeTab\) \|\| catalogState\.status === 'ready'/);
  const missing=customer.slice(customer.indexOf('if (!customerProfile?.id)'),customer.indexOf('const groupedProducts'));
  assert.match(missing||customer,/<button onClick=\{onLogout\}[^>]*>Đăng xuất<\/button>/);
 });

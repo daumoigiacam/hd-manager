@@ -50,10 +50,18 @@ const buildPhoneVariants = (value = '') => {
   const canonical = normalizePhone(value);
   const stripped = digits.replace(/^0+/, '');
   const values = new Set([digits, canonical, stripped].filter(Boolean));
-  if (canonical.startsWith('0')) values.add(`84${canonical.slice(1)}`);
+  if (canonical.startsWith('0')) {
+    values.add(`84${canonical.slice(1)}`);
+    values.add(`+84${canonical.slice(1)}`);
+  }
   if (stripped) {
     values.add(`0${stripped}`);
     values.add(`84${stripped}`);
+  }
+  if (/^0[35789]\d{8}$/.test(canonical)) {
+    const groups = [canonical.slice(0, 4), canonical.slice(4, 7), canonical.slice(7)];
+    for (const separator of [' ', '.', '-']) values.add(groups.join(separator));
+    values.add('+84 ' + [groups[0].slice(1), ...groups.slice(1)].join(' '));
   }
   return [...values].slice(0, 10);
 };
@@ -194,13 +202,13 @@ const findPublicDocumentsByField = async (db, appId, collectionName, field, valu
 
 const identityIdForPublicAccount = (accountType, publicId) => `${accountType}_${safeIdPart(publicId)}`;
 
-const getPublicAccountFromIdentifier = async ({ db, appId, identifier }) => {
+const getPublicAccountFromIdentifier = async ({ db, appId, identifier, includeBlocked = false }) => {
   const raw = `${identifier || ''}`.trim();
   const isPhone = isPhoneIdentifier(raw);
   const values = isPhone ? buildPhoneVariants(raw) : [raw, normalizeUsername(raw)].filter(Boolean);
   const field = isPhone ? 'phone' : 'username';
   const employees = await findPublicDocumentsByField(db, appId, 'employees', field, values);
-  const employee = employees.find(({ data }) => !data?.isArchived && `${data?.status || 'active'}` !== 'blocked');
+  const employee = employees.find(({ data }) => !data?.isArchived && (includeBlocked || data?.status !== 'blocked'));
   if (employee) {
     return {
       accountType: 'employee',
@@ -219,7 +227,7 @@ const getPublicAccountFromIdentifier = async ({ db, appId, identifier }) => {
   }
 
   const accounts = await findPublicDocumentsByField(db, appId, 'customer_accounts', field, values);
-  const customerAccount = accounts.find(({ data }) => !data?.isArchived && `${data?.status || 'active'}` !== 'blocked');
+  const customerAccount = accounts.find(({ data }) => !data?.isArchived && (includeBlocked || data?.status !== 'blocked'));
   if (customerAccount) {
     const customerId = customerAccount.data.customerId || customerAccount.data.customer_id || '';
     const customerRef = customerId ? db.doc(publicPath(appId, 'customers', customerId)) : null;
@@ -501,6 +509,38 @@ const createIdentityCenter = ({ db, admin, getAppId }) => {
     }
   };
 
+  const getRegistrationPhoneReservation = (appId, phone) =>
+    db.collection('identity_unique_keys').doc(hashOpaqueSecret(`${appId}|phone|${phone}`));
+
+  const registeredPhoneError = () => Object.assign(new Error('Số điện thoại này đã có tài khoản.'), {
+    statusCode: 409,
+    code: 'ACCOUNT_EXISTS',
+  });
+
+  const assertRegistrationPhoneAvailable = async (phone, appId, reservationRef) => {
+    const phoneVariants = buildPhoneVariants(phone);
+    const identities = db.collection(IDENTITY_ACCOUNT_COLLECTION);
+    const [reservation, normalizedMatches, phoneMatches, legacyAccount] = await Promise.all([
+      reservationRef.get(),
+      identities.where('phoneNormalized', 'in', phoneVariants).limit(1).get(),
+      identities.where('phone', 'in', phoneVariants).limit(1).get(),
+      getPublicAccountFromIdentifier({ db, appId, identifier: phone, includeBlocked: true }),
+    ]);
+    if (reservation.exists || !normalizedMatches.empty || !phoneMatches.empty || legacyAccount) {
+      throw registeredPhoneError();
+    }
+  };
+
+  const checkRegistrationPhone = async ({ phone, appId }) => {
+    const smsPhone = normalizeVietnamSmsPhone(phone);
+    if (!smsPhone) throw Object.assign(new Error('Nhập số điện thoại di động Việt Nam hợp lệ.'), { statusCode: 400 });
+    const normalizedPhone = normalizePhone(smsPhone);
+    const resolvedAppId = getAppId(appId);
+    await assertRegistrationPhoneAvailable(normalizedPhone, resolvedAppId,
+      getRegistrationPhoneReservation(resolvedAppId, normalizedPhone));
+    return { success: true, canSendOtp: true };
+  };
+
   const registerCompany = async ({ companyName, ownerName, phone, password, device, appId, companySettings = {}, smsToken }) => {
     const normalizedName = `${companyName || ''}`.trim().replace(/\s+/g, ' ');
     const normalizedPhone = normalizePhone(phone);
@@ -514,13 +554,8 @@ const createIdentityCenter = ({ db, admin, getAppId }) => {
     }
     if (passwordError) return { success: false, statusCode: 400, message: passwordError };
 
-    const [existingIdentity, existingPublicAccount] = await Promise.all([
-      findIdentity(normalizedPhone),
-      getPublicAccountFromIdentifier({ db, appId: resolvedAppId, identifier: normalizedPhone })
-    ]);
-    if (existingIdentity || existingPublicAccount) {
-      return { success: false, statusCode: 409, message: 'So dien thoai nay da duoc dang ky.' };
-    }
+    const phoneReservationRef = getRegistrationPhoneReservation(resolvedAppId, normalizedPhone);
+    await assertRegistrationPhoneAvailable(normalizedPhone, resolvedAppId, phoneReservationRef);
 
     const smsVerifiedPhone = await consumeFirebasePhoneProof({
       admin, db, token: smsToken, phone: normalizedPhone, purpose: 'register',
@@ -529,8 +564,6 @@ const createIdentityCenter = ({ db, admin, getAppId }) => {
     const companyId = `comp_${safeIdPart(crypto.randomUUID())}`;
     const employeeId = `emp_${safeIdPart(crypto.randomUUID())}`;
     const identityId = identityIdForPublicAccount('employee', employeeId);
-    const phoneReservationId = hashOpaqueSecret(`${resolvedAppId}|phone|${normalizedPhone}`);
-    const phoneReservationRef = db.collection('identity_unique_keys').doc(phoneReservationId);
     const companyRef = db.doc(publicPath(resolvedAppId, 'companies', companyId));
     const employeeRef = db.doc(publicPath(resolvedAppId, 'employees', employeeId));
     const identityRef = getIdentityRef(identityId);
@@ -604,13 +637,11 @@ const createIdentityCenter = ({ db, admin, getAppId }) => {
 
     await db.runTransaction(async transaction => {
       const reservationSnapshot = await transaction.get(phoneReservationRef);
-      if (reservationSnapshot.exists) {
-        throw Object.assign(new Error('So dien thoai nay da duoc dang ky.'), { statusCode: 409 });
-      }
+      if (reservationSnapshot.exists) throw registeredPhoneError();
       transaction.create(phoneReservationRef, {
         type: 'phone',
         appId: resolvedAppId,
-        normalizedValueHash: phoneReservationId,
+        normalizedValueHash: phoneReservationRef.id,
         identityId,
         companyId,
         createdAt: now
@@ -1658,6 +1689,7 @@ const createIdentityCenter = ({ db, admin, getAppId }) => {
   };
 
   return {
+    checkRegistrationPhone,
     registerCompany,
     passkey,
     login,
