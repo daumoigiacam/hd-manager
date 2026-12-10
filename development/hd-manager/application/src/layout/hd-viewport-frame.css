@@ -162,6 +162,7 @@ body .hd-service-workspace .sc-nav button:first-child {
 @media (max-width: 767px) {
   body .mobile-app-shell.hd-app-shell[data-hd-instant-shell][data-active-tab] > nav.hd-app-navigation {
     flex: 0 0 var(--hd-frame-footer-height);
+    margin-block-start: auto;
     block-size: var(--hd-frame-footer-height) !important;
     min-block-size: var(--hd-frame-footer-height) !important;
     padding: 0 var(--hd-safe-right, 0px) var(--hd-safe-bottom) var(--hd-safe-left, 0px) !important;
@@ -189,6 +190,7 @@ body .hd-service-workspace .sc-nav button:first-child {
 
   body .mobile-app-shell.hd-app-shell[data-hd-instant-shell][data-active-tab] > main.hd-app-content:not(
     [data-hd-module="role_permissions"], [data-hd-module="billing"]) {
+    max-block-size: none !important;
     padding-block-end: var(--hd-content-end-gap) !important;
     scroll-padding-block-end: var(--hd-content-end-gap);
   }
