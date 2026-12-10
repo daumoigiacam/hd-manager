@@ -69,7 +69,7 @@ for (const account of [...roleDomain.ROLE_PERMISSION_DEPARTMENTS.map(role => rol
     f.props.employee = account === 'missing-profile' ? null : {id: account};
     f.render();
     const buttons = nodes(f.tree, node => node.type === 'button').map(text);
-    assert.deepEqual(buttons, f.props.currentUser ? ['Bảo mật tài khoảnMật khẩu, PIN và thiết bị tin cậy', 'Đăng xuất'] : ['Đăng xuất']);
+    assert.deepEqual(buttons, f.props.currentUser ? ['Bảo mật tài khoảnMật khẩu, PIN, thiết bị', 'Đăng xuất'] : ['Đăng xuất']);
     f.open('Đăng xuất');
     assert.equal(f.logouts, 1);
     assert.deepEqual(f.calls, [], 'Logging out must not write company settings');
@@ -106,7 +106,7 @@ test('actual settings rejects invalid money/day values without writing or silent
 test('legacy view-settings flag cannot grant configuration, payroll limit, bank, backup or reset panels', () => {
   const f = fixture(); for (const key of Object.keys(f.props).filter(key => key.startsWith('can'))) f.props[key] = false;
   f.render(); const labels = nodes(f.tree, n => n.type === 'button').map(text);
-  assert.deepEqual(labels, ['Bảo mật tài khoảnMật khẩu, PIN và thiết bị tin cậy', 'Đăng xuất']);
+  assert.deepEqual(labels, ['Bảo mật tài khoảnMật khẩu, PIN, thiết bị', 'Đăng xuất']);
   nodes(f.tree, n => n.type === 'button').at(-1).props.onClick();
   assert.equal(f.logouts, 1);
 });

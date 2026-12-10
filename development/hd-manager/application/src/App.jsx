@@ -1,4 +1,6 @@
 import CustomerDirectoryTabs from './features/customers/CustomerDirectoryTabs.jsx';
+import './features/settings/settings-reference.css';
+import { ArrowDown as BankIncoming } from 'lucide-react';
 import { SlidersHorizontal, Upload } from 'lucide-react';
 import {deliverShareFiles} from './utils/shareDelivery.js';
 import { drawRoundedRect, wrapCanvasText } from './utils/canvasDrawing.js';
@@ -22919,7 +22921,8 @@ function MainAppView({
   const [showEmployeeSettings, setShowEmployeeSettings] = useState(false);
   const [employeeFilterOpen, setEmployeeFilterOpen] = useState(false);
   const [bankHeaderMenuOpen, setBankHeaderMenuOpen] = useState(false);
-  useEffect(() => { setBankHeaderMenuOpen(false); }, [activeTab]);
+  const [bankHeaderFilterOpen, setBankHeaderFilterOpen] = useState(false);
+  useEffect(() => { setBankHeaderMenuOpen(false); setBankHeaderFilterOpen(false); }, [activeTab]);
   const [customerDetailTitle, setCustomerDetailTitle] = useState(null);
   const [customerManagementSlot, setCustomerManagementSlot] = useState(null);
   const [customerContactSlot, setCustomerContactSlot] = useState(null);
@@ -24212,6 +24215,31 @@ function MainAppView({
 
   const renderHeader = () => {
     if (activeTab === 'home' || activeTab === 'messages' || activeTab === 'executive_dashboard') return null;
+    if (activeTab === 'settings' || activeTab === 'bank_payments') {
+      const isBank = activeTab === 'bank_payments';
+      return <HDHeader className="hd-app-header settings-ref-header shrink-0">
+        <div className="settings-ref-header-row">
+          <button type="button" onClick={handleGoBack} aria-label="Quay lại" className="settings-ref-icon-button"><ChevronLeft size={19} /></button>
+          <h1>{activeTab === 'bank_payments' ? 'Giao dịch' : settingsHeaderTitle}</h1>
+          {isBank && <>
+            <button type="button" aria-label="Lọc giao dịch" aria-expanded={bankHeaderFilterOpen} aria-controls="settings-bank-filter"
+              className="settings-ref-icon-button" onClick={() => { setBankHeaderMenuOpen(false); setBankHeaderFilterOpen(value => !value); }}><Filter size={18} /></button>
+            <div className="relative ml-2">
+              <button type="button" aria-label="Cài đặt TT giao dịch" aria-expanded={bankHeaderMenuOpen} aria-controls="bank-settings-menu"
+                className="settings-ref-icon-button" onClick={() => { setBankHeaderFilterOpen(false); setBankHeaderMenuOpen(value => !value); }}><Settings size={18} /></button>
+              {bankHeaderMenuOpen && <div id="bank-settings-menu" className="absolute right-0 top-full z-50 mt-2 w-48 rounded-2xl border border-gray-200 bg-white p-2 text-gray-800 shadow-lg"
+                onKeyDown={event => { if (event.key === 'Escape') setBankHeaderMenuOpen(false); }}>
+                <button type="button" onClick={() => { setBankHeaderMenuOpen(false); window.dispatchEvent(new Event('hd-bank-customer-accounts')); }}
+                  className="flex w-full items-center gap-2 rounded-lg px-3 py-3 text-left text-sm font-bold hover:bg-gray-50"><Users size={18} />TK Khách hàng</button>
+              </div>}
+            </div>
+          </>}
+          {!isBank && settingsHeaderTitle === 'Cài đặt' && renderNotificationBell('settings-ref-icon-button settings-ref-bell')}
+          {!isBank && settingsHeaderTitle === 'Bảo mật tài khoản' && <button type="button" className="settings-ref-icon-button"
+            aria-label="Lịch sử bảo mật" onClick={() => window.dispatchEvent(new Event('hd-settings-security-audit'))}><Bell size={19} /></button>}
+        </div>
+      </HDHeader>;
+    }
     const headerPersonName = employee?.name || employee?.fullName || currentUser?.name || currentCompany?.name || 'HD';
     const headerInitials = headerPersonName
       .split(/\s+/)
@@ -24468,7 +24496,6 @@ function MainAppView({
                activeTab === 'pricing' ? 'Giá cả' :
                activeTab === 'price_quotes' ? 'Báo giá' :
                activeTab === 'debt' ? 'Sổ nợ' :
-               activeTab === 'bank_payments' ? 'TT giao dịch' :
                activeTab === 'finance' ? 'Tổng kết ngày' :
                activeTab === 'company_attendance' ? 'Chấm công' : 
                activeTab === 'payroll' ? 'Bảng lương' : 
@@ -24542,12 +24569,7 @@ function MainAppView({
             </div>
           ) : !hideHeaderSearchFilter ? (
             <div className="hd-header-actions flex items-center gap-3">
-              {activeTab === 'bank_payments' ? <div className="relative">
-                <button type="button" aria-label="Cài đặt TT giao dịch" title="Cài đặt TT giao dịch" aria-expanded={bankHeaderMenuOpen} aria-controls="bank-settings-menu" onClick={() => setBankHeaderMenuOpen(value => !value)} className="flex h-10 w-10 items-center justify-center"><Settings size={20} /></button>
-                {bankHeaderMenuOpen && <div id="bank-settings-menu" className="absolute right-0 top-full z-50 mt-2 w-48 rounded-lg border border-gray-200 bg-white p-2 text-gray-800 shadow-lg" onKeyDown={event => { if (event.key === 'Escape') setBankHeaderMenuOpen(false); }}>
-                  <button type="button" onClick={() => { setBankHeaderMenuOpen(false); window.dispatchEvent(new Event('hd-bank-customer-accounts')); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-3 text-left text-sm font-bold hover:bg-gray-50"><Users size={18} />TK Khách hàng</button>
-                </div>}
-              </div> : activeTab === 'employees' ? renderEmployeeSettingsButton() : renderNotificationBell()}
+              {activeTab === 'employees' ? renderEmployeeSettingsButton() : renderNotificationBell()}
               {activeTab === 'company_attendance' ? <button type="button" aria-label="Tìm nhân sự chấm công" onClick={() => window.dispatchEvent(new CustomEvent('hd-attendance-toolbar', { detail: 'search' }))} className="flex h-10 w-10 items-center justify-center"><Search size={20} /></button> : null}
               {activeTab === 'company_attendance' ? <button type="button" aria-label="Lọc chấm công theo bộ phận" onClick={() => window.dispatchEvent(new CustomEvent('hd-attendance-toolbar', { detail: 'filter' }))} className="flex h-10 w-10 items-center justify-center"><Filter size={20} /></button> : activeTab === 'employees' ? <button type="button" aria-label="Lọc nhân sự theo bộ phận" aria-expanded={employeeFilterOpen} onClick={() => setEmployeeFilterOpen(value => !value)} className="flex h-10 w-10 items-center justify-center"><Filter size={20} /></button> : <Filter size={20} />}
               {renderHeaderIdentityActions()}
@@ -24667,7 +24689,7 @@ function MainAppView({
       case 'executive_dashboard': return renderExecutiveDashboard();
       case 'profile': return <ProfileView employee={employee} currentUser={currentUser} currentCompany={currentCompany} isCompanyAccount={isCompanyAccount} isAccounting={canRoleAction('settings', 'edit_company_profile')} onEditEmployee={onEditEmployee} onUpdateCompanySettings={onUpdateCompanySettings} onGetIdentityToken={onGetIdentityToken} onLogout={onLogout} />;
       case 'messages': return <MessageCenterView key={currentReadOwnerKey} readIdentity={currentReadOwnerKey} onPrimaryReady={onMessagePrimaryReady} primarySourcesReady={areHomeSourcesCommitted({tenantId:currentUser?.companyId,state:serverConfirmedCollectionState,collections:MESSAGE_PRIMARY_COLLECTIONS})} backgroundSourcesReady={areHomeSourcesCommitted({tenantId:currentUser?.companyId,state:serverConfirmedCollectionState,collections:getMessageWorkspaceReadCollections('',true)})} onAttachmentSourceDemandChange={onMessageAttachmentDemandChange} attachmentSourcesReady={Object.fromEntries(['order','order_request','report'].map(action=>[action,areHomeSourcesCommitted({tenantId:currentUser?.companyId,state:serverConfirmedCollectionState,collections:getMessageAttachmentReadCollections(action)})]))} employee={employee} currentCompany={currentCompany} employees={employees} customers={customers} orders={orders} orderRequests={orderRequests} payments={officialPayments} expenses={officialExpenses} products={products} messages={messages} notificationItems={notificationItems} zaloInboxMessages={zaloInboxMessages} aiReplyRules={aiReplyRules} onAddMessage={onAddMessage} onOpenNotification={handleNotificationClick} onGoBack={handleGoBack} onUpdateCompanySettings={onUpdateCompanySettings} onProcessZaloInboxMessage={onProcessZaloInboxMessage} onSendAiZaloReply={onSendAiZaloReply} onIgnoreZaloInboxMessage={onIgnoreZaloInboxMessage} onMarkNeedHumanZaloInboxMessage={onMarkNeedHumanZaloInboxMessage} onToggleCustomerAiReply={onToggleCustomerAiReply} onSaveAiReplyRule={onSaveAiReplyRule} onArchiveAiReplyRule={onArchiveAiReplyRule} canViewSupportMessages={canRoleAction('messages', 'view_support_messages')} canSendSupportMessages={canRoleAction('messages', 'send_support_messages')} canViewInternalMessages={canRoleAction('messages', 'view_internal_messages')} canSendInternalMessages={canRoleAction('messages', 'send_internal_messages')} canViewOwnNotifications={canRoleAction('messages', 'view_own_notifications')} canViewAllNotifications={canRoleAction('messages', 'view_all_notifications')} canViewZaloAiInbox={false} canSendImageAttachment={canRoleAction('messages', 'send_image_attachment')} canSendContactAttachment={canRoleAction('messages', 'send_contact_attachment')} canSendLocationAttachment={canRoleAction('messages', 'send_location_attachment')} canSendBankQrAttachment={canRoleAction('messages', 'send_bank_qr_attachment')} canSendOrderAttachment={canRoleAction('messages', 'send_order_attachment')} canSendOrderRequestAttachment={canRoleAction('messages', 'send_order_request_attachment')} canSendReportAttachment={canRoleAction('messages', 'send_report_attachment')} canCallFromMessage={canRoleAction('messages', 'call_from_message')} />;
-      case 'settings': return <SettingsView key={currentReadOwnerKey} readIdentity={currentReadOwnerKey} canManageQuickActionDefaults={canRoleAction('settings', 'manage_quick_action_defaults')} canManageEmployeeReviewSettings={canRoleAction('settings', 'manage_employee_review_settings')} currentUser={currentUser} onGetIdentityToken={onGetIdentityToken} onLogout={onLogout} isAccounting={canRoleAction('settings', 'view_settings')} employee={employee} currentCompany={currentCompany} customers={customers} products={products} onUpdateCompanySettings={onUpdateCompanySettings} onResetCompanyDemoData={onResetCompanyDemoData} onCreateCompanyBackup={onCreateCompanyBackup} onRestoreCompanyBackup={onRestoreCompanyBackup} orders={orders} payments={payments} zaloSendQueue={zaloSendQueue} zaloCampaigns={zaloCampaigns} zaloCampaignQueue={zaloCampaignQueue} zaloInboxMessages={zaloInboxMessages} zaloInboxBridgeLogs={zaloInboxBridgeLogs} zaloOrderRequests={zaloOrderRequests} aiReplyRules={aiReplyRules} onCreateZaloCampaign={onCreateZaloCampaign} onCancelZaloCampaign={onCancelZaloCampaign} onRetryZaloCampaignQueueItem={onRetryZaloCampaignQueueItem} onProcessZaloInboxMessage={onProcessZaloInboxMessage} onSendAiZaloReply={onSendAiZaloReply} onIgnoreZaloInboxMessage={onIgnoreZaloInboxMessage} onMarkNeedHumanZaloInboxMessage={onMarkNeedHumanZaloInboxMessage} onToggleCustomerAiReply={onToggleCustomerAiReply} onSaveAiReplyRule={onSaveAiReplyRule} onArchiveAiReplyRule={onArchiveAiReplyRule} onUpdateZaloOrderRequest={onUpdateZaloOrderRequest} onConvertZaloOrderRequest={onConvertZaloOrderRequest} setActiveTab={setActiveTab} canViewBankPayments={tabPermissions.bank_payments} canEditCompanyProfile={canRoleAction('settings', 'edit_company_profile')} canManageBankAccounts={canRoleAction('settings', 'manage_bank_accounts')} canManagePaymentQr={canRoleAction('settings', 'manage_payment_qr')} canManageLoyaltySettings={canRoleAction('settings', 'manage_loyalty_settings')} canManageCustomerCareSettings={canRoleAction('settings', 'manage_customer_care_reminders')} canManageAttendanceWifi={canRoleAction('settings', 'manage_attendance_wifi')} canManageWarehouseSettings={canRoleAction('settings', 'manage_warehouse_dispatch_settings')} canConfigureSalaryAdvanceLimit={canRoleAction('payroll', 'configure_salary_advance_limit')} canBackupData={canRoleAction('settings', 'backup_data') || canRoleAction('settings', 'backup_restore_data')} canRestoreData={canRoleAction('settings', 'restore_data') || canRoleAction('settings', 'backup_restore_data')} canResetCompanyData={canRoleAction('settings', 'reset_company_data')} />;
+      case 'settings': return <SettingsView showOwnSecurityHeader={false} isCompanyAccount={isCompanyAccount} key={currentReadOwnerKey} readIdentity={currentReadOwnerKey} canManageQuickActionDefaults={canRoleAction('settings', 'manage_quick_action_defaults')} canManageEmployeeReviewSettings={canRoleAction('settings', 'manage_employee_review_settings')} currentUser={currentUser} onGetIdentityToken={onGetIdentityToken} onLogout={onLogout} isAccounting={canRoleAction('settings', 'view_settings')} employee={employee} currentCompany={currentCompany} customers={customers} products={products} onUpdateCompanySettings={onUpdateCompanySettings} onResetCompanyDemoData={onResetCompanyDemoData} onCreateCompanyBackup={onCreateCompanyBackup} onRestoreCompanyBackup={onRestoreCompanyBackup} orders={orders} payments={payments} zaloSendQueue={zaloSendQueue} zaloCampaigns={zaloCampaigns} zaloCampaignQueue={zaloCampaignQueue} zaloInboxMessages={zaloInboxMessages} zaloInboxBridgeLogs={zaloInboxBridgeLogs} zaloOrderRequests={zaloOrderRequests} aiReplyRules={aiReplyRules} onCreateZaloCampaign={onCreateZaloCampaign} onCancelZaloCampaign={onCancelZaloCampaign} onRetryZaloCampaignQueueItem={onRetryZaloCampaignQueueItem} onProcessZaloInboxMessage={onProcessZaloInboxMessage} onSendAiZaloReply={onSendAiZaloReply} onIgnoreZaloInboxMessage={onIgnoreZaloInboxMessage} onMarkNeedHumanZaloInboxMessage={onMarkNeedHumanZaloInboxMessage} onToggleCustomerAiReply={onToggleCustomerAiReply} onSaveAiReplyRule={onSaveAiReplyRule} onArchiveAiReplyRule={onArchiveAiReplyRule} onUpdateZaloOrderRequest={onUpdateZaloOrderRequest} onConvertZaloOrderRequest={onConvertZaloOrderRequest} setActiveTab={setActiveTab} canViewBankPayments={tabPermissions.bank_payments} canEditCompanyProfile={canRoleAction('settings', 'edit_company_profile')} canManageBankAccounts={canRoleAction('settings', 'manage_bank_accounts')} canManagePaymentQr={canRoleAction('settings', 'manage_payment_qr')} canManageLoyaltySettings={canRoleAction('settings', 'manage_loyalty_settings')} canManageCustomerCareSettings={canRoleAction('settings', 'manage_customer_care_reminders')} canManageAttendanceWifi={canRoleAction('settings', 'manage_attendance_wifi')} canManageWarehouseSettings={canRoleAction('settings', 'manage_warehouse_dispatch_settings')} canConfigureSalaryAdvanceLimit={canRoleAction('payroll', 'configure_salary_advance_limit')} canBackupData={canRoleAction('settings', 'backup_data') || canRoleAction('settings', 'backup_restore_data')} canRestoreData={canRoleAction('settings', 'restore_data') || canRoleAction('settings', 'backup_restore_data')} canResetCompanyData={canRoleAction('settings', 'reset_company_data')} />;
       case 'role_permissions': return <RolePermissionView key={currentReadOwnerKey} readIdentity={currentReadOwnerKey} isSuperAdmin={canRoleAction('role_permissions', 'manage_role_permissions')} canViewRolePermissions={canRoleAction('role_permissions', 'view_role_permissions')} canManageRolePermissions={canRoleAction('role_permissions', 'manage_role_permissions')} canManageEmployeePermissionOverride={canRoleAction('role_permissions', 'manage_employee_permission_override')} currentCompany={currentCompany} employees={employees} onUpdateCompanySettings={onUpdateCompanySettings} />;
       case 'billing': return <BillingView company={currentCompany} />;
       case 'company_attendance':
@@ -24823,7 +24845,7 @@ case 'asset_management': return <AssetManagementView readIdentity={currentReadOw
             note: OnboardingHintService.bankNeedsSetup
           });
         }
-        return <BankPaymentCenterView onPrimaryReady={onBankPrimaryReady} transactionDataAvailable={hasRetainedModuleSources({tenantId:currentUser?.companyId,ownerKey:currentReadOwnerKey,state:serverConfirmedCollectionState,collections:BANK_PRIMARY_COLLECTIONS})} paymentDataAvailable={hasRetainedModuleSources({tenantId:currentUser?.companyId,ownerKey:currentReadOwnerKey,state:serverConfirmedCollectionState,collections:['customers','orders','payments']})} accountDataAvailable={hasRetainedModuleSources({tenantId:currentUser?.companyId,ownerKey:currentReadOwnerKey,state:serverConfirmedCollectionState,collections:['customers','bankAccounts']})} sourceFresh={areHomeSourcesCommitted({tenantId:currentUser?.companyId,state:serverConfirmedCollectionState,collections:FOREGROUND_REALTIME_COLLECTIONS_BY_TAB.bank_payments})} currentCompany={currentCompany} customers={customers} orders={orders} payments={payments} bankAccounts={bankAccounts} bankTransactions={bankTransactions} />;
+        return <BankPaymentCenterView filterOpen={bankHeaderFilterOpen} onPrimaryReady={onBankPrimaryReady} transactionDataAvailable={hasRetainedModuleSources({tenantId:currentUser?.companyId,ownerKey:currentReadOwnerKey,state:serverConfirmedCollectionState,collections:BANK_PRIMARY_COLLECTIONS})} paymentDataAvailable={hasRetainedModuleSources({tenantId:currentUser?.companyId,ownerKey:currentReadOwnerKey,state:serverConfirmedCollectionState,collections:['customers','orders','payments']})} accountDataAvailable={hasRetainedModuleSources({tenantId:currentUser?.companyId,ownerKey:currentReadOwnerKey,state:serverConfirmedCollectionState,collections:['customers','bankAccounts']})} sourceFresh={areHomeSourcesCommitted({tenantId:currentUser?.companyId,state:serverConfirmedCollectionState,collections:FOREGROUND_REALTIME_COLLECTIONS_BY_TAB.bank_payments})} currentCompany={currentCompany} customers={customers} orders={orders} payments={payments} bankAccounts={bankAccounts} bankTransactions={bankTransactions} />;
       case 'finance': return <FinanceView isAccounting={isAccounting} isDriver={isDriver} employee={employee} expenses={expenses} payments={payments} orders={orders} assets={assets} deliveryReports={deliveryReports} onAddExpense={(data) => onAddExpense(employee.id, data)} onEditExpense={onEditExpense} onAddPayment={onAddPayment} onEditPayment={onEditPayment} onToggleArchiveExpense={onToggleArchiveExpense} onToggleArchivePayment={onToggleArchivePayment} onDeleteExpense={onDeleteExpense} onDeletePayment={onDeletePayment} employees={employees} customers={customers} canViewAllTransactions={isOwnerAccount || hasCompanyRolePermissionAction({ company: currentCompany, employee, currentUser }, 'finance', 'view_all_cashflow')} canEditTransactions={isOwnerAccount || hasCompanyRolePermissionAction({ company: currentCompany, employee, currentUser }, 'finance', 'edit_cashflow')} canEditIncomeVoucher={isOwnerAccount || hasCompanyRolePermissionAction({ company: currentCompany, employee, currentUser }, 'finance', 'edit_income_voucher')} canEditExpenseVoucher={isOwnerAccount || hasCompanyRolePermissionAction({ company: currentCompany, employee, currentUser }, 'finance', 'edit_expense_voucher')} canDeleteTransactions={isOwnerAccount || hasCompanyRolePermissionAction({ company: currentCompany, employee, currentUser }, 'finance', 'delete_cashflow')} canDeleteIncomeVoucher={isOwnerAccount || hasCompanyRolePermissionAction({ company: currentCompany, employee, currentUser }, 'finance', 'delete_income_voucher')} canDeleteExpenseVoucher={isOwnerAccount || hasCompanyRolePermissionAction({ company: currentCompany, employee, currentUser }, 'finance', 'delete_expense_voucher')} canCreateIncome={isOwnerAccount || hasCompanyRolePermissionAction({ company: currentCompany, employee, currentUser }, 'finance', 'create_income')} canCreateExpense={isOwnerAccount || hasCompanyRolePermissionAction({ company: currentCompany, employee, currentUser }, 'finance', 'create_expense')} canApproveCashflow={isOwnerAccount || hasCompanyRolePermissionAction({ company: currentCompany, employee, currentUser }, 'finance', 'approve_driver_cashflow')} searchKeyword={financeSearchKeyword} setSearchKeyword={setFinanceSearchKeyword} showSearchBox={financeSearchOpen} setShowSearchBox={setFinanceSearchOpen} showFilterPanel={financeFilterOpen} setShowFilterPanel={setFinanceFilterOpen} searchFocusDate={financeSearchFocusDate} onSearchFocusHandled={() => setFinanceSearchFocusDate('')} quickActionIntent={activeTab === 'finance' ? quickActionIntent : null} onQuickActionHandled={handleQuickActionHandled} />;
       case 'payroll':
         if (!hasWorkflowEmployeeData) {
@@ -25189,7 +25211,7 @@ case 'asset_management': return <AssetManagementView readIdentity={currentReadOw
   };
 
   return (
-  <AppShell ref={appShellRef} onPointerDownCapture={handleWorkspacePointerIntent} onKeyDownCapture={handleWorkspaceKeyboardIntent} data-hd-instant-shell="staff" data-warehouse-dispatch={useDispatchReferenceHeader || undefined} data-order-workspace={activeTab === 'orders' || undefined} data-customer-profile-view={activeTab === 'customers' && Boolean(customerDetailTitle) || undefined} data-customer-directory-view={activeTab === 'customers' && !customerDetailTitle || undefined} data-active-tab={activeTab} data-mobile-template={MOBILE_TEMPLATE_TABS.has(activeTab) || undefined} className={`mobile-app-shell hd-app-shell hd-shell--staff flex h-screen w-full flex-col overflow-hidden ${isSidebarCollapsed ? 'hd-navigation-collapsed' : ''}`}>
+  <AppShell ref={appShellRef} onPointerDownCapture={handleWorkspacePointerIntent} onKeyDownCapture={handleWorkspaceKeyboardIntent} data-hd-instant-shell="staff" data-warehouse-dispatch={useDispatchReferenceHeader || undefined} data-order-workspace={activeTab === 'orders' || undefined} data-customer-profile-view={activeTab === 'customers' && Boolean(customerDetailTitle) || undefined} data-customer-directory-view={activeTab === 'customers' && !customerDetailTitle || undefined} data-active-tab={activeTab} data-mobile-template={activeTab !== 'settings' && MOBILE_TEMPLATE_TABS.has(activeTab) || undefined} className={`mobile-app-shell hd-app-shell hd-shell--staff flex h-screen w-full flex-col overflow-hidden ${isSidebarCollapsed ? 'hd-navigation-collapsed' : ''}`}>
       <ZaloDispatcherRuntime
         currentCompany={currentCompany}
         customers={customers}
@@ -25446,9 +25468,9 @@ case 'asset_management': return <AssetManagementView readIdentity={currentReadOw
       )}
 
       <HDNavigation className="hd-app-navigation absolute bottom-0 left-0 right-0 bg-white border-t border-gray-100 z-40 pb-safe shadow-[0_-4px_10px_rgba(0,0,0,0.03)]">
-        <InstantHomeNavigation className="mobile-footer-nav" active={activeTab==='executive_dashboard'?'reports':activeTab} onNavigate={setActiveTab} onSettings={()=>setActiveTab('settings')} onReport={tabPermissions.executive_dashboard?()=>{onHomeReportRequested?.();setActiveTab('executive_dashboard');}:undefined} createLabel={activeTab === 'orders' ? 'Tạo đơn' : undefined}
+        <InstantHomeNavigation className="mobile-footer-nav" variant={activeTab==='settings'||activeTab==='bank_payments'?'settings':undefined} active={activeTab==='executive_dashboard'?'reports':activeTab==='bank_payments'?'settings':activeTab} onNavigate={setActiveTab} onSettings={()=>setActiveTab('settings')} onReport={tabPermissions.executive_dashboard?()=>{onHomeReportRequested?.();setActiveTab('executive_dashboard');}:undefined} createLabel={activeTab === 'orders' ? 'Tạo đơn' : undefined}
           onQuickCreate={activeTab === 'orders' && canQuickCreateOrder ? () => handleQuickActionSelect(quickActionItems.find(item => item.id === 'quick_create_order')) : undefined}
-          quickActions={activeTab === 'orders' || activeTab === 'debt' || useDispatchReferenceHeader ? [] : showFloatingQuickActionButton ? quickActionItems : mobileContextualQuickActionItems} onQuickAction={handleQuickActionSelect}/>
+          quickActions={activeTab === 'orders' || activeTab === 'debt' || activeTab === 'settings' || activeTab === 'bank_payments' || useDispatchReferenceHeader ? [] : showFloatingQuickActionButton ? quickActionItems : mobileContextualQuickActionItems} onQuickAction={handleQuickActionSelect}/>
         <DesktopSidebarGroups
           footerUsageKey={footerUsageKey} activeTab={activeTab} setActiveTab={setActiveTab}
           isAccounting={isAccounting} isDriver={isDriver} isOwnerAccount={isOwnerAccount}
@@ -33852,6 +33874,7 @@ function AssetManagementView({
 }
 
 function BankPaymentCenterView({
+  filterOpen = false,
   onPrimaryReady,
   transactionDataAvailable=false,
   paymentDataAvailable=false,
@@ -33878,6 +33901,7 @@ function BankPaymentCenterView({
   const safeBankAccounts = useMemo(() => (Array.isArray(bankAccounts) ? bankAccounts.filter(Boolean) : []), [bankAccounts]);
   const safeBankTransactions = useMemo(() => (Array.isArray(bankTransactions) ? bankTransactions.filter(Boolean) : []), [bankTransactions]);
   const [bankSettingsView, setBankSettingsView] = useState(null);
+  const [transactionFilter, setTransactionFilter] = useState('');
   useEffect(()=>{if(transactionDataAvailable)onPrimaryReady?.();},[transactionDataAvailable,onPrimaryReady]);
   useEffect(() => {
     const openCustomers = () => setBankSettingsView('customers');
@@ -33902,13 +33926,12 @@ function BankPaymentCenterView({
     safeBankAccounts.filter(account => !account.isArchived)
   ), [safeBankAccounts]);
 
-  const sortedTransactions = useMemo(() => (
+  const completeTransactions = useMemo(() => (
     sortBankTransactionsByTransactionDate(
       safeBankTransactions.filter(transaction => !transaction.isArchived)
     )
   ), [safeBankTransactions]);
 
-  const bankTransactionPage = usePagedList(sortedTransactions, JSON.stringify([currentCompany?.id, todayKey]));
   const bankPaymentRows = useMemo(() => (
     [...safePayments]
       .filter(payment => {
@@ -33942,6 +33965,11 @@ function BankPaymentCenterView({
     return { label: 'Chờ đối soát', className: 'bg-amber-50 text-amber-700 border-amber-100' };
   };
 
+  const sortedTransactions = transactionFilter
+    ? completeTransactions.filter(transaction => transactionStatusMeta(transaction).label === transactionFilter)
+    : completeTransactions;
+  const bankTransactionPage = usePagedList(sortedTransactions, JSON.stringify([currentCompany?.id, todayKey, transactionFilter]), 15);
+
   const accountStatusMeta = (account = {}) => {
     const status = `${account.status || account.linkStatus || ''}`.toLowerCase();
     if (['active', 'linked', 'verified', 'success'].includes(status)) {
@@ -33957,11 +33985,11 @@ function BankPaymentCenterView({
   };
 
   const stats = useMemo(() => {
-    const matchedTransactions = sortedTransactions.filter(transaction => {
+    const matchedTransactions = completeTransactions.filter(transaction => {
       const status = `${transaction.autoReconcileStatus || transaction.reconciliationStatus || transaction.status || ''}`.toLowerCase();
       return transaction.reconciledPaymentId || status === 'matched' || status === 'paid';
     });
-    const pendingTransactions = sortedTransactions.filter(transaction => {
+    const pendingTransactions = completeTransactions.filter(transaction => {
       const status = `${transaction.autoReconcileStatus || transaction.reconciliationStatus || transaction.status || ''}`.toLowerCase();
       return !transaction.reconciledPaymentId
         && !status.includes('matched')
@@ -33978,14 +34006,14 @@ function BankPaymentCenterView({
       matchedTransactionCount: matchedTransactions.length,
       todayQrAmount
     };
-  }, [bankPaymentRows, linkedAccounts, sortedTransactions, todayKey]);
+  }, [bankPaymentRows, linkedAccounts, completeTransactions, todayKey]);
 
   const scrollToTransactionList = () => {
     transactionListRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
   if (bankSettingsView === 'customers') return (
-    <div data-bank-page="customers" className="pb-24">
+    <div data-bank-page="customers" className="settings-ref">
       <button type="button" onClick={() => setBankSettingsView(null)} aria-label="Quay lại TT giao dịch" className="flex h-10 w-10 items-center justify-center"><ChevronLeft size={20} /></button>
           <div className="mt-4 border-t border-sky-100 pt-4">
             <h3 className="text-sm font-black text-slate-900">TK Khách hàng</h3>
@@ -34017,63 +34045,56 @@ function BankPaymentCenterView({
   );
 
   return (
-    <div className="space-y-4 pb-[calc(96px+env(safe-area-inset-bottom))] animate-in fade-in" data-hd-essential-data-ready={transactionDataAvailable?'true':undefined}>
-      {!sourceFresh&&<p role="status" className="text-xs text-slate-600">{transactionDataAvailable?'Dữ liệu đã tải · Đang cập nhật lịch sử thanh toán và đối soát ở nền.':'Đang mở giao dịch ngân hàng. Có thể tiếp tục điều hướng.'}</p>}
-
-      <section className="grid grid-cols-2 gap-2">
-        {[
-          { label: 'Đã đối soát', value: transactionDataAvailable?stats.matchedTransactionCount:'—', suffix: transactionDataAvailable?'GD':'', toneClass: 'border-sky-100 bg-sky-50 text-sky-700' },
-          { label: 'Thu QR hôm nay', value: paymentDataAvailable?`${formatCurrency(stats.todayQrAmount)} đ`:'—', suffix: '', toneClass: 'border-rose-100 bg-rose-50 text-rose-700' }
-        ].map(item => (
-          <button
-            key={item.label}
-            type="button"
-            onClick={scrollToTransactionList}
-            className={`min-h-[4.75rem] rounded-xl border px-2.5 py-2 text-center transition hover:brightness-95 ${item.toneClass}`}
-          >
-            <p className="text-[10px] font-black uppercase tracking-[0.1em] opacity-80">{item.label}</p>
-            <p className="mt-1 flex items-baseline justify-center gap-1 text-lg font-black tabular-nums text-slate-900">
-              <span>{item.value}</span>
-              {item.suffix && <span className="text-xs font-bold opacity-70">{item.suffix}</span>}
-            </p>
-          </button>
-        ))}
+    <div className="settings-ref" data-hd-essential-data-ready={transactionDataAvailable?'true':undefined}>
+      {filterOpen && <label id="settings-bank-filter" className="st-field mb-4">Trạng thái đối soát
+        <select className="st-select" value={transactionFilter} onChange={event => setTransactionFilter(event.target.value)}>
+          <option value="">Tất cả giao dịch</option>
+          {['Đã đối soát','Chờ đối soát','Cần xử lý','Đã bỏ qua'].map(status => <option key={status}>{status}</option>)}
+        </select>
+      </label>}
+      {!sourceFresh && <p role="status" className="st-note mb-3">{transactionDataAvailable
+        ? 'Đang cập nhật lịch sử thanh toán và đối soát…' : 'Đang mở giao dịch ngân hàng…'}</p>}
+      <section className="st-bank-metrics">
+        <button type="button" onClick={scrollToTransactionList}><small>Thu QR hôm nay</small>
+          <strong>{paymentDataAvailable ? `${formatCurrency(stats.todayQrAmount)} đ` : '—'}</strong></button>
+        <button type="button" onClick={scrollToTransactionList}><small>Đã đối soát</small>
+          <strong>{transactionDataAvailable ? formatCurrency(stats.matchedTransactionCount) : '—'}</strong>
+          {transactionDataAvailable && <span className="ml-1 text-sm">giao dịch</span>}</button>
       </section>
-
-      <section ref={transactionListRef} data-hd-bank-transactions className="rounded-[1.5rem] border border-slate-100 bg-white p-4 shadow-sm">
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="text-lg font-black text-slate-900">Giao dịch</h3>
-        </div>
-        <ListPagination pagination={bankTransactionPage} label="Trang giao dịch ngân hàng" />
-        <div className="mt-4 space-y-3">
-          {!transactionDataAvailable ? <p role="status">Đang tải giao dịch ngân hàng…</p> : sortedTransactions.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-slate-200 p-4 text-sm font-semibold text-slate-500">
-              Chưa có giao dịch ngân hàng được đồng bộ.
-            </div>
+      <section ref={transactionListRef} data-hd-bank-transactions>
+        <div className="flex items-baseline justify-between"><h2 className="st-label">Giao dịch</h2>
+          {bankTransactionPage.total > 0 && <p className="st-note" aria-live="polite">{bankTransactionPage.start + 1}–{bankTransactionPage.end} / {bankTransactionPage.total}</p>}</div>
+        <div className="st-card st-transaction">
+          {!transactionDataAvailable ? <p role="status" className="st-row">Đang tải giao dịch ngân hàng…</p> : sortedTransactions.length === 0 ? (
+            <p className="st-row">{transactionFilter ? 'Chưa có giao dịch khớp bộ lọc.' : 'Chưa có giao dịch ngân hàng được đồng bộ.'}</p>
           ) : bankTransactionPage.items.map(transaction => {
             const status = transactionStatusMeta(transaction);
             const amount = resolveBankTransactionAmount(transaction);
             const content = resolveBankTransactionContent(transaction) || 'Chưa có nội dung chuyển khoản';
             const dateText = formatDateLabel(resolveBankTransactionDate(transaction));
-            return (
-              <div key={transaction.id || `${content}-${amount}-${dateText}`} className="rounded-2xl border border-slate-100 p-3">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="text-sm font-black text-slate-900">{formatCurrency(amount)} đ</p>
-                    <p className="mt-1 line-clamp-2 text-xs font-semibold text-slate-500">{content}</p>
-                    <p className="mt-1 text-[11px] font-bold text-slate-400">{dateText} • {transaction.bankName || transaction.bankCode || 'Ngân hàng'}</p>
-                  </div>
-                  <span className={`shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-black ${status.className}`}>{status.label}</span>
-                </div>
+            return <article key={transaction.id || `${content}-${amount}-${dateText}`} className="st-row">
+              <span className="st-icon" aria-hidden="true"><BankIncoming size={19} /></span>
+              <div className="st-copy"><div className="st-tx-head">
+                <strong>{amount > 0 ? '+' : ''}{formatCurrency(amount)} đ</strong>
+                <span className={`st-tx-badge ${status.className}`}>{status.label === 'Đã đối soát' ? '✓ ' : ''}{status.label}</span>
+              </div><span className="st-tx-details">{content}</span>
+                <small>{dateText} · {transaction.bankName || transaction.bankCode || 'Ngân hàng'}</small>
               </div>
-            );
+            </article>;
           })}
         </div>
+        {bankTransactionPage.total > 0 && <nav className="st-pagination" aria-label="Trang giao dịch ngân hàng">
+          <button type="button" className="settings-ref-icon-button" aria-label="Trang trước"
+            disabled={bankTransactionPage.page === 0} onClick={() => bankTransactionPage.setPage(bankTransactionPage.page - 1)}><ChevronLeft size={18} /></button>
+          <span><strong>Trang {bankTransactionPage.page + 1}</strong> / {bankTransactionPage.pageCount}</span>
+          <button type="button" className="settings-ref-icon-button" aria-label="Trang sau"
+            disabled={bankTransactionPage.page + 1 >= bankTransactionPage.pageCount} onClick={() => bankTransactionPage.setPage(bankTransactionPage.page + 1)}><ChevronRight size={18} /></button>
+        </nav>}
       </section>
-
-      <section className="rounded-[1.5rem] border border-slate-100 bg-white p-4 shadow-sm">
+      <details className="st-data-details">
+        <summary>Thanh toán đã ghi nhận</summary>
+        <section className="mt-3">
         <div>
-          <p className="text-[11px] font-black uppercase tracking-[0.2em] text-slate-400">Lịch sử QR</p>
           <h3 className="text-lg font-black text-slate-900">Thanh toán đã ghi nhận</h3>
         </div>
         <ListPagination pagination={bankPaymentPage} label="Trang lịch sử thanh toán ngân hàng" />
@@ -34100,7 +34121,8 @@ function BankPaymentCenterView({
             );
           })}
         </div>
-      </section>
+        </section>
+      </details>
     </div>
   );
 }

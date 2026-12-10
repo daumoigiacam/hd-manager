@@ -36,8 +36,8 @@ export default function SecurityDialog({ title, busy, onClose, children, externa
       onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}
       style={screen ? undefined : { position: 'fixed', margin: '0 auto', width: 'calc(100% - 24px)', maxWidth: 480, overflowY: 'auto', border: 0, borderRadius: 22, padding: 20 }}>
       {screen ? <>
-        <header className="hs-screen-header"><AuthBack onClick={onClose} disabled={busy} />{header}</header>
-        <h2 id={titleId} className="hs-title">{title}</h2>
+        <header className="hs-screen-header"><AuthBack onClick={onClose} disabled={busy} />
+          <h2 id={titleId} className="hs-title">{title}</h2>{header}</header>
       </> : <div className="mb-4 flex items-center justify-between gap-3">
         <h2 id={titleId} className="text-base font-semibold">{title}</h2>
         <button type="button" aria-label="Đóng" title="Đóng" disabled={busy} onClick={onClose} className="p-2"><X size={20} /></button>

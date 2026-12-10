@@ -3,7 +3,7 @@ import { LockKeyhole, ScanFace } from 'lucide-react';
 import { AuthAction, AuthNotice } from './HdLoginReference.jsx';
 import { PinKeypad } from './PinKeypad.jsx';
 
-export default function PinUnlock({ checking, onBiometric, onVerify, onLogout }) {
+export default function PinUnlock({ checking = false, onBiometric, onVerify, onLogout }) {
   const [pin, setPin] = useState('');
   const [showPin, setShowPin] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -19,7 +19,7 @@ export default function PinUnlock({ checking, onBiometric, onVerify, onLogout })
   };
   const useBiometric = () => { setPin(''); setShowPin(false); setError(''); onBiometric(); };
   return <main className="ha-shell" data-auth-screen={showPin ? 'pin-unlock' : 'biometric-unlock'}>
-    <form className="ha-frame" onSubmit={event => { event.preventDefault(); void verifyPin(pin); }}>
+    <form className="ha-frame" data-biometric-pending={checking} onSubmit={event => { event.preventDefault(); void verifyPin(pin); }}>
       {showPin ? <>
         <section className="hs-pin-hero">
           <span className="ha-hero-icon"><LockKeyhole size={30} /></span>

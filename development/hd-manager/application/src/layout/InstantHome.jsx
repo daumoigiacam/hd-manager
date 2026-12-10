@@ -1,5 +1,5 @@
 import {memo,useLayoutEffect,useMemo,useRef,useState} from 'react';
-import {Bell,ChevronDown,ChevronRight,ShoppingCart,PackageOpen,Package,Coins,Users,Truck,LayoutGrid,ClipboardCheck,ChartNoAxesCombined,CalendarDays,Plus,Settings,House,X,ArrowUpRight,ArrowDownRight,Wallet,Clock,FileText} from 'lucide-react';
+import {Bell,ChevronDown,ChevronRight,ShoppingCart,PackageOpen,Package,Coins,Users,Truck,LayoutGrid,ClipboardCheck,ChartNoAxesCombined,ChartNoAxesColumnIncreasing,CalendarDays,Plus,Settings,Sun,House,X,ArrowUpRight,ArrowDownRight,Wallet,Clock,FileText} from 'lucide-react';
 import {recordStartupEvent} from '../services/startupTelemetry.js';
 import {homeModules} from './instantHomeModel.js';
 import './instant-home.css';
@@ -7,10 +7,11 @@ const icons={orders:ShoppingCart,order_requests:ShoppingCart,warehouse_import:Pa
 const labels={orders:'Đơn hàng',warehouse_import:'Nhập hàng',warehouseImports:'Nhập hàng',warehouse_dispatch:'Xuất kho',warehouseDispatches:'Xuất kho',finance:'Thu / Chi',customers:'Khách hàng',delivery_reports:'Giao hàng',delivery:'Giao hàng',employees:'Nhân sự',hr:'Nhân sự'};
 const money=new Intl.NumberFormat('vi-VN',{notation:'compact',maximumFractionDigits:1}),fullMoney=new Intl.NumberFormat('vi-VN');
 const periods=[['today','Hôm nay'],['week','Tuần này'],['month','Tháng này'],['quarter','Quý này'],['year','Năm nay']];
-export function InstantHomeNavigation({active='home',onNavigate,onQuickCreate,onReport,onSettings,quickActions=[],onQuickAction,createLabel='Tạo nhanh',className=''}){
+export function InstantHomeNavigation({active='home',onNavigate,onQuickCreate,onReport,onSettings,quickActions=[],onQuickAction,createLabel='Tạo nhanh',className='',variant=''}){
  const [quickOpen,setQuickOpen]=useState(false);
  const choose=quickActions.length&&onQuickAction?()=>setQuickOpen(value=>!value):onQuickCreate;
- const items=[[House,'Trang chủ',()=>onNavigate?.('home'),active==='home'],[Plus,createLabel,choose,false],[ChartNoAxesCombined,'Báo cáo',onReport,active==='reports'],[Settings,'Cài đặt',onSettings,active==='settings']];
+ const settingsStyle=variant==='settings';
+ const items=[[House,'Trang chủ',()=>onNavigate?.('home'),active==='home'],[Plus,createLabel,choose,false],[settingsStyle?ChartNoAxesColumnIncreasing:ChartNoAxesCombined,'Báo cáo',onReport,active==='reports'],[settingsStyle?Sun:Settings,'Cài đặt',onSettings,active==='settings']];
  const visibleItems=items.filter(([, ,action])=>action);
  return <nav className={`hd-instant-nav ${className}`.trim()} style={{'--hd-footer-item-count':visibleItems.length}} aria-label="Điều hướng chính">
   {visibleItems.map(([Icon,label,action,selected])=><button type="button" key={label} className={`${selected?'is-active':''} ${Icon===Plus?'is-create':''}`} onClick={()=>{if(Icon!==Plus)setQuickOpen(false);action();}} aria-current={selected?'page':undefined} aria-expanded={Icon===Plus&&quickActions.length?quickOpen:undefined}><span><Icon size={25}/></span><small>{label}</small></button>)}

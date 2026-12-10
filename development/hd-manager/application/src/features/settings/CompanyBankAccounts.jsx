@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Plus, ChevronRight, CreditCard } from 'lucide-react';
+import { Plus, ChevronRight, Landmark, Info } from 'lucide-react';
 import { getCompanyBankAccounts, buildCompanyBankAccountUpdate } from './companyBankAccounts.js';
 
 export default function CompanyBankAccounts({ company, banks, canEdit, canManageAccounts = canEdit, canManageQr = canEdit, onSave, draft, setDraft, scope = company?.id }) {
@@ -12,7 +12,7 @@ export default function CompanyBankAccounts({ company, banks, canEdit, canManage
   useEffect(() => { context.current.active = true; return () => { context.current.active = false; }; }, [scope]);
   const isCurrent = value => context.current.active && context.current.scope === value;
   const accounts = getCompanyBankAccounts(draft ? baseCompany.current : company);
-  const primaryId = (draft ? baseCompany.current : company).primaryCompanyBankAccountId || accounts[0]?.id;
+  const primaryId = (draft ? baseCompany.current : company)?.primaryCompanyBankAccountId || accounts[0]?.id;
   const canSaveDraft = canEdit && (canManageAccounts || canManageQr && draft?.id === primaryId);
   const open = (account, makePrimary = false) => {
     if (lock.current) return;
@@ -20,7 +20,7 @@ export default function CompanyBankAccounts({ company, banks, canEdit, canManage
     setStatus('');
     setUseForInvoices(makePrimary || !accounts.length || account?.id === primaryId);
     setDraft({
-      id: crypto.randomUUID(), bankId: '', bankName: '', bankAccountName: '', bankAccountNumber: '',
+      id: crypto.randomUUID?.() || Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-'), bankId: '', bankName: '', bankAccountName: '', bankAccountNumber: '',
       invoiceQrTemplate: 'qr_only', autoReconcileByOrderCode: true,
       sepayUseVirtualAccount: false, sepayVirtualAccountNumber: '',
       ...account,
@@ -31,36 +31,28 @@ export default function CompanyBankAccounts({ company, banks, canEdit, canManage
     <span className="mb-1 block font-semibold">{label}</span>
     <input {...props} disabled={!canManageAccounts} value={draft[key] ?? ''} onChange={event => setDraft(value => ({ ...value, [key]: event.target.value }))} className="w-full min-w-0 border-0 border-b border-gray-300 bg-white px-1 py-3 outline-none focus:border-emerald-600" />
   </label>;
-  if (!draft) return <div data-bank-accounts="list" className="bg-white">
-    {accounts.length > 0 ? <p className="px-1 py-3 text-sm text-slate-600">Tài khoản có nhãn “Dùng cho hóa đơn” được dùng để nhận tiền từ hóa đơn.</p> : <p className="px-1 py-3 text-sm text-slate-600">Chưa có tài khoản nhận tiền.</p>}
-    <div className="hd-bank-account-list divide-y divide-gray-300">{accounts.map(account => (
-      <div key={account.id} data-bank-account-card data-primary-account={account.id === primaryId || undefined}
-        className="flex flex-wrap items-start gap-x-2 py-2">
-        <button type="button" onClick={() => open(account)} className="hd-bank-account-open flex min-w-0 flex-1 items-start gap-2 py-2 text-left">
-          <CreditCard size={22} className="hd-bank-account-icon shrink-0 text-gray-500" aria-hidden="true" />
-          <span className="hd-bank-account-copy min-w-0 flex-1 break-words">
-            <span className="hd-bank-account-name block text-sm font-semibold">{account.bankName}</span>
-            <span className="hd-bank-account-number block text-xs text-gray-600">{account.bankAccountNumber}</span>
-            <span className="hd-bank-account-owner block text-xs text-gray-500">{account.bankAccountName}</span>
+  if (!draft) return <div data-bank-accounts="list" className="st-form">
+    <div className="st-bank-stack">{accounts.map(account => {
+      const primary = account.id === primaryId;
+      return <article key={account.id} data-bank-account-card data-primary-account={primary || undefined}
+        className="st-card st-bank-card">
+        <button type="button" onClick={() => open(account)} className="st-bank-open">
+          <span className="st-bank-heading"><span className="st-icon"><Landmark size={19} /></span>
+            <strong>{account.bankName}</strong>
+            {primary ? <span className="st-bank-badge">✓ Hóa đơn</span>
+              : <ChevronRight size={16} className="ml-auto st-chevron" aria-hidden="true" />}
           </span>
-          <ChevronRight size={18} className="shrink-0" aria-hidden="true" />
+          <strong className="st-bank-number">{String(account.bankAccountNumber || '').replace(/\s/g, '').replace(/(.{4})(?=.)/g, '$1 ')}</strong>
+          <small className="st-bank-owner">{account.bankAccountName}</small>
         </button>
-        {account.id === primaryId ? (
-          <span className="hd-bank-account-primary pt-2 text-xs font-semibold text-emerald-700">Dùng cho hóa đơn</span>
-        ) : canEdit && canManageAccounts && (
-          <button type="button" onClick={() => open(account, true)}
-            aria-label={`Đặt làm mặc định ${account.bankName}`}
-            className="hd-bank-account-default min-h-11 rounded-lg px-2 text-xs font-semibold text-emerald-700">
-            Đặt làm mặc định
-          </button>
-        )}
-      </div>
-    ))}</div>
-    {canManageAccounts && (
-      <div className="hd-bank-account-actions hd-template-sticky-actions">
-        <button type="button" aria-label="Thêm tài khoản ngân hàng" onClick={() => open(null)} className="hd-sheet-done inline-flex items-center justify-center gap-2"><Plus size={18} /> Thêm tài khoản</button>
-      </div>
-    )}
+        {!primary && canEdit && canManageAccounts && <button type="button" onClick={() => open(account, true)}
+          aria-label={`Đặt làm mặc định ${account.bankName}`} className="st-action" data-tone="light">Dùng cho hóa đơn</button>}
+      </article>;
+    })}</div>
+    {accounts.length ? <p className="st-callout"><Info size={15} /><span>Tiền thanh toán hóa đơn sẽ chuyển vào tài khoản có nhãn <strong>Hóa đơn</strong>.</span></p>
+      : <p className="st-callout"><Info size={15} />Chưa có tài khoản nhận tiền.</p>}
+    {canManageAccounts && <div className="st-actions"><button type="button" className="st-action" onClick={() => open(null)}>
+      <Plus size={17} />Thêm tài khoản</button></div>}
   </div>;
   return <form data-bank-accounts="detail" className="space-y-5 bg-white" onSubmit={async event => {
     event.preventDefault();

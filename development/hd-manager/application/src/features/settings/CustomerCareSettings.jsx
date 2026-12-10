@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bell, ChevronRight } from 'lucide-react';
+import { UserRoundSearch, UserRoundPlus, Truck, Cake, CalendarDays, Receipt, CircleCheck } from 'lucide-react';
 import {settingsInteger} from '../../utils/settingsFormValidation.js';
 
 export const CARE_RULES = [
@@ -8,7 +8,7 @@ export const CARE_RULES = [
   ['delivered', 'Sau khi giao hàng', 'Em chào anh/chị, em xin phép hỏi thăm đơn hàng mình nhận đã đầy đủ và thuận tiện chưa ạ?'],
   ['birthday', 'Sinh nhật khách hàng', 'HD CONNECT kính chúc anh/chị sinh nhật vui vẻ, nhiều sức khỏe, hạnh phúc và thành công ạ!'],
   ['holiday', 'Ngày lễ', 'HD CONNECT kính chúc anh/chị và gia đình một ngày lễ vui vẻ, bình an và nhiều sức khỏe ạ!'],
-  ['payment', 'Sau khi nhận khoản thanh toán', 'Em cảm ơn anh/chị đã thanh toán. Rất cảm ơn anh/chị đã luôn tin tưởng và đồng hành cùng chúng em ạ.'],
+  ['payment', 'Sau khi nhận thanh toán', 'Em cảm ơn anh/chị đã thanh toán. Rất cảm ơn anh/chị đã luôn tin tưởng và đồng hành cùng chúng em ạ.'],
 ];
 
 export default function CustomerCareSettings({ company, selected, onSelect, onSave, canEdit, scope = company?.id }) {
@@ -51,14 +51,57 @@ export default function CustomerCareSettings({ company, selected, onSelect, onSa
     } catch (error) { if (isCurrent(submittedScope)) setStatus(error?.code === 'firestore/sync-pending' ? 'Máy chủ chưa xác nhận. Cài đặt đang chờ đồng bộ.' : error.message || 'Không thể lưu.'); }
     finally { lock.current = false; if (isCurrent(submittedScope)) setBusy(false); }
   };
-  if (!rule || !draft) return <div className="hd-customer-care-list divide-y divide-gray-200">
-    {CARE_RULES.map(([id, title, message]) => <button key={id} type="button" data-care-rule={id} onClick={() => open(id, message)} className="flex w-full items-center gap-3 py-4 text-left">
-      <Bell className="hd-customer-care-icon" size={16} aria-hidden="true" />
-      <span className="min-w-0 flex-1 text-sm font-semibold">{title}</span>
-      <input type="checkbox" checked={company?.customerCareRules?.[id]?.enabled === true} readOnly tabIndex={-1} aria-label={`${title}: trạng thái đã lưu`} className="hd-customer-care-status pointer-events-none h-4 w-4" />
-      <ChevronRight size={16} aria-hidden="true" />
-    </button>)}
-  </div>;
+  const quickToggle = async (id, message) => {
+    if (!canEdit || lock.current) return;
+    const rules = company?.customerCareRules || {};
+    const existing = rules[id] || {};
+    const enabled = existing.enabled !== true;
+    if (enabled && id === 'holiday' && !existing.holidayDates?.length) {
+      open(id, message);
+      setDraft(previous => ({...previous, enabled: true}));
+      return;
+    }
+    lock.current = true;
+    setBusy(true);
+    setStatus('');
+    const submittedScope = scope;
+    try {
+      const patch = {customerCareRules: {...rules, [id]: {
+        sender: 'company', inactiveDays: 7, holidayDates: [], message, ...existing, enabled,
+        enabledAt: enabled ? new Date().toISOString() : null,
+      }}};
+      const result = await onSave(patch, {baseCompany: company});
+      if (!result?.success || !result.confirmed || result.queued || result.pending) {
+        throw new Error(result?.message || 'Máy chủ chưa xác nhận. Vui lòng thử lại.');
+      }
+      if (isCurrent(submittedScope)) setStatus('Đã lưu.');
+    } catch (error) {
+      if (isCurrent(submittedScope)) setStatus(error.message || 'Không thể lưu.');
+    } finally {
+      lock.current = false;
+      if (isCurrent(submittedScope)) setBusy(false);
+    }
+  };
+  if (!rule || !draft) {
+    const icons = [UserRoundSearch, UserRoundPlus, Truck, Cake, CalendarDays, Receipt];
+    return <div>
+      <p className="st-note mb-4">Tự động nhắn tin cho khách</p>
+      <div className="st-card">
+        {CARE_RULES.map(([id, title, message], index) => {
+          const Icon = icons[index];
+          const enabled = company?.customerCareRules?.[id]?.enabled === true;
+          return <div className="st-row" key={id}>
+            <span className="st-icon" aria-hidden="true"><Icon size={19} /></span>
+            <button type="button" className="st-copy text-left" data-care-rule={id} onClick={() => open(id, message)}><strong>{title}</strong></button>
+            <button type="button" className="st-toggle" role="switch" aria-label={title} aria-checked={enabled} data-on={enabled}
+              disabled={!canEdit || busy} onClick={() => quickToggle(id, message)} />
+          </div>;
+        })}
+      </div>
+      <p className="st-callout" data-tone="green"><CircleCheck size={15} />Bật/tắt được lưu ngay. Chạm vào tên mục để sửa nội dung tin nhắn.</p>
+      {status && <p className="st-callout" role="status">{status}</p>}
+    </div>;
+  }
   return <form onSubmit={save} className="space-y-5">
     <fieldset disabled={!canEdit || busy} className="space-y-5">
       <label className="flex items-center justify-between gap-4 text-sm">Trạng thái<input type="checkbox" checked={draft.enabled} onChange={e => setDraft({ ...draft, enabled: e.target.checked })} className="h-5 w-5" /></label>
@@ -68,6 +111,6 @@ export default function CustomerCareSettings({ company, selected, onSelect, onSa
       <label className="block text-sm">Nội dung tin nhắn<textarea required maxLength={2000} rows={6} value={draft.message} onChange={e => setDraft({ ...draft, message: e.target.value })} className="mt-2 w-full resize-y rounded-lg border p-3" /></label>
     </fieldset>
     {status && <p role="status" className="text-sm">{status}</p>}
-    <button disabled={busy || !canEdit} type="submit" className="w-full rounded-lg bg-blue-600 p-3 font-semibold text-white disabled:opacity-50">{busy ? 'Đang lưu...' : 'Lưu'}</button>
+    <button disabled={busy || !canEdit} type="submit" className="st-action">{busy ? 'Đang lưu...' : 'Lưu'}</button>
   </form>;
 }

@@ -229,7 +229,7 @@ export default function HdLoginReference({
       } catch (problem) {
         if (problem?.code === 'ACCOUNT_EXISTS' || problem?.statusCode === 409) {
           clear('register');
-          setPhone(localPhone(number));
+          setPhone(formatAuthPhone(number));
           setSheet('exists');
           return;
         }
@@ -259,9 +259,9 @@ export default function HdLoginReference({
       return;
     }
     if (result?.code === 'ACCOUNT_EXISTS') { setSheet('exists'); return; }
-    if (result?.code === 'ACCOUNT_NOT_FOUND') { clear('login'); setSheet('unregistered'); return; }
+    if (result?.code === 'ACCOUNT_NOT_FOUND') { setPhone(formatAuthPhone(phone)); clear('login'); setSheet('unregistered'); return; }
     if (result?.code === 'LOGIN_REJECTED' && Number.isInteger(result.remaining)) {
-      throw new Error(`Số điện thoại hoặc mật khẩu không đúng · còn ${result.remaining} lần thử`);
+      throw new Error(`Sai mật khẩu · còn ${result.remaining} lần thử`);
     }
     throw new Error(result?.message || 'Số điện thoại hoặc mật khẩu không đúng.');
   };
@@ -351,8 +351,8 @@ export default function HdLoginReference({
     familiar: 'Chào mừng trở lại', 'reset-done': 'Đã đổi mật khẩu', deleted: 'Đã xóa tài khoản',
   })[screen];
   const action = ({
-    login: 'Tiếp tục', password: error ? 'Thử lại' : 'Đăng nhập', register: 'Gửi mã OTP',
-    recover: 'Gửi mã OTP', otp: 'Xác nhận', 'register-details': 'Hoàn tất',
+    login: 'Tiếp tục', password: error ? 'Thử lại' : 'Đăng nhập', register: 'Gửi mã xác thực',
+    recover: 'Gửi mã xác thực', otp: 'Xác nhận', 'register-details': 'Hoàn tất',
     reset: 'Lưu mật khẩu',
   })[screen];
   const phoneScreen = ['login', 'register', 'recover'].includes(screen);
@@ -375,7 +375,7 @@ export default function HdLoginReference({
   };
 
   if (setup) return renderSetup(setup);
-  return <main className="ha-shell" data-auth-screen={offline ? 'offline' : screen}>
+  return <main className="ha-shell" data-auth-screen={offline ? 'offline' : screen} data-account-notice={sheet === 'exists' || sheet === 'unregistered'}>
     {offline ? <section className="ha-frame">
       <header><AuthBack onClick={() => { clear('login'); setOffline(false); }} /></header>
       <div className="ha-body ha-hero">
@@ -384,7 +384,7 @@ export default function HdLoginReference({
       </div>
       <footer className="ha-footer"><AuthAction arrow={false} onClick={() => setOffline(navigator.onLine === false)}><RefreshCw size={19} />Thử lại</AuthAction></footer>
     </section> : <form className="ha-frame" onSubmit={submit} aria-busy={busy}>
-      {['password','register','recover','otp','register-details','reset'].includes(screen) &&
+      {['password','register','recover','otp','register-details','reset','locked'].includes(screen) && sheet !== 'exists' &&
         <header><AuthBack onClick={back} disabled={busy} /></header>}
       <div className={['familiar','locked','reset-done','deleted'].includes(screen) ? 'ha-body ha-hero' : 'ha-body'}>
         {screen === 'familiar' && <span className="ha-hero-icon"><HeroBiometricIcon size={41} /></span>}
@@ -393,7 +393,7 @@ export default function HdLoginReference({
         <h1>{title}</h1>
         {screen === 'deleted' && <p>Hẹn gặp lại bạn</p>}
         {offlineRestoreError && <p className="ha-error" role="alert">{offlineRestoreError}</p>}
-        {phoneScreen && <PhoneField phone={phone} setPhone={value => { setPhone(value); setError(''); }} disabled={busy} recovery={screen === 'recover'} />}
+        {phoneScreen && (sheet === 'exists' || sheet === 'unregistered' ? <div className="ha-input ha-notice-phone">{formatAuthPhone(phone)}</div> : <PhoneField phone={phone} setPhone={value => { setPhone(value); setError(''); }} disabled={busy} recovery={screen === 'recover'} />)}
         {['password','familiar'].includes(screen) && <div className="ha-phone-chip">
           <strong>{screen === 'familiar' ? maskPhone(quickLogin?.phone) : formatAuthPhone(phone)}</strong>
           {!busy && <button type="button" onClick={() => clear('login')}>Đổi</button>}

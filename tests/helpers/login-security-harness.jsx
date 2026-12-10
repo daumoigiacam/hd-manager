@@ -2,17 +2,28 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import LoginReference from '../../development/hd-manager/application/src/features/identity/HdLoginReference.jsx';
 import SecurityCenter from '../../development/hd-manager/application/src/features/identity/IdentitySecurityCenter.jsx';
+import PinUnlock from '../../development/hd-manager/application/src/features/identity/PinUnlock.jsx';
+import { InstantHomeNavigation } from '../../development/hd-manager/application/src/layout/InstantHome.jsx';
 import '../../development/hd-manager/application/src/index.css';
+import '../../development/hd-manager/application/src/features/settings/settings-reference.css';
 
-const device = { deviceId: 'fixture', name: 'Chrome · Máy này', trusted: true };
-const devices = [device, { deviceId: 'other', name: 'Android · App HD', trusted: true }];
+const query = new URLSearchParams(location.search);
+const reference = query.has('reference');
+const native = query.has('native');
+const device = { deviceId: 'fixture', name: reference ? 'iPhone' : 'Chrome · Máy này', trusted: true };
+const devices = [
+  device,
+  ...(reference ? [{ deviceId: 'computer', name: 'Máy tính · Chrome', platform: 'web', trusted: true }] : []),
+  { deviceId: 'other', name: 'Android · App HD', trusted: true },
+];
 const state = window.testIdentity = {};
-const fixturePhone = new URLSearchParams(location.search).get('phone') || '0900000148';
-let verified = false;
+const fixturePhone = query.get('phone') || '0900000148';
+let verified = query.has('verified');
 const i = {
   getIdentityDevice: () => device,
   identityListDevices: async () => ({ devices }),
-  identityListAudit: async () => ({ entries: [] }),
+  identityListAudit: async () => ({ entries: query.has('referenceOverview') ? [{id: 'fixture-audit', action: 'Đăng nhập', createdAt: '2026-12-10T08:30:00+07:00'}] : [] }),
+  getQuickLoginAvailability: async () => ({ native, available: native, label: native ? 'Face ID' : '' }),
   identityCompleteSetup: async data => { state.changed = data; return { success: true }; },
   identityDeleteAccount: async data => { state.deleted = data; return { success: true }; },
   identityPhoneSecurity: async ({ enabled, verifyPhone, smsToken }) => {
@@ -22,11 +33,32 @@ const i = {
   identityRevokeDevices: async data => { state.revoked = data; return { success: true }; },
 };
 const root = createRoot(document.getElementById('root'));
-if (location.search.includes('security')) {
-  root.render(<SecurityCenter standalone identityApi={i} identityUser={{ identityKey: 'fixture', phone: fixturePhone }}
-    onGetIdentityToken={async () => 'fixture-token'} onLogout={() => { state.loggedOut = true; }} />);
+if (query.has('pinUnlock')) {
+  root.render(<PinUnlock onBiometric={() => { state.biometricRetried = true; }}
+    onVerify={async pin => { state.unlocked = pin === '112233'; }} onLogout={() => location.assign(location.pathname)} />);
+} else if (query.has('security')) {
+  const security = <SecurityCenter standalone identityApi={i} identityUser={{ identityKey: 'fixture', phone: fixturePhone }}
+    onGetIdentityToken={async () => 'fixture-token'} onBack={reference ? () => location.assign(location.pathname) : undefined}
+    onLogout={() => { state.loggedOut = true; if (reference && state.deleted) location.assign(location.pathname); }} />;
+  if (query.has('referenceOverview')) {
+    const back = () => location.assign(location.pathname);
+    root.render(<div className="mobile-app-shell hd-app-shell hd-shell--staff" data-hd-instant-shell="" data-active-tab="settings"
+      style={{ display: 'flex', flexDirection: 'column', height: '100dvh' }}>
+      <main className="hd-app-content" style={{ flex: 1 }}>
+        <div className="settings-ref" data-settings-page="security" style={{ padding: '46px 24px 12px' }}>{security}</div>
+      </main>
+      <nav className="hd-app-navigation">
+        <InstantHomeNavigation active="settings" variant="settings" className="mobile-footer-nav"
+          onNavigate={back} onReport={back} onSettings={() => location.reload()} />
+      </nav>
+    </div>);
+  } else root.render(security);
 } else {
-  root.render(<LoginReference onLogin={async (phone, password, proof) => {
+  root.render(<LoginReference onBiometricLogin={async () => ({ success: false, message: 'Giữ máy ngang tầm mặt rồi thử lại' })}
+    onLogin={async (phone, password, proof) => {
+    if (query.get('login') === 'unregistered') return { code: 'ACCOUNT_NOT_FOUND' };
+    if (query.get('login') === 'busy') await new Promise(resolve => { state.resumeLogin = resolve; });
+    if (reference && password === 'incorrect123') return { code: 'LOGIN_REJECTED', remaining: 2 };
     if (password === 'locked123') return { code: 'LOGIN_LOCKED', waitSeconds: 900 };
     if (password === 'correct123' && !proof) return { code: 'SMS_OTP_REQUIRED', phone };
     if (proof) { state.signedIn = !!proof; return { success: true }; }

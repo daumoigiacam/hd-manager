@@ -15,6 +15,7 @@ function SecurityIcon({ icon: Icon, tone }) {
 
 export default function IdentitySecurityCenter({
   standalone = false,
+  embedded = false,
   identityApi,
   identityUser,
   vpsMode = false,
@@ -59,6 +60,12 @@ export default function IdentitySecurityCenter({
   const [pinStep, setPinStep] = useState(0);
   const [smsStatus, setSmsStatus] = useState({ verified: false, enabled: false, phone: '' });
   const [showLoginAlerts, setShowLoginAlerts] = useState(true);
+  useEffect(() => {
+    if (!embedded) return;
+    const openAudit = () => { setSecurityStatus(''); setActiveEditor('audit'); };
+    window.addEventListener('hd-settings-security-audit', openAudit);
+    return () => window.removeEventListener('hd-settings-security-audit', openAudit);
+  }, [embedded]);
   const showSmsOption = !vpsMode && firebasePhoneOtpEnabled && typeof identityPhoneSecurity === 'function';
   const [showEnrollment, setShowEnrollment] = useState(false);
   const deletionInFlight = useRef(false);
@@ -379,13 +386,13 @@ export default function IdentitySecurityCenter({
             <div className="rounded-xl bg-amber-50 p-3 text-xs leading-5 text-amber-800">Tài khoản này chưa hoàn tất Identity Center. Hãy đăng xuất và đăng nhập lại để thiết lập PIN và thiết bị tin cậy.</div>
           ) : (
             <>
-              <div className="hs-top">
+              {!embedded && <><div className="hs-top">
                 {onBack && <AuthBack onClick={onBack} />}
+                <h1 className="hs-title">Bảo mật tài khoản</h1>
                 <button type="button" className="ha-back hs-notifications" aria-label="Lịch sử bảo mật" onClick={() => { setSecurityStatus(''); setActiveEditor('audit'); }}>
                   <Bell size={20} />{auditEntries.length > 0 && <b aria-hidden="true">{auditEntries.length > 9 ? '9+' : auditEntries.length}</b>}
                 </button>
-              </div>
-              <h1 className="hs-title">Bảo mật</h1>
+              </div></>}
               {showSmsOption && <div className="hs-score">
                 <span className="hs-score-ring" style={{ '--hs-score': score + '%' }}><span>{score}%</span></span>
                 <div><strong>{score >= 80 ? 'An toàn' : 'Bảo vệ cơ bản'}</strong>
@@ -426,11 +433,11 @@ export default function IdentitySecurityCenter({
               {!vpsMode && <button className="hs-row hs-card hs-delete" type="button" disabled={isLoading || isDeleting} onClick={() => {
                 setSecurityStatus(''); setDeleteAcknowledged(false); setDeletionPassword(''); setDeletionConfirmation(''); setActiveEditor('delete-warning');
               }}><SecurityIcon icon={Trash2} tone="red" /><strong>Xóa tài khoản</strong><ChevronRight size={16} /></button>}
-              {showEnrollment && <AuthNotice kind="enroll" title="Bật Face ID / vân tay?" icon={<ScanFace size={30} />}
+              {showEnrollment && <AuthNotice kind="enroll" title={/face id/iu.test(quickLogin.label || '') ? 'Bật Face ID?' : 'Bật sinh trắc học?'} icon={<ScanFace size={30} />}
                 onClose={() => { if (!isLoading) setShowEnrollment(false); }}>
                 <p>Lần sau đăng nhập chỉ cần một chạm.</p>
                 {securityStatus && <p role="alert" className="ha-error">{securityStatus}</p>}
-                <AuthAction arrow={false} disabled={isLoading} busy={isLoading} onClick={toggleBiometric}>{isLoading ? 'Đang xác thực…' : 'Bật sinh trắc học'}</AuthAction>
+                <AuthAction arrow={false} disabled={isLoading} busy={isLoading} onClick={toggleBiometric}>{isLoading ? 'Đang xác thực…' : (/face id/iu.test(quickLogin.label || '') ? 'Bật Face ID' : 'Bật sinh trắc học')}</AuthAction>
                 <button type="button" className="ha-text" disabled={isLoading} onClick={() => setShowEnrollment(false)}>Để sau</button>
               </AuthNotice>}
               {['sms', 'verify-phone'].includes(activeEditor) && <PhoneSecurityEditor info={smsStatus} verifyPhone={activeEditor === 'verify-phone'}
@@ -462,7 +469,7 @@ export default function IdentitySecurityCenter({
                   </div>
                 </form>
               </SecurityDialog>}
-              {activeEditor === 'pin' && <SecurityDialog screen="pin" title={['PIN hiện tại','PIN mới','Nhập lại PIN mới'][pinStep]}
+              {activeEditor === 'pin' && <SecurityDialog screen="pin" title={['Mã PIN hiện tại','Mã PIN mới','Nhập lại PIN mới'][pinStep]}
                 header={<p className="hs-progress">{pinStep + 1} / 3</p>} busy={isLoading} onClose={() => {
                   if (pinStep > 0) { setPinStep(pinStep - 1); setSecurityStatus(''); return; }
                   closeEditor(); setCurrentPin(''); setNewPin(''); setNewPinConfirm('');
@@ -496,7 +503,7 @@ export default function IdentitySecurityCenter({
                   <button type="submit" disabled={isLoading} className="w-full rounded-lg bg-emerald-700 px-3 py-2.5 text-sm font-bold text-white disabled:opacity-50">{isLoading ? 'Đang cập nhật...' : 'Xác nhận đổi email'}</button>
                 </form>
               )}
-              {activeEditor === 'devices' && <SecurityDialog screen="devices" title="Thiết bị" busy={isLoading} onClose={closeEditor}>
+              {activeEditor === 'devices' && <SecurityDialog screen="devices" title="Thiết bị tin cậy" busy={isLoading} onClose={closeEditor}>
                 <div className="hs-form">
                   <div className="hs-card">
                     {devices.length ? devices.map(item => {
@@ -551,7 +558,7 @@ export default function IdentitySecurityCenter({
                   </div>
                 </div>
               </SecurityDialog>}
-              {activeEditor === 'delete' && !vpsMode && <SecurityDialog screen="delete" title="Xác nhận" busy={isDeleting} onClose={() => {
+              {activeEditor === 'delete' && !vpsMode && <SecurityDialog screen="delete" title="Xác nhận xóa" busy={isDeleting} onClose={() => {
                 setActiveEditor('delete-warning'); setDeletionPassword(''); setSecurityStatus('');
               }}>
                 <form onSubmit={handleDeleteAccount} className="hs-form">
@@ -559,8 +566,8 @@ export default function IdentitySecurityCenter({
                   <AuthPassword label="Mật khẩu hiện tại" value={deletionPassword} onChange={setDeletionPassword} disabled={isDeleting} outlined />
                   {securityStatus && <p role="alert" className="ha-error">{securityStatus}</p>}
                   <div className="hs-actions">
-                    <AuthAction type="submit" danger arrow={false} disabled={isDeleting} busy={isDeleting}>
-                      {isDeleting ? 'Đang xóa tài khoản…' : 'Xóa vĩnh viễn tài khoản'}
+                    <AuthAction type="submit" aria-label="Xóa vĩnh viễn tài khoản" danger arrow={false} disabled={isDeleting} busy={isDeleting}>
+                      {isDeleting ? 'Đang xóa tài khoản…' : 'Xóa vĩnh viễn'}
                     </AuthAction>
                     <button type="button" className="ha-text" disabled={isDeleting} onClick={() => {
                       closeEditor(); setDeletionPassword(''); setDeletionConfirmation('');
