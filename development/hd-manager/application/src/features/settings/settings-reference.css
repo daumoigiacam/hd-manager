@@ -233,9 +233,15 @@
 .settings-ref .st-transaction .st-tx-details { display: block; margin-top: 2px; color: var(--st-muted); overflow-wrap: anywhere; font-size: 12px; }
 .settings-ref .st-tx-head { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 3px 8px; }
 .settings-ref .st-tx-badge { border-radius: 20px; padding: 4px 9px; font-size: 10px; font-weight: 750; white-space: nowrap; }
-.settings-ref .st-pagination { display: flex; justify-content: center; align-items: center; margin: 17px 0 0; }
-.settings-ref .st-pagination > span { padding: 10px 15px; margin-inline: 13px; border: 1px solid var(--st-line); background: #fff; border-radius: 28px; font-size: 13px; color: var(--st-muted); }
-.settings-ref .st-pagination strong { color: var(--st-ink); }
+.settings-ref .hd-list-pagination--compact {
+  display: flex; align-items: center; justify-content: center; gap: 13px; margin: 17px 0 0;
+}
+.settings-ref .hd-list-pagination--compact button,
+.settings-ref .hd-list-pagination--compact select {
+  min-height: 46px; border: 1px solid var(--st-line); border-radius: 30px; background: #fff; color: var(--st-ink);
+}
+.settings-ref .hd-list-pagination--compact button { width: 46px; }
+.settings-ref .hd-list-pagination--compact select { padding-inline: 15px 26px; font-weight: 700; }
 .settings-ref[data-settings-page="security"] { padding-top: 0; }
 .settings-ref[data-settings-page="security"] .hs-content { padding: 0; }
 .settings-ref[data-settings-page="security"] .hs-label { margin: 8px 5px 0; letter-spacing: .05em; }

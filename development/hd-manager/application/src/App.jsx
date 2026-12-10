@@ -34083,13 +34083,7 @@ function BankPaymentCenterView({
             </article>;
           })}
         </div>
-        {bankTransactionPage.total > 0 && <nav className="st-pagination" aria-label="Trang giao dịch ngân hàng">
-          <button type="button" className="settings-ref-icon-button" aria-label="Trang trước"
-            disabled={bankTransactionPage.page === 0} onClick={() => bankTransactionPage.setPage(bankTransactionPage.page - 1)}><ChevronLeft size={18} /></button>
-          <span><strong>Trang {bankTransactionPage.page + 1}</strong> / {bankTransactionPage.pageCount}</span>
-          <button type="button" className="settings-ref-icon-button" aria-label="Trang sau"
-            disabled={bankTransactionPage.page + 1 >= bankTransactionPage.pageCount} onClick={() => bankTransactionPage.setPage(bankTransactionPage.page + 1)}><ChevronRight size={18} /></button>
-        </nav>}
+        <ListPagination pagination={bankTransactionPage} label="Trang giao dịch ngân hàng" compact />
       </section>
       <details className="st-data-details">
         <summary>Thanh toán đã ghi nhận</summary>

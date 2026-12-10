@@ -5,6 +5,7 @@ import {createRequire} from 'node:module';
 import {parse} from '@babel/parser';
 import {transformSync} from 'esbuild';
 import React from 'react';
+import {ArrowDown as BankIncoming} from 'lucide-react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {BANK_PRIMARY_COLLECTIONS,getBankWorkspaceReadCollections} from '../src/services/bankWorkspaceReadPlan.js';
 import {isBankTransactionIgnored,sortBankTransactionsByTransactionDate} from '../src/utils/bankTransactionView.js';
@@ -43,7 +44,7 @@ const env={React,useMemo:React.useMemo,useState:React.useState,useEffect:React.u
  sortBankTransactionsByTransactionDate,getPaymentDateKey:r=>r.date,getPaymentDateSource:r=>r.date,
  parseLooseMoneyValue:Number,formatCurrency:String,formatDateLabel:String,formatDateTimeLabel:String,
  resolveBankTransactionAmount:r=>r.amount,resolveBankTransactionContent:r=>r.content,resolveBankTransactionDate:r=>r.date,
- getCustomerDisplayName:r=>r?.name||'',getBankOptionLabel:String,ChevronLeft:()=>null};
+ getCustomerDisplayName:r=>r?.name||'',getBankOptionLabel:String,ChevronLeft:()=>null,BankIncoming};
 function fixture(props={}){
  const slots=[];let index=0,tree;
  const state=initial=>{const slot=index++;if(!(slot in slots))slots[slot]=typeof initial==='function'?initial():initial;
@@ -78,26 +79,26 @@ test('100 committed transactions display a bounded first page before unrelated p
  const bankTransactions=Array.from({length:100},(_,n)=>({id:'bank'+n,amount:1000+n,content:'ENTRY '+n,date:'2026-11-16',status:n<3?'matched':'pending'}));
  const before=JSON.stringify(bankTransactions);
  const partial=render({bankTransactions,transactionDataAvailable:true});
- assert(partial.includes('ENTRY 0'));assert(partial.includes('ENTRY 19'));assert(!partial.includes('ENTRY 20'));
+ assert(partial.includes('ENTRY 0'));assert(partial.includes('ENTRY 14'));assert(!partial.includes('ENTRY 15'));
  assert(partial.includes('data-hd-essential-data-ready="true"'));assert(partial.includes('Đang tải lịch sử thanh toán'));
- assert(partial.includes('>3</span>'));assert.equal(JSON.stringify(bankTransactions),before);
+ assert(partial.includes('>3</strong>'));assert.equal(JSON.stringify(bankTransactions),before);
  const ready=render({bankTransactions,transactionDataAvailable:true,paymentDataAvailable:true,sourceFresh:true,
    payments:[{id:'p1',date:'2026-11-16',amount:500,method:'bank'}]});
  assert(ready.includes('500 đ'));assert(!ready.includes('Đang tải lịch sử thanh toán'));
 });
 
-test('all 100 transaction records remain sorted and reachable through the actual five pages, including reconciled and ignored records',()=>{
+test('all 100 transaction records remain sorted and reachable through the actual seven pages, including reconciled and ignored records',()=>{
  const bankTransactions=Array.from({length:100},(_,n)=>({id:'bank'+n,amount:1000+n,content:`ENTRY_${String(n).padStart(3,'0')}`,
   transactionDateTime:new Date(Date.UTC(2026,10,16,0,n)).toISOString(),date:'2026-11-16',
   ...(n%3===0?{reconciledPaymentId:'payment-'+n}:n%3===1?{status:'ignored'}:{status:'cancelled'})}));
  const original=JSON.stringify(bankTransactions),f=fixture({bankTransactions,transactionDataAvailable:true});
  f.render();assert.equal(f.page('Trang giao dịch ngân hàng').total,100);
  const seen=[];
- for(let page=0;page<5;page++){
+ for(let page=0;page<7;page++){
   f.page('Trang giao dịch ngân hàng').setPage(page);const html=f.render(),pagination=f.page('Trang giao dịch ngân hàng');
-  assert.equal(pagination.page,page);assert.equal(pagination.pageCount,5);assert.equal(pagination.items.length,20);
+  assert.equal(pagination.page,page);assert.equal(pagination.pageCount,7);assert.equal(pagination.items.length,page<6?15:10);
   for(const row of pagination.items)assert(html.includes(row.content));
-  assert.equal((html.match(/ENTRY_\d{3}/g)||[]).length,20);
+  assert.equal((html.match(/ENTRY_\d{3}/g)||[]).length,pagination.items.length);
   seen.push(...pagination.items.map(row=>row.id));
  }
  assert.deepEqual(seen,Array.from({length:100},(_,n)=>'bank'+(99-n)));
