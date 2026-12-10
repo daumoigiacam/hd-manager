@@ -19,6 +19,16 @@ on:
         required: true
         type: string
 
+      inspect_offline_routing:
+        description: Run the read-only Nginx route inspection on the production VPS
+        required: false
+        type: boolean
+        default: false
+      readiness_evidence:
+        description: Complete verified readiness report for this exact commit, as base64 JSON
+        required: false
+        type: string
+
 concurrency:
   group: ${{ github.event_name == 'pull_request' && format('validation-{0}', github.event.pull_request.number) || 'production' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -28,7 +38,44 @@ permissions:
   actions: read
 
 jobs:
+  inspect-offline-routing:
+    if: github.event_name == 'workflow_dispatch' && inputs.inspect_offline_routing == true && inputs.confirm_production_release == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Inspect the live Offline proxy without modifying Nginx
+        uses: appleboy/ssh-action@v1.2.2
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          script: |
+            python3 - <<'PY'
+            import json, re, subprocess
+            from urllib.parse import urlsplit
+            configuration = None
+            for command in (['nginx', '-T'], ['sudo', '-n', 'nginx', '-T']):
+                result = subprocess.run(command, capture_output=True, text=True, timeout=15)
+                if result.returncode == 0:
+                    configuration = result.stdout
+                    break
+            if configuration is None:
+                raise SystemExit('Active Nginx configuration is unavailable to this SSH principal.')
+            sections = re.split(r'^# configuration file ([^:]+):\s*$', configuration, flags=re.M)
+            matches = []
+            for path, content in zip(sections[1::2], sections[2::2]):
+                if not re.search(r'(?m)^\s*server_name\s+[^;]*\bapp\.hdconnect\.net\b[^;]*;', content) and '/api/offline' not in content:
+                    continue
+                locations = re.findall(r'(?m)^\s*location\s+([^\n{]+)\{', content)
+                includes = re.findall(r'(?m)^\s*include\s+([^;]+);', content)
+                proxies = [urlsplit(url).hostname or 'variable' for url in re.findall(r'(?m)^\s*proxy_pass\s+(\S+);', content)]
+                matches.append({'path': path, 'locations': [value.strip() for value in locations if '/api' in value], 'includeCount': len(includes), 'upstreamHosts': sorted(set(proxies))})
+            print(json.dumps(matches))
+            if not matches:
+                raise SystemExit('No HD Manager proxy host or Offline route was found.')
+            PY
   deploy:
+    if: github.event_name != 'workflow_dispatch' || inputs.inspect_offline_routing != true
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
@@ -139,6 +186,34 @@ jobs:
 
       - name: KPI gate
         run: npm run test:kpi
+
+      - name: Verify owner-provided exact-source HTTPS QA evidence
+        if: github.event_name == 'workflow_dispatch' && inputs.confirm_production_release == false && inputs.readiness_evidence != ''
+        env:
+          EXPECTED_SOURCE: ${{ github.sha }}
+          HD_READINESS_EVIDENCE: ${{ inputs.readiness_evidence }}
+        run: |
+          node --input-type=module <<'JS'
+          import fs from 'node:fs/promises';
+          import {verifyAndroidReadiness} from './scripts/android-release-readiness-gate.mjs';
+          import {productionOfflineConfiguration} from './scripts/production-offline-preflight.mjs';
+          const raw = process.env.HD_READINESS_EVIDENCE || '';
+          if (raw.length > 60000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(raw)) throw Error('Invalid readiness evidence');
+          const report = JSON.parse(Buffer.from(raw, 'base64').toString('utf8'));
+          await verifyAndroidReadiness(report, {expectedSource: process.env.EXPECTED_SOURCE});
+          productionOfflineConfiguration(report.productionConfiguration);
+          await fs.mkdir('owner-readiness', {recursive:true});
+          await fs.writeFile('owner-readiness/production-readiness.json', JSON.stringify(report));
+          JS
+
+      - name: Upload verified exact-source HTTPS QA evidence
+        if: github.event_name == 'workflow_dispatch' && inputs.confirm_production_release == false && inputs.readiness_evidence != ''
+        uses: actions/upload-artifact@v5
+        with:
+          name: hd-manager-production-readiness-${{ github.sha }}
+          path: owner-readiness/production-readiness.json
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Require same-source HTTPS Offline readiness before deployment
         if: github.event_name == 'workflow_dispatch' && inputs.confirm_production_release == true
