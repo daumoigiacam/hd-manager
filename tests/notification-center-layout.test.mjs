@@ -8,7 +8,7 @@ const notificationCenterStart = app.indexOf('{showNotificationCenter && (');
 const notificationCenterEnd = app.indexOf('<HDNavigation ', notificationCenterStart);
 assert(notificationCenterStart >= 0, 'Notification center must be rendered conditionally.');
 assert(notificationCenterEnd > notificationCenterStart, 'Notification center must end before the shared action navigation.');
-assert.match(app.slice(notificationCenterEnd), /quickActions=\{activeTab === 'orders' \|\| activeTab === 'debt' \|\| useDispatchReferenceHeader \? \[\] : showFloatingQuickActionButton \? quickActionItems : mobileContextualQuickActionItems\}/,
+assert.match(app.slice(notificationCenterEnd), /quickActions=\{activeTab === 'orders' \|\| activeTab === 'debt' \|\| activeTab === 'settings' \|\| activeTab === 'bank_payments' \|\| useDispatchReferenceHeader \? \[\] : showFloatingQuickActionButton \? quickActionItems : mobileContextualQuickActionItems\}/,
   'Floating quick actions must remain wired through the navigation after the dialog.');
 const notificationCenter = app.slice(notificationCenterStart, notificationCenterEnd);
 
