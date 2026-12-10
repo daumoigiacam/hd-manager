@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import test from 'node:test';import assert from 'node:assert/strict';import{appFunction}from'./helpers/app-source-function.mjs';
 import {clearHomeSessionReport as clearReport} from '../src/services/homeSessionReport.js';
 test('transport metadata keeps ordered object and functional updates without allocating unused React state',()=>{
@@ -62,16 +63,11 @@ test('small route preferences cannot override identity, cross context revisions 
  const restored=load();preference({...restored,activeTab:'orders'});assert(JSON.parse(values.get('session')).revision,'legacy is upgraded by full save before route-only writes');
  window.location.search='?clearSession=1';assert.equal(load().currentUser,null);assert.equal(values.size,0);
 });
-test('actual native status-bar callback skips same-style navigation, restores modal style, and retries failures safely',async()=>{
- const nativeStatusBarRequestRef={current:null},pending=[],errors=[],doc={documentElement:{dataset:{hdOpenModalCount:'0'}}};
- const SystemBars={setStyle:options=>new Promise((resolve,reject)=>pending.push({options,resolve,reject}))};
- const update=activeTab=>appFunction('updateStatusBar',{activeTab,nativeStatusBarRequestRef,SystemBars,document:doc,recordStartupEvent:(...args)=>errors.push(args)})();
- update('home');update('executive_dashboard');assert.equal(pending.length,1);
- update('more');update('orders');update('settings');assert.equal(pending.length,2);
- doc.documentElement.dataset.hdOpenModalCount='1';update('settings');assert.equal(pending[2].options.style,'LIGHT');
- pending[1].reject({code:'old-request-failed'});await Promise.resolve();assert.equal(nativeStatusBarRequestRef.current.style,'LIGHT','older failure cannot clear newer request');
- pending[2].reject({code:'current-request-failed'});await Promise.resolve();assert.equal(nativeStatusBarRequestRef.current,null);
- update('settings');assert.equal(pending.length,4);pending[3].resolve();
- doc.documentElement.dataset.hdOpenModalCount='0';update('settings');assert.equal(pending[4].options.style,'DARK');
- assert.equal(errors.length,2);for(const request of pending)request.resolve();
+test('native Android keeps dark system icons across navigation and modal changes', () => {
+  const app = readFileSync(new URL('../development/hd-manager/application/src/App.jsx', import.meta.url), 'utf8');
+  const activity = readFileSync(new URL('../android/app/src/main/java/com/hdmanager/app/MainActivity.java', import.meta.url), 'utf8');
+  assert.match(activity, /setStatusBarColor\(Color\.TRANSPARENT\)/);
+  assert.match(activity, /setAppearanceLightStatusBars\(true\)/);
+  assert.match(activity, /setAppearanceLightNavigationBars\(true\)/);
+  assert.doesNotMatch(app, /SystemBars\.setStyle|setStatusBarDarkIcons|updateStatusBar/);
 });
