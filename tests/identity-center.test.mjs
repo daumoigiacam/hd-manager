@@ -344,35 +344,15 @@ assert.match(identityFunctionSource, /ownerResetRequestId: safeApprovalRequestId
 assert.match(identityFunctionSource, /temporaryPassword: DEFAULT_FIRST_LOGIN_PASSWORD/);
 assert.match(appSource, /const handleOwnerResetEmployeePassword = async/);
 assert.match(appSource, /canResetEmployeePassword=\{isOwnerAccount\}/);
-assert.match(appSource, /handleIdentityOwnerResetRequest/);
+assert.match(appSource, /handleIdentityOwnerResetApproval/);
 assert.match(appSource, /identityResetRequestId/);
 
-const loginViewStart = appSource.indexOf('function LoginRegisterView');
-const loginViewSource = appSource.slice(loginViewStart, loginViewStart + 25000);
-assert.ok(loginViewStart >= 0, 'LoginRegisterView must exist');
-assert.match(
-  loginViewSource,
-  /\{!showForgotPassword && <>[\s\S]*?autoComplete=\{vpsStagingMode \? 'email' : 'username'\}[\s\S]*?autoComplete="current-password"[\s\S]*?<\/>,?\}/,
-  'Login credentials must be hidden while password recovery is open'
-);
-assert.match(
-  loginViewSource,
-  /\{!showForgotPassword && \([\s\S]*?<button[\s\S]*?type="submit"[\s\S]*?disabled=\{isLoggingIn\}[\s\S]*?<\/button>[\s\S]*?\)\}/,
-  'Login submit action must be hidden while password recovery is open'
-);
-assert.match(loginViewSource, /<form onSubmit=\{handleAuthFormSubmit\}/);
+const loginViewSource = await readFile(new URL('../src/features/identity/HdLoginReference.jsx', import.meta.url), 'utf8');
+assert.match(loginViewSource, /screen === 'password' && <>[\s\S]*?label="Mật khẩu"[^>]*>/);
+assert.doesNotMatch(loginViewSource, /screen === 'trusted'|onRequestOwnerReset/);
 assert.match(loginViewSource, /void warmIdentityLoginService\(\)/);
-assert.match(loginViewSource, /if \(!showForgotPassword\) \{\s*if \(loginIdentityConfirmed\) return handleLoginSubmit\(event\)/);
-assert.match(loginViewSource, /if \(!recoveryToken\) return handleForgotPasswordSubmit\(event\)/);
-assert.match(loginViewSource, /setRequestOwnerReset\(false\)/);
-assert.match(loginViewSource, /value=\{requestOwnerReset \? 'owner' : 'device'\}/);
-assert.match(loginViewSource, /onRequestOwnerReset/);
-assert.match(appSource, /value: 'owner', label: 'Xin lại mật khẩu'/);
-assert.match(loginViewSource, /setLoginPhone\(nextLoginIdentifier\)/);
-assert.match(loginViewSource, /setLoginPassword\(nextLoginPassword\)/);
-assert.match(loginViewSource, /setShowForgotPassword\(false\)/);
-assert.match(loginViewSource, /biometricAutoLoginStartedRef/);
-assert.match(loginViewSource, /void runBiometricLogin\(\)/);
+assert.match(loginViewSource, /setResetToken\(''\); setPassword\(''\); setConfirmation\(''\); setScreen\('reset-done'\)/);
+assert.match(loginViewSource, /onBiometricLogin\?\.\(\{ manual: true \}\)/);
 assert.match(appSource, /onBiometricLogin=\{handleIdentityBiometricLogin\}/);
 assert.match(appSource, /shouldRequireBiometricUnlock\(persistedSession\.currentUser\)/);
 assert.match(appSource, /identityBiometricLogin\(\{ appId, manual: true \}\)/);

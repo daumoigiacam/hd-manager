@@ -3,6 +3,7 @@ const {requiresIdentitySetup}=require('./identitySetupPolicy.cjs');
 const { createPasskeyService } = require('./identityPasskeys');
 const { asIso } = require('./identityTime');
 const { recordManualAttendance } = require('./attendanceManual');
+const { normalizeVietnamSmsPhone, consumeFirebasePhoneProof } = require('./identityPhoneProof');
 
 const IDENTITY_ACCOUNT_COLLECTION = 'identity_accounts';
 const IDENTITY_AUDIT_COLLECTION = 'identity_audit_logs';
@@ -16,7 +17,7 @@ const RESET_TOKEN_TTL_MS = 10 * 60 * 1000;
 const OWNER_RESET_REQUEST_COOLDOWN_MS = 10 * 60 * 1000;
 const OWNER_RESET_APPROVAL_LEASE_MS = 2 * 60 * 1000;
 const MAX_LOGIN_ATTEMPTS = 5;
-const LOGIN_BLOCK_MS = 10 * 60 * 1000;
+const LOGIN_BLOCK_MS = 15 * 60 * 1000;
 const COMPANY_REGISTRATION_SETTING_KEYS = new Set([
   'bankId',
   'bankName',
@@ -370,13 +371,19 @@ const createIdentityCenter = ({ db, admin, getAppId }) => {
       throw Object.assign(new Error('Tài khoản không còn hoạt động.'), { statusCode: 403 });
     }
     if (current.passwordHash !== expected.passwordHash
+      || Boolean(current.smsMfaEnabled) !== Boolean(expected.smsMfaEnabled)
+      || (current.smsVerifiedPhone || '') !== (expected.smsVerifiedPhone || '')
       || Number(current.credentialVersion || 0) !== Number(expected.credentialVersion || 0)) {
       throw Object.assign(new Error('Thông tin bảo mật đã thay đổi. Vui lòng đăng nhập lại.'), { statusCode: 401 });
     }
     return current;
   };
 
-  const issueSession = async ({ identityId, identity, device, loginRateRef = null, observeTiming }) => {
+  const issueSession = async ({ identityId, identity, device, loginRateRef = null, observeTiming, smsApproved = false }) => {
+    if (identity.smsMfaEnabled && !smsApproved) throw Object.assign(
+      new Error('Tài khoản yêu cầu mật khẩu và mã SMS. Vui lòng đăng nhập bằng mật khẩu.'),
+      { statusCode: 428, code: 'SMS_PASSWORD_REQUIRED' }
+    );
     const timed=typeof observeTiming==='function'?observeTiming:(_name,operation)=>operation();
     const now = new Date();
     const cleanDevice = sanitizeDevice(device);
@@ -494,7 +501,7 @@ const createIdentityCenter = ({ db, admin, getAppId }) => {
     }
   };
 
-  const registerCompany = async ({ companyName, phone, password, device, appId, companySettings = {} }) => {
+  const registerCompany = async ({ companyName, ownerName, phone, password, device, appId, companySettings = {}, smsToken }) => {
     const normalizedName = `${companyName || ''}`.trim().replace(/\s+/g, ' ');
     const normalizedPhone = normalizePhone(phone);
     const resolvedAppId = getAppId(appId);
@@ -515,6 +522,9 @@ const createIdentityCenter = ({ db, admin, getAppId }) => {
       return { success: false, statusCode: 409, message: 'So dien thoai nay da duoc dang ky.' };
     }
 
+    const smsVerifiedPhone = await consumeFirebasePhoneProof({
+      admin, db, token: smsToken, phone: normalizedPhone, purpose: 'register',
+    });
     const now = new Date();
     const companyId = `comp_${safeIdPart(crypto.randomUUID())}`;
     const employeeId = `emp_${safeIdPart(crypto.randomUUID())}`;
@@ -541,7 +551,7 @@ const createIdentityCenter = ({ db, admin, getAppId }) => {
       id: employeeId,
       companyId,
       phone: normalizedPhone,
-      name: 'Chu doanh nghiep',
+      name: String(ownerName || '').trim().slice(0, 160) || 'Chu doanh nghiep',
       position: 'Chu doanh nghiep',
       role: 'super_admin',
       startDate: now.toISOString().slice(0, 10),
@@ -572,6 +582,7 @@ const createIdentityCenter = ({ db, admin, getAppId }) => {
       name: employee.name,
       phone: normalizedPhone,
       phoneNormalized: normalizedPhone,
+      ...(smsVerifiedPhone ? { smsVerifiedPhone, smsVerifiedAt: now } : {}),
       username: '',
       usernameNormalized: '',
       passwordHash,
@@ -617,8 +628,10 @@ const createIdentityCenter = ({ db, admin, getAppId }) => {
     };
   };
 
-  const enforceLoginRateLimit = async (identifier = '') => {
-    const key = hashOpaqueSecret(`${normalizePhone(identifier) || normalizeUsername(identifier)}|login`);
+  const enforceLoginRateLimit = async (identifier = '', namespace = 'login') => {
+    const subject = namespace === 'login' || namespace === 'biometric'
+      ? normalizePhone(identifier) || normalizeUsername(identifier) : identifier;
+    const key = hashOpaqueSecret(`${subject}|${namespace}`);
     const ref = db.collection(IDENTITY_RATE_LIMIT_COLLECTION).doc(key);
     const now = Date.now();
     const snapshot = await ref.get();
@@ -631,19 +644,22 @@ const createIdentityCenter = ({ db, admin, getAppId }) => {
 
   const recordLoginAttempt = async (ref, success) => {
     const now = new Date();
-    await db.runTransaction(async transaction => {
+    return db.runTransaction(async transaction => {
       const snapshot = await transaction.get(ref);
       const data = snapshot.exists ? snapshot.data() : {};
       if (success) {
         transaction.set(ref, { attempts: 0, blockedUntil: null, updatedAt: now }, { merge: true });
-        return;
+        return MAX_LOGIN_ATTEMPTS;
       }
-      const attempts = Number(data.attempts || 0) + 1;
+      const previousLock = data.blockedUntil?.toMillis?.() || 0;
+      if (previousLock > now.getTime()) return 0;
+      const attempts = (previousLock ? 0 : Number(data.attempts || 0)) + 1;
       transaction.set(ref, {
         attempts,
         blockedUntil: attempts >= MAX_LOGIN_ATTEMPTS ? new Date(now.getTime() + LOGIN_BLOCK_MS) : null,
         updatedAt: now
       }, { merge: true });
+      return Math.max(0, MAX_LOGIN_ATTEMPTS - attempts);
     });
   };
 
@@ -652,7 +668,9 @@ const createIdentityCenter = ({ db, admin, getAppId }) => {
     if (!token) throw Object.assign(new Error('Phiên đăng nhập không hợp lệ.'), { statusCode: 401 });
     const decoded = await admin.auth().verifyIdToken(token, true);
     const identityId = `${decoded.identityId || ''}`;
-    if (!identityId) throw Object.assign(new Error('Phiên đăng nhập không thuộc Identity Center.'), { statusCode: 401 });
+    if (!identityId || decoded.firebase?.sign_in_provider === 'phone') {
+      throw Object.assign(new Error('Phiên đăng nhập không thuộc Identity Center.'), { statusCode: 401 });
+    }
     const identitySnap = await getIdentityRef(identityId).get();
     if (!identitySnap.exists) throw Object.assign(new Error('Không tìm thấy tài khoản xác thực.'), { statusCode: 401 });
     const identity = identitySnap.data();
@@ -690,10 +708,17 @@ const createIdentityCenter = ({ db, admin, getAppId }) => {
     return { identityId, identity, decoded, alreadyDeleted: false };
   };
 
-  const login = async ({ identifier, password, device, appId, observeTiming }) => {
+  const login = async ({ identifier, password, device, appId, observeTiming, smsToken }) => {
     const timed=typeof observeTiming==='function'?observeTiming:(_name,operation)=>operation();
     const rate = await timed('rate',()=>enforceLoginRateLimit(identifier));
-    if (rate.blocked) return { success: false, statusCode: 429, message: `Đăng nhập bị tạm khóa. Vui lòng thử lại sau ${Math.ceil(rate.waitMs / 60000)} phút.` };
+    if (rate.blocked) return { success: false, statusCode: 429, code: 'LOGIN_LOCKED', waitSeconds: Math.ceil(rate.waitMs / 1000), message: 'Đăng nhập bị tạm khóa.' };
+    const rejectPassword = async () => {
+      const remaining = await recordLoginAttempt(rate.ref, false);
+      return remaining ? { success: false, statusCode: 401, code: 'LOGIN_REJECTED', remaining,
+        message: 'Số điện thoại hoặc mật khẩu không đúng.' }
+        : { success: false, statusCode: 429, code: 'LOGIN_LOCKED', waitSeconds: LOGIN_BLOCK_MS / 1000,
+          message: 'Đăng nhập bị tạm khóa.' };
+    };
     // The documented first-login password is intentionally allowed only for the
     // one-time migration path. Every replacement password still uses the
     // regular strength policy below.
@@ -704,27 +729,27 @@ const createIdentityCenter = ({ db, admin, getAppId }) => {
     let identityId = identity?.id;
     if (!identity) {
       const publicAccount = await timed('migration',()=>getPublicAccountFromIdentifier({ db, appId: getAppId(appId), identifier }));
-      if (!publicAccount) {
-        await recordLoginAttempt(rate.ref, false);
-        return { success: false, statusCode: 401, message: 'Số điện thoại hoặc mật khẩu không đúng.' };
-      }
+      if (!publicAccount) return rejectPassword();
       const migrated = await timed('migration',()=>createOrMigrateIdentity({ publicAccount, password, identifier }));
-      if (migrated.error) {
-        await recordLoginAttempt(rate.ref, false);
-        return { success: false, statusCode: 401, message: migrated.error };
-      }
+      if (migrated.error) return rejectPassword();
       identity = migrated.identity;
       identityId = migrated.identityId;
     } else if (identity.status !== 'active' || identity.lockedAt || !(await timed('password',()=>verifyPassword(password, identity.passwordHash)))) {
-      await recordLoginAttempt(rate.ref, false);
-      return { success: false, statusCode: 401, message: 'Số điện thoại hoặc mật khẩu không đúng.' };
+      return rejectPassword();
     }
-    const session = await issueSession({ identityId, identity, device, loginRateRef: rate.ref, observeTiming });
+    if (identity.smsMfaEnabled && !smsToken) return {
+      success: false, statusCode: 428, code: 'SMS_OTP_REQUIRED', phone: identity.smsVerifiedPhone,
+      message: 'Nhập mã SMS để hoàn tất đăng nhập.',
+    };
+    if (identity.smsMfaEnabled) {
+      await consumeFirebasePhoneProof({ admin, db, token: smsToken, phone: identity.smsVerifiedPhone, purpose: 'login' });
+    }
+    const session = await issueSession({ identityId, identity, device, loginRateRef: rate.ref, observeTiming, smsApproved: Boolean(identity.smsMfaEnabled) });
     return { success: true, ...session };
   };
 
   const biometricLogin = async ({ identifier, device, deviceSecret, biometricProof = false }) => {
-    const rate = await enforceLoginRateLimit(`biometric:${identifier}`);
+    const rate = await enforceLoginRateLimit(identifier, 'biometric');
     if (rate.blocked) {
       return { success: false, statusCode: 429, message: `Đăng nhập sinh trắc học bị tạm khóa. Vui lòng thử lại sau ${Math.ceil(rate.waitMs / 60000)} phút.` };
     }
@@ -751,9 +776,23 @@ const createIdentityCenter = ({ db, admin, getAppId }) => {
     return { success: true, ...session };
   };
 
-  const completeSetup = async ({ authorization, device, password, username, pin, biometricEnabled, trustDevice = false, deviceSecret: enrollmentSecret = '' }) => {
+  const completeSetup = async ({ authorization, device, password, username, pin, currentPassword, currentPin, biometricEnabled, trustDevice = false, deviceSecret: enrollmentSecret = '' }) => {
     if (password && biometricEnabled) throw Object.assign(new Error('Hoàn tất đổi mật khẩu trước khi bật sinh trắc học.'), { statusCode: 400 });
     const { identityId, identity } = await getVerifiedIdentity(authorization);
+    const changingPassword = Boolean(password && !identity.requiresPasswordChange);
+    const changingPin = Boolean(pin && identity.pinHash);
+    if (changingPassword || changingPin) {
+      const rate = await enforceLoginRateLimit(identityId, 'security-change');
+      if (rate.blocked) throw Object.assign(new Error('Tạm khóa cập nhật bảo mật. Vui lòng thử lại sau.'), { statusCode: 429 });
+      const valid = changingPassword
+        ? await verifyPassword(currentPassword, identity.passwordHash)
+        : await verifyPassword(currentPin, identity.pinHash);
+      await recordLoginAttempt(rate.ref, valid);
+      if (!valid) throw Object.assign(new Error(changingPassword ? 'Mật khẩu hiện tại không đúng.' : 'PIN hiện tại không đúng.'), { statusCode: 401 });
+      if (password && password === currentPassword) {
+        throw Object.assign(new Error('Mật khẩu mới phải khác mật khẩu hiện tại.'), { statusCode: 400 });
+      }
+    }
     const cleanDevice = sanitizeDevice(device);
     const identityRef = getIdentityRef(identityId);
     const deviceRef = identityRef.collection('devices').doc(cleanDevice.deviceId);
@@ -845,7 +884,7 @@ const createIdentityCenter = ({ db, admin, getAppId }) => {
     // Refresh Firebase custom claims immediately after first-time setup or a
     // username change so auto-login never restores an outdated identity.
     const refreshedIdentity = { ...identity, ...updates, username: normalizedUsername, setup: nextSetup };
-    const refreshedSession = await issueSession({ identityId, identity: refreshedIdentity, device: cleanDevice });
+    const refreshedSession = await issueSession({ identityId, identity: refreshedIdentity, device: cleanDevice, smsApproved: true });
     return {
       success: true,
       deviceSecret,
@@ -856,30 +895,56 @@ const createIdentityCenter = ({ db, admin, getAppId }) => {
     };
   };
 
-  const requestRecovery = async ({ identifier, device, deviceSecret, pin = '', biometricProof = false }) => {
+  const phoneSecurity = async ({ authorization, enabled, verifyPhone = false, password, smsToken }) => {
+    const { identityId, identity } = await getVerifiedIdentity(authorization);
+    const mfaEnabled = Boolean(identity.smsMfaEnabled);
+    const phone = mfaEnabled ? identity.smsVerifiedPhone : normalizeVietnamSmsPhone(identity.phoneNormalized || identity.phone);
+    const setMfa = typeof enabled === 'boolean';
+    if (verifyPhone !== true && !setMfa) {
+      return { success: true, verified: Boolean(phone && phone === identity.smsVerifiedPhone), enabled: mfaEnabled, phone };
+    }
+    const rate = await enforceLoginRateLimit(identityId, 'security-sms');
+    if (rate.blocked) throw Object.assign(new Error('Tạm khóa cập nhật xác thực SMS. Vui lòng thử lại sau.'), { statusCode: 429 });
+    const valid = await verifyPassword(password, identity.passwordHash);
+    await recordLoginAttempt(rate.ref, valid);
+    if (!valid) {
+      throw Object.assign(new Error('Mật khẩu hiện tại không đúng.'), { statusCode: 401 });
+    }
+    const nextMfa = setMfa ? enabled : mfaEnabled;
+    const purpose = setMfa ? (enabled ? 'enable-mfa' : 'disable-mfa') : 'verify-phone';
+    const canonicalPhone = await consumeFirebasePhoneProof({
+      admin, db, token: smsToken, phone, purpose,
+    });
+    const identityRef = getIdentityRef(identityId);
+    await db.runTransaction(async transaction => {
+      assertCurrentIdentity(await transaction.get(identityRef), identity);
+      transaction.update(identityRef, {
+        smsVerifiedPhone: canonicalPhone,
+        smsVerifiedAt: new Date(),
+        smsMfaEnabled: nextMfa,
+        updatedAt: new Date(),
+      });
+    });
+    await logAudit(identityId, setMfa ? (enabled ? 'sms_mfa_enabled' : 'sms_mfa_disabled') : 'sms_phone_verified');
+    return { success: true, verified: true, enabled: nextMfa, phone: canonicalPhone };
+  };
+
+  const requestRecovery = async ({ identifier, device, smsToken }) => {
+    const phone = normalizeVietnamSmsPhone(identifier);
+    await consumeFirebasePhoneProof({ admin, db, token: smsToken, phone, purpose: 'recovery' });
     const identity = await findIdentity(identifier);
-    const generic = { success: false, statusCode: 403, message: 'Thiết bị chưa được xác minh. Vui lòng đăng nhập trên thiết bị đã tin cậy hoặc liên hệ quản trị.' };
-    if (!identity || identity.status !== 'active') return generic;
+    if (!identity || identity.status !== 'active' || identity.lockedAt || phone !== identity.smsVerifiedPhone) return {
+      success: false, statusCode: 403, code: 'SMS_RECOVERY_UNAVAILABLE',
+      message: 'Số này chưa được xác minh để khôi phục tài khoản HD Manager. Nếu còn phiên đăng nhập, hãy xác minh số trong mục Bảo mật.',
+    };
     const cleanDevice = sanitizeDevice(device);
-    const deviceSnap = await getIdentityRef(identity.id).collection('devices').doc(cleanDevice.deviceId).get();
-    const saved = deviceSnap.exists ? deviceSnap.data() : null;
-    if (!saved?.trusted || saved?.revokedAt || !deviceSecret || !timingSafeTextEqual(saved.deviceSecretHash || '', hashOpaqueSecret(deviceSecret))) return generic;
-    // A protected Keychain/Keystore read is accepted as the biometric proof. When
-    // biometric is unavailable, the device secret alone is not sufficient: PIN is
-    // verified server-side before a recovery token is issued.
-    if (Number(saved.credentialVersion || 0) !== Number(identity.credentialVersion || 0)
-      || (saved.expiresAtIso && Date.parse(saved.expiresAtIso) <= Date.now())) {
-      throw Object.assign(new Error('Thiết bị đã hết hạn xác thực. Vui lòng dùng mật khẩu.'), { statusCode: 403 });
-    }
-    const biometricConfirmed = Boolean(biometricProof && saved.biometricEnabled);
-    if (!biometricConfirmed && (!identity.pinHash || !(await verifyPassword(pin, identity.pinHash)))) {
-      return { success: false, statusCode: 401, message: 'Nhập PIN 6 số để xác minh thiết bị tin cậy.' };
-    }
     const token = createRecoveryToken(identity.id);
     const tokenHash = hashOpaqueSecret(token);
     const now = new Date();
     const resetRef = getIdentityRef(identity.id).collection('reset_tokens').doc(tokenHash);
-    await resetRef.create({ identityId: identity.id, tokenHash, createdAt: now, expiresAt: new Date(now.getTime() + RESET_TOKEN_TTL_MS), usedAt: null, deviceId: cleanDevice.deviceId });
+    await resetRef.create({ identityId: identity.id, tokenHash, createdAt: now, expiresAt: new Date(now.getTime() + RESET_TOKEN_TTL_MS),
+      usedAt: null, deviceId: cleanDevice.deviceId, credentialVersion: Number(identity.credentialVersion || 0),
+      smsVerifiedPhone: phone });
     await logAudit(identity.id, 'password_reset_requested', { deviceId: cleanDevice.deviceId });
     return { success: true, resetToken: token, expiresInSeconds: RESET_TOKEN_TTL_MS / 1000, message: 'Xác minh thành công. Bạn có thể đặt mật khẩu mới.' };
   };
@@ -930,11 +995,17 @@ const createIdentityCenter = ({ db, admin, getAppId }) => {
       }
 
       const identity = identitySnap.data();
+      if (identity.status !== 'active' || identity.lockedAt
+        || (reset.credentialVersion !== undefined && Number(identity.credentialVersion || 0) !== reset.credentialVersion)
+        || !reset.smsVerifiedPhone || reset.smsVerifiedPhone !== identity.smsVerifiedPhone) {
+        return { error: 'Phiên đặt lại mật khẩu không còn hiệu lực. Vui lòng xác minh lại.' };
+      }
       const nextSetup = { ...(identity.setup || {}), passwordChanged: true };
       transaction.update(freshResetDoc.ref, { usedAt: now, usedAtIso: now.toISOString() });
       transaction.update(identityRef, {
         passwordHash: nextPasswordHash,
         requiresPasswordChange: false,
+        credentialVersion: Number(identity.credentialVersion || 0) + 1,
         setup: nextSetup,
         updatedAt: now,
         updatedAtIso: now.toISOString()
@@ -950,6 +1021,9 @@ const createIdentityCenter = ({ db, admin, getAppId }) => {
       return { success: true };
     });
     if (transactionResult?.error) return { success: false, statusCode: 400, message: transactionResult.error };
+    await admin.auth().revokeRefreshTokens(`identity_${safeIdPart(identityId)}`).catch(error => {
+      if (error?.code !== 'auth/user-not-found') throw error;
+    });
     return { success: true, message: 'Đổi mật khẩu thành công. Vui lòng đăng nhập bằng mật khẩu mới.' };
   };
 
@@ -1369,7 +1443,11 @@ const createIdentityCenter = ({ db, admin, getAppId }) => {
 
   const verifyPin = async ({ authorization, pin }) => {
     const { identityId, identity } = await getVerifiedIdentity(authorization);
-    if (!identity.pinHash || !(await verifyPassword(pin, identity.pinHash))) return { success: false, statusCode: 401, message: 'PIN không đúng.' };
+    const rate = await enforceLoginRateLimit(identityId, 'pin');
+    if (rate.blocked) return { success: false, statusCode: 429, message: 'PIN bị tạm khóa. Hãy dùng mật khẩu hoặc thử lại sau.' };
+    const valid = Boolean(identity.pinHash && /^\d{6}$/.test(pin || '') && await verifyPassword(pin, identity.pinHash));
+    await recordLoginAttempt(rate.ref, valid);
+    if (!valid) return { success: false, statusCode: 401, message: 'PIN không đúng.' };
     await logAudit(identityId, 'pin_verified');
     return { success: true };
   };
@@ -1595,6 +1673,7 @@ const createIdentityCenter = ({ db, admin, getAppId }) => {
     biometricLogin,
     completeSetup,
     requestRecovery,
+    phoneSecurity,
     completeRecovery,
     ownerResetEmployeePassword,
     requestOwnerPasswordReset,

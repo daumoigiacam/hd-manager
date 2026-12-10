@@ -25,8 +25,9 @@ const suffix = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 const identityId = `employee_recovery_${suffix}`;
 const username = `recovery_${suffix}`;
 const identityRef = db.collection(IDENTITY_ACCOUNT_COLLECTION).doc(identityId);
+const verifiedPhone = '+84399999999';
 
-const seedResetToken = async ({ token, deviceId = 'device-a', expiresAt, docId = tokenHash(token) }) => {
+const seedResetToken = async ({ token, deviceId = 'device-a', expiresAt, docId = tokenHash(token), smsVerified = true }) => {
   await identityRef.collection('reset_tokens').doc(docId).set({
     identityId,
     tokenHash: tokenHash(token),
@@ -34,6 +35,7 @@ const seedResetToken = async ({ token, deviceId = 'device-a', expiresAt, docId =
     expiresAt: expiresAt || new Date(Date.now() + 10 * 60 * 1000),
     usedAt: null,
     deviceId,
+    ...(smsVerified ? { smsVerifiedPhone: verifiedPhone } : {}),
   });
 };
 
@@ -48,6 +50,7 @@ const run = async () => {
     usernameNormalized: username,
     phone: '0399999999',
     phoneNormalized: '0399999999',
+    smsVerifiedPhone: verifiedPhone,
     status: 'active',
   });
 
@@ -96,7 +99,7 @@ const run = async () => {
   assert.equal(expired.statusCode, 400);
 
   const legacyToken = `legacy_${suffix}`;
-  await seedResetToken({ token: legacyToken, docId: `legacy_doc_${suffix}` });
+  await seedResetToken({ token: legacyToken, docId: `legacy_doc_${suffix}`, smsVerified: false });
   const legacyIdentityLookup = await db.collection(IDENTITY_ACCOUNT_COLLECTION)
     .where('usernameNormalized', '==', username)
     .limit(1)
@@ -113,7 +116,7 @@ const run = async () => {
     identifier: username,
     device: { deviceId: 'device-a' },
   });
-  assert.equal(legacyCompleted.success, true, JSON.stringify(legacyCompleted));
+  assert.equal(legacyCompleted.success, false, 'Legacy tokens without an SMS proof must no longer update a password');
 
   console.log('Identity recovery Firestore integration checks passed.');
 };

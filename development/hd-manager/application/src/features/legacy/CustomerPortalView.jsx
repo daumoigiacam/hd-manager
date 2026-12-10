@@ -50,6 +50,7 @@ export function createCustomerPortalView(runtime) {
   onMarkCustomerInboxItemsRead,
   onRedeemCustomerPoints,
   onLinkCustomerBankAccount,
+  renderAccountSecurity,
   onLogout
 }) {
   const financialReady=Boolean(financialState.scope&&financialState.status==='ready');
@@ -3543,7 +3544,13 @@ export function createCustomerPortalView(runtime) {
     if (activeTab === 'bank') return renderBank();
     if (activeTab === 'points') return renderPoints();
     if (activeTab === 'more') return <>{renderMore()}<button type="button" onClick={()=>setActiveTab('overview')}>Thông tin tài khoản</button></>;
-    if (activeTab === 'settings') return <section className="divide-y divide-gray-200 bg-white"><h2 className="p-4 text-xl font-extrabold">Cài đặt</h2><button type="button" onClick={()=>setActiveTab('more')} className="block w-full p-4 text-left font-bold">Hồ sơ cá nhân</button><button type="button" onClick={onLogout} className="block w-full p-4 text-left font-bold text-red-600">Đăng xuất</button></section>;
+    if (activeTab === 'settings') return <section className="divide-y divide-gray-200 bg-white"><h2 className="p-4 text-xl font-extrabold">Cài đặt</h2><button type="button" onClick={()=>setActiveTab('more')} className="block w-full p-4 text-left font-bold">Hồ sơ cá nhân</button>{renderAccountSecurity && <button type="button" onClick={() => setActiveTab('security')} className="block w-full p-4 text-left font-bold">Bảo mật</button>}<button type="button" onClick={onLogout} className="block w-full p-4 text-left font-bold text-red-600">Đăng xuất</button></section>;
+    if (activeTab === 'security' && renderAccountSecurity) return (
+      <section>
+        <button type="button" onClick={() => setActiveTab('settings')} className="mb-3 rounded-xl bg-white px-4 py-3 font-bold">Quay lại cài đặt</button>
+        {renderAccountSecurity()}
+      </section>
+    );
     if (activeTab === 'overview') return renderCustomerOverview();
     return renderHome();
   };
@@ -3613,7 +3620,7 @@ export function createCustomerPortalView(runtime) {
           resetKey={activeTab}
           onReset={() => setActiveTab('home')}
         >
-          {(['home','settings'].includes(activeTab)||catalogState.status==='ready')?renderContent():<div data-hd-customer-bootstrap-status={catalogState.status} data-hd-module-loading aria-busy="true" className="rounded-2xl border border-gray-100 bg-white p-5 text-sm text-slate-600">
+          {(['home','settings','security'].includes(activeTab)||catalogState.status==='ready')?renderContent():<div data-hd-customer-bootstrap-status={catalogState.status} data-hd-module-loading aria-busy="true" className="rounded-2xl border border-gray-100 bg-white p-5 text-sm text-slate-600">
             {catalogState.status==='error'?<><p role="alert">{catalogState.error}</p><button type="button" onClick={onRetryCatalog} className="mt-3 rounded-xl bg-emerald-600 px-4 py-2 font-bold text-white">Thử lại</button></>:<p role="status">Đang lấy danh mục và thông tin khách hàng…</p>}
           </div>}
         </AppSectionErrorBoundary>

@@ -695,12 +695,12 @@ import {
   identityCompleteRecovery,
   identityCompleteSetup,
   identityOwnerResetPassword,
+  identityPhoneSecurity,
   identityLogin,
   identityBiometricLogin,
   readTrustedDeviceSecret,
   identityRegisterCompany,
   identityLogout,
-  identityRequestOwnerReset,
   identityRequestRecovery,
   identityRevokeDevices,
   identityDeleteAccount,
@@ -740,12 +740,15 @@ import {
   buildFirebaseRestDocumentUrl,
 } from '@hd/firebase-rest-runtime';
 
+const LazyHdLoginReference = React.lazy(() => import('./features/identity/HdLoginReference.jsx'));
+const LazyPinUnlock = React.lazy(() => import('./features/identity/PinUnlock.jsx'));
 const LazyIdentitySecurityCenter = React.lazy(
   () => import('./features/identity/IdentitySecurityCenter.jsx'),
 );
 
 const legacyIdentitySecurityApi = {
   getQuickLoginAvailability,
+  identityPhoneSecurity,
   identityRegisterPasskey,
   identityListPasskeys,
   identityRevokePasskey,
@@ -14585,7 +14588,7 @@ function ApplicationView({offlineWorkspace,initialWorkspaceTab,initialWorkspaceI
     }
   };
 
-  const handleRegisterCompany = async (companyName, phone, password, ownerName) => {
+  const handleRegisterCompany = async (companyName, phone, password, ownerName, smsToken) => {
     const normalizedPhone = normalizeEmployeeLoginPhone(phone);
     if (!normalizedPhone) return { success: false, message: "Vui lòng nhập số điện thoại hợp lệ." };
     const passwordError = validateAccountPasswordInput(password, password);
@@ -14615,6 +14618,7 @@ function ApplicationView({offlineWorkspace,initialWorkspaceTab,initialWorkspaceI
         password,
         appId,
         companySettings: defaultCompanyPaymentSettings,
+        smsToken,
       });
       identitySetupPendingRef.current = Boolean(session.requiresSetup);
       const established = await establishIdentitySession(session, { activate: !session.requiresSetup });
@@ -14628,6 +14632,7 @@ function ApplicationView({offlineWorkspace,initialWorkspaceTab,initialWorkspaceI
     } catch (error) {
       return {
         success: false,
+        statusCode: error?.statusCode,
         message: error?.message || 'Không thể tạo công ty an toàn. Vui lòng thử lại.',
       };
     }
@@ -14894,7 +14899,7 @@ function ApplicationView({offlineWorkspace,initialWorkspaceTab,initialWorkspaceI
     }
   };
 
-  const handleIdentityLogin = async (identifier, password) => {
+  const handleIdentityLogin = async (identifier, password, smsToken) => {
     const loginStartedAt = Date.now();
     if (isVpsStagingMode) {
       const normalizedIdentifier = `${identifier || ''}`.trim();
@@ -14931,7 +14936,9 @@ function ApplicationView({offlineWorkspace,initialWorkspaceTab,initialWorkspaceI
     try {
       recordStartupEvent('auth.identity_login.started');
       const apiStartedAt = Date.now();
-      const session = await identityLogin({ identifier: normalizedIdentifier, password, appId });
+      const session = smsToken
+        ? await identityLogin({ identifier: normalizedIdentifier, password, appId, smsToken })
+        : await identityLogin({ identifier: normalizedIdentifier, password, appId });
       const needsBiometric = isNativeRuntime() && Boolean(getBiometricAutoLoginProfile({ manual: true })) && !session.requiresSetup;
       biometricVerifiedIdentityRef.current = needsBiometric ? '' : getIdentityAccountScope({ ...session.identity, identityKey: session.identityKey });
       setBiometricUnlockState(needsBiometric ? 'blocked' : 'unlocked');
@@ -14983,7 +14990,8 @@ function ApplicationView({offlineWorkspace,initialWorkspaceTab,initialWorkspaceI
         durationMs: Date.now() - loginStartedAt,
         code: `${error?.code || ''}`,
       }, 'error');
-      return { success: false, message: error?.message || 'Không thể đăng nhập an toàn. Vui lòng thử lại.' };
+      return { success: false, code: error?.code, phone: error?.phone, waitSeconds: error?.waitSeconds, remaining: error?.remaining,
+        message: error?.message || 'Không thể đăng nhập an toàn. Vui lòng thử lại.' };
     }
   };
 
@@ -15031,7 +15039,7 @@ function ApplicationView({offlineWorkspace,initialWorkspaceTab,initialWorkspaceI
     }
   };
 
-  const handleIdentityRecovery = async ({ identifier, pin }) => {
+  const handleIdentityRecovery = async ({ identifier, smsToken }) => {
     if (isVpsStagingMode) {
       try {
         return await getHdConnectStagingApi().requestPasswordReset(identifier);
@@ -15041,9 +15049,9 @@ function ApplicationView({offlineWorkspace,initialWorkspaceTab,initialWorkspaceI
     }
 
     try {
-      return await identityRequestRecovery({ identifier, pin });
+      return await identityRequestRecovery({ identifier, smsToken });
     } catch (error) {
-      return { success: false, message: error?.message || 'Không thể xác minh thiết bị tin cậy.' };
+      return { success: false, message: error?.message || 'Không thể xác minh mã OTP.' };
     }
   };
 
@@ -15080,20 +15088,6 @@ function ApplicationView({offlineWorkspace,initialWorkspaceTab,initialWorkspaceI
       return {
         success: false,
         message: getFriendlyFirebaseErrorMessage(error, 'Không thể đặt lại đăng nhập cho nhân sự.'),
-      };
-    }
-  };
-
-  const handleIdentityOwnerResetRequest = async ({ identifier }) => {
-    if (isVpsStagingMode) {
-      return { success: false, message: 'Chức năng cấp lại tài khoản chưa được bật trong VPS mode.' };
-    }
-    try {
-      return await identityRequestOwnerReset({ identifier, appId });
-    } catch (error) {
-      return {
-        success: false,
-        message: getFriendlyFirebaseErrorMessage(error, 'Không thể gửi yêu cầu cấp lại tài khoản.'),
       };
     }
   };
@@ -21974,28 +21968,17 @@ function ApplicationView({offlineWorkspace,initialWorkspaceTab,initialWorkspaceI
   if (isFirebaseLoading || isVpsSessionLoading) return <div className="flex h-screen items-center justify-center bg-gray-50"><p className="text-emerald-600 font-medium flex items-center animate-pulse"><CalendarDays className="mr-2 animate-spin"/> Đang kết nối dữ liệu...</p></div>;
 
   if (!isVpsStagingMode && firebaseUser && currentUser && biometricUnlockState !== 'unlocked') {
-    const isCheckingBiometric = biometricUnlockState === 'pending';
-    return (
-      <AppShell className="ios-web-login-shell hd-shell--auth flex flex-col items-center justify-center">
-        <div className="ios-web-login-card w-full rounded-3xl border border-emerald-100 bg-white p-6 text-center shadow-xl sm:p-8">
-          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-700">
-            {isCheckingBiometric ? <Loader2 size={27} className="animate-spin" /> : <Fingerprint size={29} />}
-          </div>
-          <h1 className="text-lg font-extrabold text-slate-800">Mở HD Manager</h1>
-          <p className="mt-2 text-sm leading-relaxed text-slate-500">
-            {isCheckingBiometric
-              ? 'Đang chờ xác thực sinh trắc học trên thiết bị.'
-              : 'Chưa xác thực được sinh trắc học. Bạn có thể thử lại hoặc dùng mật khẩu.'}
-          </p>
-          {!isCheckingBiometric && (
-            <div className="mt-5 grid grid-cols-2 gap-3">
-              <button type="button" onClick={() => setBiometricUnlockState('pending')} className="rounded-2xl bg-emerald-600 px-4 py-3 text-sm font-bold text-white">Thử lại</button>
-              <button type="button" onClick={() => void handleLogout()} className="rounded-2xl bg-slate-100 px-4 py-3 text-sm font-bold text-slate-600">Dùng mật khẩu</button>
-            </div>
-          )}
-        </div>
-      </AppShell>
-    );
+    return <React.Suspense fallback={<main className="min-h-screen bg-[#e9eee9]" aria-busy="true" />}>
+      <LazyPinUnlock checking={biometricUnlockState === 'pending'} onBiometric={() => setBiometricUnlockState('pending')}
+        onLogout={handleLogout} onVerify={async pin => {
+          const owner = auth.currentUser;
+          if (!owner || owner.uid !== firebaseUser.uid) throw new Error('Phiên đăng nhập đã hết hạn.');
+          const result = await identityVerifyPin({ idToken: await owner.getIdToken(), pin });
+          if (!result?.success || owner !== auth.currentUser) throw new Error('Phiên xác thực đã thay đổi.');
+          biometricVerifiedIdentityRef.current = biometricIdentityScope;
+          setBiometricUnlockState('unlocked');
+        }} />
+    </React.Suspense>;
   }
 
   if (!isVpsStagingMode && !firebaseUser && currentUser) {
@@ -22031,7 +22014,6 @@ function ApplicationView({offlineWorkspace,initialWorkspaceTab,initialWorkspaceI
           onForgotPassword={handleIdentityRecovery}
           onCompleteRecovery={handleIdentityCompleteRecovery}
           onCompleteIdentitySetup={handleIdentitySetup}
-          onRequestOwnerReset={handleIdentityOwnerResetRequest}
           onVpsEmailRegistrationStart={handleVpsEmailRegistrationStart}
           onVpsEmailRegistrationVerify={handleVpsEmailRegistrationVerify}
           onVpsEmailRegistrationComplete={handleVpsEmailRegistrationComplete}
@@ -22121,6 +22103,10 @@ function ApplicationView({offlineWorkspace,initialWorkspaceTab,initialWorkspaceI
           onMarkCustomerInboxItemsRead={handleMarkCustomerInboxItemsRead}
           onRedeemCustomerPoints={handleRedeemCustomerPoints}
           onLinkCustomerBankAccount={handleLinkCustomerBankAccount}
+          renderAccountSecurity={() => <React.Suspense fallback={<p aria-busy="true">Đang mở bảo mật…</p>}>
+            <LazyIdentitySecurityCenter standalone identityApi={identitySecurityApi} identityUser={currentUser}
+              vpsMode={isVpsMode} onGetIdentityToken={() => auth.currentUser?.getIdToken()} onLogout={handleLogout} />
+          </React.Suspense>}
           onLogout={handleLogout}
         />
       </ReadAccessFailureGate>
@@ -49789,462 +49775,27 @@ function VpsEmailAuthView({
   );
 }
 
-function LoginRegisterView({ offlineRestoreError='', onLogin, onBiometricLogin, onRegister, onForgotPassword, onRequestOwnerReset, onCompleteRecovery, onCompleteIdentitySetup, onVpsEmailRegistrationStart, onVpsEmailRegistrationVerify, onVpsEmailRegistrationComplete, onVpsEmailPasswordResetStart, onVpsEmailPasswordResetVerify, onVpsEmailPasswordResetComplete, onVpsInitialPasswordChange, vpsStagingMode = false }) {
-  const [isLogin, setIsLogin] = useState(true);
-  const [loginPhone, setLoginPhone] = useState('');
-  const [loginPassword, setLoginPassword] = useState('');
-  const [showLoginPassword, setShowLoginPassword] = useState(false);
-  const [loginIdentityConfirmed, setLoginIdentityConfirmed] = useState(false);
-  const [loginError, setLoginError] = useState('');
-  const [loginMessage, setLoginMessage] = useState('');
-  const [showForgotPassword, setShowForgotPassword] = useState(false);
-  const [forgotPhone, setForgotPhone] = useState('');
-  const [forgotPin, setForgotPin] = useState('');
-  const [requestOwnerReset, setRequestOwnerReset] = useState(false);
-  const [recoveryToken, setRecoveryToken] = useState('');
-  const [recoveryPassword, setRecoveryPassword] = useState('');
-  const [recoveryPasswordConfirm, setRecoveryPasswordConfirm] = useState('');
-  const [forgotError, setForgotError] = useState('');
-  const [forgotMessage, setForgotMessage] = useState('');
-  const [isRequestingRecovery, setIsRequestingRecovery] = useState(false);
-  const [regOwnerName, setRegOwnerName] = useState('');
-  const [regCompanyName, setRegCompanyName] = useState('');
-  const [regPhone, setRegPhone] = useState('');
-  const [regPassword, setRegPassword] = useState('');
-  const [regPasswordConfirm, setRegPasswordConfirm] = useState('');
-  const [showRegPassword, setShowRegPassword] = useState(false);
-  const [showRegPasswordConfirm, setShowRegPasswordConfirm] = useState(false);
-  const [regError, setRegError] = useState('');
-  const [isLoggingIn, setIsLoggingIn] = useState(false);
-  const [isRegistering, setIsRegistering] = useState(false);
-  const [identitySetupContext, setIdentitySetupContext] = useState(null);
-  const biometricAutoLoginStartedRef = useRef(false);
-  const biometricAutoLoginPromiseRef = useRef(null);
-  const biometricLoginCallbackRef = useRef(onBiometricLogin);
-  biometricLoginCallbackRef.current = onBiometricLogin;
-  const quickLoginBusyRef = useRef(false);
-  const [quickLoginAvailable, setQuickLoginAvailable] = useState(false);
-  useEffect(() => {
-    let active = true;
-    if (!vpsStagingMode) getQuickLoginAvailability().then(result => { if (active) setQuickLoginAvailable(result.available && (!result.native || Boolean(getBiometricAutoLoginProfile({ manual: true })))); });
-    return () => { active = false; };
-  }, [vpsStagingMode]);
-  const handleQuickLogin = async () => {
-    if (quickLoginBusyRef.current || isLoggingIn) return;
-    quickLoginBusyRef.current = true;
-    setIsLoggingIn(true);
-    setLoginError('');
-    setLoginMessage('Đang xác thực sinh trắc học...');
-    try {
-      const result = await onBiometricLogin({ manual: true });
-      if (result?.success && result?.requiresSetup) {
-        setIdentitySetupContext(result);
-      } else if (!result?.success) {
-        setLoginError(result?.message || (result?.unavailable ? 'Hãy đăng nhập bằng mật khẩu rồi bật sinh trắc học trong Bảo mật tài khoản trước.' : 'Xác thực chưa hoàn tất. Bạn có thể thử lại hoặc dùng mật khẩu.'));
-      }
-    } catch (error) { setLoginError(error?.message || 'Không thể xác thực. Vui lòng dùng mật khẩu.'); }
-    finally {
-      quickLoginBusyRef.current = false;
-      setIsLoggingIn(false);
-      setLoginMessage('');
-    }
-  };
-
-  useEffect(() => {
-    // Warm the auth Function while the user is entering credentials so the
-    // secure password request does not have to pay the server cold-start cost.
-    // VPS mode authenticates through the HD Connect API and must not invoke
-    // the legacy Firebase Function during initial page load.
-    if (!isVpsMode) void warmIdentityLoginService();
-  }, []);
-
-  useEffect(() => {
-    if (vpsStagingMode || typeof biometricLoginCallbackRef.current !== 'function') return undefined;
-    if (!biometricAutoLoginStartedRef.current) {
-      if (!getBiometricAutoLoginProfile()) return undefined;
-      biometricAutoLoginStartedRef.current = true;
-      biometricAutoLoginPromiseRef.current = biometricLoginCallbackRef.current();
-    }
-    let active = true;
-    const runBiometricLogin = async () => {
-      setIsLoggingIn(true);
-      setLoginError('');
-      setLoginMessage('Đang xác thực sinh trắc học...');
-      try {
-        const result = await biometricAutoLoginPromiseRef.current;
-        if (!active) return;
-        if (result?.success && result?.requiresSetup) {
-          setIdentitySetupContext(result);
-        } else if (!result?.success && !result?.cancelled && !result?.unavailable) {
-          setLoginError(result?.message || 'Không thể đăng nhập bằng sinh trắc học. Vui lòng dùng mật khẩu.');
-        }
-      } catch (error) {
-        if (active) setLoginError(error?.message || 'Không thể đăng nhập bằng sinh trắc học. Vui lòng dùng mật khẩu.');
-      } finally {
-        if (active) {
-          setLoginMessage('');
-          setIsLoggingIn(false);
-        }
-      }
-    };
-    void runBiometricLogin();
-    return () => { active = false; };
-  }, [vpsStagingMode]);
-
-  const hasRegistrationPasswordConfirmation = regPasswordConfirm.length > 0;
-  const registrationPasswordsMatch = hasRegistrationPasswordConfirmation && regPassword === regPasswordConfirm;
-  const registrationPasswordStatusClass = !hasRegistrationPasswordConfirmation
-    ? 'border-gray-100 focus:border-orange-500'
-    : registrationPasswordsMatch
-      ? 'border-emerald-400 focus:border-emerald-500'
-      : 'border-red-400 focus:border-red-500';
-
-  const openForgotPassword = () => {
-    setForgotPhone(loginPhone);
-    setForgotPin('');
-    setRequestOwnerReset(false);
-    setRecoveryToken('');
-    setRecoveryPassword('');
-    setRecoveryPasswordConfirm('');
-    setForgotError('');
-    setForgotMessage('');
-    setLoginMessage('');
-    setShowForgotPassword(true);
-  };
-
-  const handleForgotPasswordSubmit = async (e) => {
-    e.preventDefault();
-    if (!forgotPhone.trim()) {
-      setForgotError(vpsStagingMode ? 'Enter the email address for password reset.' : 'Vui lòng nhập số điện thoại cần khôi phục.');
-      return;
-    }
-    setIsRequestingRecovery(true);
-    setForgotError('');
-    setForgotMessage('');
-    try {
-      const result = requestOwnerReset
-        ? (onRequestOwnerReset
-          ? await onRequestOwnerReset({ identifier: forgotPhone })
-          : { success: false, message: 'Không thể gửi yêu cầu tới chủ doanh nghiệp.' })
-        : await onForgotPassword?.({ identifier: forgotPhone, pin: forgotPin });
-      if (result?.success) {
-        setRecoveryToken(result.resetToken || '');
-        setForgotMessage(result.message || 'Yêu cầu đã được ghi nhận.');
-      } else {
-        setForgotError(result?.message || 'Không thể gửi yêu cầu khôi phục.');
-      }
-    } catch (error) {
-      console.error('Khôi phục mật khẩu lỗi:', error);
-      setForgotError('Không thể gửi yêu cầu khôi phục. Vui lòng thử lại.');
-    } finally {
-      setIsRequestingRecovery(false);
-    }
-  };
-
-  const handleLoginSubmit = async (e) => {
-    e.preventDefault();
-    if (!loginPhone.trim()) { setLoginError(vpsStagingMode ? 'Enter your email address.' : 'Vui lòng nhập số điện thoại'); return; }
-    if (`${loginPassword || ''}`.length < 8) { setLoginError('Mật khẩu cần ít nhất 8 ký tự.'); return; }
-    setIsLoggingIn(true);
-    setLoginError('');
-    try {
-      const result = await onLogin(loginPhone, loginPassword);
-      const isSuccess = result === true || result?.success === true;
-      if (!isSuccess) {
-        setLoginError(result?.message || 'Số điện thoại không đúng hoặc công ty chưa đăng ký.');
-      } else if (result?.requiresSetup) {
-        setIdentitySetupContext(result);
-      }
-    } catch (error) {
-      console.error('Đăng nhập lỗi:', error);
-      setLoginError(getFriendlyFirebaseErrorMessage(error, 'Không thể đăng nhập. Vui lòng kiểm tra mạng rồi thử lại.'));
-    } finally {
-      setIsLoggingIn(false);
-    }
-  };
-
-  const handleCompleteRecoverySubmit = async () => {
-    if (!recoveryToken) return;
-    if (!recoveryPassword || recoveryPassword !== recoveryPasswordConfirm) {
-      setForgotError('Mật khẩu mới chưa khớp.');
-      return;
-    }
-    setIsRequestingRecovery(true);
-    setForgotError('');
-    try {
-      const result = await onCompleteRecovery?.({ resetToken: recoveryToken, password: recoveryPassword, identifier: forgotPhone });
-      if (!result?.success) {
-        setForgotError(result?.message || 'Không thể đặt lại mật khẩu.');
-      } else {
-        const nextLoginIdentifier = forgotPhone.trim();
-        const nextLoginPassword = recoveryPassword;
-        setLoginPhone(nextLoginIdentifier);
-        setLoginPassword(nextLoginPassword);
-        setLoginIdentityConfirmed(true);
-        setShowLoginPassword(false);
-        setLoginError('');
-        setLoginMessage(result.message || 'Đổi mật khẩu thành công. Bạn có thể đăng nhập bằng mật khẩu mới.');
-        setShowForgotPassword(false);
-        setForgotPin('');
-        setRecoveryToken('');
-        setRecoveryPassword('');
-        setRecoveryPasswordConfirm('');
-        setForgotError('');
-        setForgotMessage('');
-      }
-    } catch (error) {
-      console.error('Đặt lại mật khẩu lỗi:', error);
-      setForgotError(getFriendlyFirebaseErrorMessage(error, 'Không thể đặt lại mật khẩu. Vui lòng xác minh lại rồi thử lần nữa.'));
-    } finally {
-      setIsRequestingRecovery(false);
-    }
-  };
-
-  const handleAuthFormSubmit = (event) => {
-    if (!showForgotPassword) {
-      if (loginIdentityConfirmed) return handleLoginSubmit(event);
-      event.preventDefault();
-      if (!loginPhone.trim()) {
-        setLoginError('Vui lòng nhập số điện thoại');
-        return;
-      }
-      setLoginError('');
-      setLoginIdentityConfirmed(true);
-      return;
-    }
-    if (!recoveryToken) return handleForgotPasswordSubmit(event);
-    event.preventDefault();
-    return handleCompleteRecoverySubmit();
-  };
-
-  const handleRegisterSubmit = async (e) => {
-    e.preventDefault();
-    if (vpsStagingMode) {
-      setRegError('VPS staging accounts are provisioned through the identity invitation flow.');
-      return;
-    }
-    if (!regOwnerName.trim() || !regCompanyName.trim() || !regPhone.trim()) { setRegError('Vui lòng điền đủ thông tin'); return; }
-    const passwordError = validateAccountPasswordInput(regPassword, regPasswordConfirm);
-    if (passwordError) { setRegError(passwordError); return; }
-    setIsRegistering(true);
-    try {
-      const result = await onRegister(toTitleCase(regCompanyName), regPhone, regPassword, regOwnerName.trim());
-      if (!result.success) setRegError(result.message);
-      else if (result.requiresSetup) setIdentitySetupContext(result);
-    } catch (error) {
-      setRegError(error?.message || 'Không thể tạo công ty. Vui lòng thử lại.');
-    } finally {
-      setIsRegistering(false);
-    }
-  };
-
-  const returnFromPassword = () => {
-    setLoginIdentityConfirmed(false);
-    setLoginPassword('');
-    setShowLoginPassword(false);
-    setLoginError('');
-  };
-  const returnFromRecovery = () => { setShowForgotPassword(false); setRequestOwnerReset(false); };
-  const returnFromRegistration = () => { setIsLogin(true); setRegError(''); };
-
-  if (identitySetupContext) {
-    return <IdentitySetupWizard context={identitySetupContext} onComplete={onCompleteIdentitySetup} />;
-  }
-
-  if (vpsStagingMode) {
-    return (
-      <VpsEmailAuthView
-        onLogin={onLogin}
-        onVpsEmailRegistrationStart={onVpsEmailRegistrationStart}
-        onVpsEmailRegistrationVerify={onVpsEmailRegistrationVerify}
-        onVpsEmailRegistrationComplete={onVpsEmailRegistrationComplete}
-        onVpsEmailPasswordResetStart={onVpsEmailPasswordResetStart}
-        onVpsEmailPasswordResetVerify={onVpsEmailPasswordResetVerify}
-        onVpsEmailPasswordResetComplete={onVpsEmailPasswordResetComplete}
-        onVpsInitialPasswordChange={onVpsInitialPasswordChange}
-      />
-    );
-  }
-
-  return (
-    <AppShell className="ios-web-login-shell hd-shell--auth hd-auth-layout" data-auth-screen={!isLogin ? 'register' : showForgotPassword ? 'recover' : loginIdentityConfirmed ? 'password' : 'login'}>
-      <header className="hd-auth-intro">
-          <img
-            src="/brand/hd-manager-logo-compact.png?v=20261128-logo3"
-            alt="HD Manager - Quản lý toàn diện, vận hành hiệu quả"
-            className="hd-login-brand-logo"
-          />
-        {!isLogin ? <AuthHeadingBack onClick={returnFromRegistration} disabled={isRegistering} />
-          : showForgotPassword ? <AuthHeadingBack onClick={returnFromRecovery} disabled={isRequestingRecovery} />
-            : loginIdentityConfirmed && <AuthHeadingBack onClick={returnFromPassword} disabled={isLoggingIn} />}
-        <h1>{!isLogin ? 'Tạo tài khoản' : showForgotPassword ? (recoveryToken ? 'Tạo mật khẩu mới' : 'Quên mật khẩu?') : loginIdentityConfirmed ? 'Chào mừng trở lại' : 'Chào mừng bạn'}</h1>
-        {isLogin && !showForgotPassword && <p>{loginIdentityConfirmed ? 'Nhập mật khẩu để tiếp tục.' : 'Nhập số điện thoại để đăng nhập.'}</p>}
-        {!isLogin && <p>Tạo công ty và tài khoản chủ doanh nghiệp đầu tiên</p>}
-        {isLogin && showForgotPassword && !recoveryToken && <p>Chọn cách khôi phục tài khoản.</p>}
-      </header>
-      <div className="ios-web-login-card hd-auth-sheet">
-        {isLogin ? (
-          <div>
-            {!showForgotPassword && offlineRestoreError && <p role="alert" className="mb-4 text-xs text-amber-900 bg-amber-50 p-3 rounded-xl">Không thể khôi phục Offline: {offlineRestoreError}</p>}
-            {!showForgotPassword && loginMessage && <div className="mb-4 text-xs text-emerald-700 bg-emerald-50 p-3 rounded-xl text-center font-semibold" role="status">{loginMessage}</div>}
-            {!showForgotPassword && loginError && <div className="mb-4 text-xs text-red-500 bg-red-50/50 p-3 rounded-xl text-center font-semibold">{loginError}</div>}
-            <form onSubmit={handleAuthFormSubmit} className="space-y-4">
-              {!showForgotPassword && <>
-                <label className="hd-auth-field-label" htmlFor="hd-login-identifier">{vpsStagingMode ? 'Email' : 'Số điện thoại'}</label>
-                <div className={`hd-auth-identity-line hd-login-3d-field relative ${loginIdentityConfirmed ? '' : 'hd-auth-input-with-icon'}`}>
-                  {!loginIdentityConfirmed && <Phone size={16} aria-hidden="true" />}
-                  <input readOnly={loginIdentityConfirmed} id="hd-login-identifier" type={vpsStagingMode ? 'email' : 'tel'} value={loginPhone} onChange={(e) => { setLoginPhone(e.target.value); setLoginError(''); setLoginMessage(''); }} className="hd-login-3d-field__control w-full border-0 bg-transparent rounded-2xl p-4 outline-none focus:border-0 focus:ring-0 text-sm font-medium transition-colors" placeholder={vpsStagingMode ? 'Email' : 'Số điện thoại'} autoComplete={vpsStagingMode ? 'email' : 'username'} inputMode={vpsStagingMode ? 'email' : 'tel'} />
-                  {loginIdentityConfirmed && (
-                    <button type="button" className="absolute right-3 top-1/2 z-[2] -translate-y-1/2 rounded-lg bg-white px-3 py-2 text-xs font-bold text-emerald-700"
-                      onClick={returnFromPassword} disabled={isLoggingIn}>Đổi</button>
-                  )}
-                </div>
-                {loginIdentityConfirmed && <>
-                <label className="hd-auth-field-label" htmlFor="hd-login-password">Mật khẩu</label>
-                <div className="hd-login-3d-field relative">
-                  <Lock size={17} className="pointer-events-none absolute left-4 top-1/2 z-[2] -translate-y-1/2 text-gray-400" />
-                  <input
-                    id="hd-login-password" type={showLoginPassword ? 'text' : 'password'} autoFocus
-                    value={loginPassword}
-                    onChange={(e) => { setLoginPassword(e.target.value); setLoginError(''); setLoginMessage(''); }}
-                    className="hd-login-3d-field__control w-full border-0 bg-transparent rounded-2xl py-4 pl-11 pr-12 outline-none focus:border-0 focus:ring-0 text-sm font-medium transition-colors"
-                    placeholder="Mật khẩu"
-                    autoComplete="current-password"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowLoginPassword(value => !value)}
-                    className="absolute right-3 top-1/2 z-[2] -translate-y-1/2 rounded-xl p-2 text-gray-400 hover:bg-gray-50 hover:text-emerald-600"
-                    aria-label={showLoginPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
-                    aria-pressed={showLoginPassword}
-                  >
-                    {showLoginPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-                  </button>
-                </div>
-                </>}
-                <div className="-mt-2 flex items-center justify-end gap-3 px-1">
-                  <button type="button" onClick={openForgotPassword} className="shrink-0 text-[11px] font-extrabold text-emerald-700 hover:text-emerald-800">Quên mật khẩu?</button>
-                </div>
-              </>}
-              {showForgotPassword && (
-                <div className="hd-auth-recovery-card rounded-2xl border border-emerald-100 bg-emerald-50/60 p-3.5">
-                  <div className="mb-1 text-xs font-extrabold text-emerald-800">Khôi phục mật khẩu</div>
-                  <p className="mb-2 text-[11px] leading-relaxed text-gray-500">{vpsStagingMode ? 'Request a password reset from the HD CONNECT identity service. The frontend never receives or stores a reset token.' : 'App ưu tiên sinh trắc học trên thiết bị tin cậy. Nếu sinh trắc học không khả dụng, hãy nhập PIN 6 số.'}</p>
-                  <div className="space-y-2.5">
-                    {!vpsStagingMode && !recoveryToken && (
-                      <AuthChoiceButtons label="Cách khôi phục" options={PHONE_RECOVERY_METHODS}
-                        value={requestOwnerReset ? 'owner' : 'device'} disabled={isRequestingRecovery}
-                        onChange={value => {
-                          setRequestOwnerReset(value === 'owner');
-                          setForgotError('');
-                          setForgotMessage('');
-                        }} />
-                    )}
-                    <label className="hd-auth-field-label" htmlFor="hd-recovery-identifier">Số điện thoại</label>
-                    <input id="hd-recovery-identifier" type={vpsStagingMode ? 'email' : 'tel'} value={forgotPhone} onChange={(e) => { setForgotPhone(e.target.value); setForgotError(''); }} className="w-full rounded-xl border border-emerald-100 bg-white px-3 py-2.5 text-sm outline-none focus:border-emerald-500" placeholder={vpsStagingMode ? 'Email' : 'Số điện thoại'} autoComplete={vpsStagingMode ? 'email' : 'tel'} />
-                    {!vpsStagingMode && !recoveryToken && !requestOwnerReset && <input type="password" inputMode="numeric" maxLength={6} value={forgotPin} onChange={(e) => { setForgotPin(e.target.value.replace(/\D/g, '').slice(0, 6)); setForgotError(''); }} className="w-full rounded-xl border border-emerald-100 bg-white px-3 py-2.5 text-sm tracking-[0.35em] outline-none focus:border-emerald-500" placeholder="PIN 6 số (nếu không dùng sinh trắc học)" autoComplete="one-time-code" />}
-                    {requestOwnerReset && !recoveryToken && <p className="rounded-xl bg-amber-50 px-3 py-2 text-[11px] font-semibold leading-relaxed text-amber-700">Chủ doanh nghiệp sẽ nhận thông báo và đặt lại tài khoản về mật khẩu mặc định.</p>}
-                    {recoveryToken && <>
-                      <input type="password" value={recoveryPassword} onChange={(e) => { setRecoveryPassword(e.target.value); setForgotError(''); }} className="w-full rounded-xl border border-emerald-100 bg-white px-3 py-2.5 text-sm outline-none focus:border-emerald-500" placeholder="Mật khẩu mới" autoComplete="new-password" />
-                      <input type="password" value={recoveryPasswordConfirm} onChange={(e) => { setRecoveryPasswordConfirm(e.target.value); setForgotError(''); }} className="w-full rounded-xl border border-emerald-100 bg-white px-3 py-2.5 text-sm outline-none focus:border-emerald-500" placeholder="Xác nhận mật khẩu mới" autoComplete="new-password" />
-                    </>}
-                    {forgotError && <p className="text-[11px] font-semibold text-red-600" role="alert">{forgotError}</p>}
-                    {forgotMessage && <p className="text-[11px] font-semibold leading-relaxed text-emerald-700" role="status">{forgotMessage}</p>}
-                    <div className="hd-auth-recovery-actions flex gap-2">
-                      <button type="button" onClick={recoveryToken ? handleCompleteRecoverySubmit : handleForgotPasswordSubmit} disabled={isRequestingRecovery} className="hd-auth-recovery-primary flex-1 rounded-xl bg-emerald-600 px-3 py-2.5 text-xs font-bold text-white disabled:bg-emerald-300">{isRequestingRecovery ? 'Đang xử lý...' : recoveryToken ? 'Đặt mật khẩu mới' : (requestOwnerReset || vpsStagingMode ? 'Gửi yêu cầu' : 'Xác minh thiết bị')}</button>
-                      <button type="button" onClick={returnFromRecovery} className="hd-auth-recovery-back flex-1 rounded-xl bg-white px-3 py-2.5 text-xs font-bold text-gray-500">Quay lại đăng nhập</button>
-                    </div>
-                  </div>
-                </div>
-              )}
-              {!showForgotPassword && (
-                <button type="submit" disabled={isLoggingIn} className={`w-full text-white py-4 rounded-2xl font-bold shadow-lg transition-all active:scale-[0.98] ${isLoggingIn ? 'bg-emerald-300 cursor-not-allowed shadow-emerald-200/30' : 'bg-emerald-500 hover:bg-emerald-600 shadow-emerald-500/30'}`}>
-                  {isLoggingIn ? 'Đang đăng nhập...' : loginIdentityConfirmed ? 'Đăng nhập' : 'Tiếp tục'}
-                </button>
-              )}
-            </form>
-            {!showForgotPassword && !vpsStagingMode && quickLoginAvailable && <button type="button" onClick={handleQuickLogin} disabled={isLoggingIn} className="mt-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-white px-4 py-3 font-semibold text-emerald-700 disabled:opacity-50"><Fingerprint size={22} />Đăng nhập bằng sinh trắc học</button>}
-            {!showForgotPassword && !vpsStagingMode && <p className="mt-5 text-center text-xs text-gray-500">Bạn chưa có tài khoản? <button type="button" onClick={() => { setIsLogin(false); setLoginError(''); setForgotError(''); setForgotMessage(''); }} className="font-extrabold text-emerald-700 hover:text-emerald-800">Tạo tài khoản mới</button></p>}
-          </div>
-        ) : (
-          <div>
-            {regError && <div className="mb-4 text-xs text-red-500 bg-red-50/50 p-3 rounded-xl text-center font-semibold">{regError}</div>}
-            <form onSubmit={handleRegisterSubmit} className="space-y-4">
-              <label className="hd-auth-field-label" htmlFor="hd-register-name">Họ và tên</label>
-              <input id="hd-register-name" type="text" value={regOwnerName} maxLength={160} autoComplete="name"
-                onChange={event => { setRegOwnerName(event.target.value); setRegError(''); }}
-                className="w-full rounded-2xl border-2 border-gray-100 p-4 text-sm outline-none focus:border-emerald-500" />
-              <div className="hd-auth-signup-identity">
-                <div>
-                  <label className="hd-auth-field-label" htmlFor="hd-register-company">Tên doanh nghiệp</label>
-              <input id="hd-register-company" type="text" value={regCompanyName} onChange={(e) => { setRegCompanyName(toTitleCase(e.target.value)); setRegError(''); }} className="w-full border-2 border-gray-100 rounded-2xl p-4 outline-none focus:border-emerald-500 text-sm font-medium transition-colors" placeholder="Tên Doanh Nghiệp (VD: Cty HD)" />
-                </div>
-                <div>
-                  <label className="hd-auth-field-label" htmlFor="hd-register-phone">Số điện thoại</label>
-              <input id="hd-register-phone" type="tel" value={regPhone} onChange={(e) => { setRegPhone(e.target.value); setRegError(''); }} className="w-full border-2 border-gray-100 rounded-2xl p-4 outline-none focus:border-emerald-500 text-sm font-medium transition-colors" placeholder="SĐT Chủ Doanh Nghiệp" />
-                </div>
-              </div>
-              <label className="hd-auth-field-label" htmlFor="hd-register-password">Mật khẩu</label>
-              <div className="relative">
-                <Lock size={17} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" />
-                <input
-                  id="hd-register-password" type={showRegPassword ? 'text' : 'password'}
-                  value={regPassword}
-                  onChange={(e) => { setRegPassword(e.target.value); setRegError(''); }}
-                  className={`w-full border-2 rounded-2xl py-4 pl-11 pr-12 outline-none text-sm font-medium transition-colors ${registrationPasswordStatusClass}`}
-                  placeholder="Tạo mật khẩu"
-                  autoComplete="new-password"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowRegPassword(value => !value)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 rounded-xl p-2 text-gray-400 hover:bg-gray-50 hover:text-orange-600"
-                  aria-label={showRegPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
-                  aria-pressed={showRegPassword}
-                >
-                  {showRegPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-                </button>
-              </div>
-              <label className="hd-auth-field-label" htmlFor="hd-register-confirm">Nhập lại mật khẩu</label>
-              <div className="relative">
-                <Lock size={17} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" />
-                <input
-                  id="hd-register-confirm" type={showRegPasswordConfirm ? 'text' : 'password'}
-                  value={regPasswordConfirm}
-                  onChange={(e) => { setRegPasswordConfirm(e.target.value); setRegError(''); }}
-                  className={`w-full border-2 rounded-2xl py-4 pl-11 pr-12 outline-none text-sm font-medium transition-colors ${registrationPasswordStatusClass}`}
-                  placeholder="Nhập lại mật khẩu"
-                  autoComplete="new-password"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowRegPasswordConfirm(value => !value)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 rounded-xl p-2 text-gray-400 hover:bg-gray-50 hover:text-orange-600"
-                  aria-label={showRegPasswordConfirm ? 'Ẩn mật khẩu xác nhận' : 'Hiện mật khẩu xác nhận'}
-                  aria-pressed={showRegPasswordConfirm}
-                >
-                  {showRegPasswordConfirm ? <EyeOff size={18} /> : <Eye size={18} />}
-                </button>
-              </div>
-              {hasRegistrationPasswordConfirmation && (
-                <div className={`-mt-2 flex items-center gap-1.5 px-1 text-xs font-bold ${registrationPasswordsMatch ? 'text-emerald-600' : 'text-red-600'}`} role="status" aria-live="polite">
-                  {registrationPasswordsMatch ? <CheckCircle size={15} /> : <AlertCircle size={15} />}
-                  <span>{registrationPasswordsMatch ? 'Mật khẩu khớp.' : 'Mật khẩu không khớp.'}</span>
-                </div>
-              )}
-              <p className="-mt-2 px-1 text-[11px] leading-relaxed text-gray-400">Mật khẩu tối thiểu 8 ký tự, gồm chữ và số.</p>
-              <button type="submit" disabled={isRegistering} className={`w-full text-white py-4 rounded-2xl font-bold shadow-lg transition-all active:scale-[0.98] mt-2 ${isRegistering ? 'bg-orange-300 cursor-not-allowed shadow-orange-200/30' : 'bg-orange-500 hover:bg-orange-600 shadow-orange-500/30'}`}>
-                {isRegistering ? 'Đang khởi tạo Cloud...' : 'Bắt Đầu Miễn Phí'}
-              </button>
-            </form>
-            <p className="mt-4 text-[11px] text-gray-500 leading-relaxed text-center">Sau khi tạo công ty, chủ doanh nghiệp đăng nhập rồi vào mục <strong>Nhân sự</strong> để tạo các tài khoản <strong>Kế toán & nhân sự</strong>, <strong>Tài xế</strong>, <strong>Sản xuất</strong>, <strong>Kinh doanh</strong>.</p>
-            <p className="hd-auth-register-return mt-4 text-center text-xs text-gray-500">Đã có tài khoản? <button type="button" onClick={returnFromRegistration} className="font-extrabold text-emerald-700 hover:text-emerald-800">Đăng nhập</button></p>
-          </div>
-        )}
-      </div>
-      <p className="hd-pdf-auth-footer text-[10px] text-gray-400 mt-6 text-center px-8 font-medium leading-relaxed">Bằng việc đăng nhập, bạn đồng ý với Chính sách Bảo mật. Dữ liệu được mã hóa trên Cloud.</p>
-    </AppShell>
-  );
+function LoginRegisterView({
+  offlineRestoreError, onLogin, onBiometricLogin, onRegister, onForgotPassword,
+  onCompleteRecovery, onCompleteIdentitySetup, onVpsEmailRegistrationStart, onVpsEmailRegistrationVerify,
+  onVpsEmailRegistrationComplete, onVpsEmailPasswordResetStart, onVpsEmailPasswordResetVerify,
+  onVpsEmailPasswordResetComplete, onVpsInitialPasswordChange, vpsStagingMode = false,
+}) {
+  if (vpsStagingMode) return <VpsEmailAuthView
+    onLogin={onLogin}
+    onVpsEmailRegistrationStart={onVpsEmailRegistrationStart}
+    onVpsEmailRegistrationVerify={onVpsEmailRegistrationVerify}
+    onVpsEmailRegistrationComplete={onVpsEmailRegistrationComplete}
+    onVpsEmailPasswordResetStart={onVpsEmailPasswordResetStart}
+    onVpsEmailPasswordResetVerify={onVpsEmailPasswordResetVerify}
+    onVpsEmailPasswordResetComplete={onVpsEmailPasswordResetComplete}
+    onVpsInitialPasswordChange={onVpsInitialPasswordChange}
+  />;
+  return <React.Suspense fallback={<main className="min-h-screen bg-[#e9eee9]" aria-label="Đang mở đăng nhập" aria-busy="true" />}>
+    <LazyHdLoginReference offlineRestoreError={offlineRestoreError} onLogin={onLogin} onBiometricLogin={onBiometricLogin}
+      onRegister={onRegister} onForgotPassword={onForgotPassword} onCompleteRecovery={onCompleteRecovery}
+      renderSetup={context => <IdentitySetupWizard context={context} onComplete={onCompleteIdentitySetup} />} />
+  </React.Suspense>;
 }
 
 // The existing owner stays above both the local workspace and this full App.
