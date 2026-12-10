@@ -1419,31 +1419,34 @@ service cloud.firestore {
     }
 
     function isAllowedLockedPayrollPeriodAdjustment(appId, docId) {
-      let adjustmentId = request.resource.data.lastAdjustmentId;
-      let adjustment = getAfter(payrollAdjustmentPath(appId, adjustmentId)).data;
-      let priorAdjustmentCount = 'adjustmentCount' in resource.data
-        ? resource.data.adjustmentCount
+      let before = resource.data;
+      let after = request.resource.data;
+      let adjustmentId = after.lastAdjustmentId;
+      let adjustmentPath = payrollAdjustmentPath(appId, adjustmentId);
+      let adjustment = getAfter(adjustmentPath).data;
+      let priorAdjustmentCount = 'adjustmentCount' in before
+        ? before.adjustmentCount
         : 0;
       return isPayrollManager(appId)
-        && isLockedPayrollStatus(resource.data.status)
-        && request.resource.data.status == 'ADJUSTED'
-        && request.resource.data.companyId == resource.data.companyId
-        && request.resource.data.monthKey == resource.data.monthKey
-        && request.resource.data.lockedAt == resource.data.lockedAt
-        && request.resource.data.snapshotIds == resource.data.snapshotIds
+        && isLockedPayrollStatus(before.status)
+        && after.status == 'ADJUSTED'
+        && after.companyId == before.companyId
+        && after.monthKey == before.monthKey
+        && after.lockedAt == before.lockedAt
+        && after.snapshotIds == before.snapshotIds
         && adjustmentId is string
         && adjustmentId.size() > 0
-        && existsAfter(payrollAdjustmentPath(appId, adjustmentId))
-        && adjustment.companyId == resource.data.companyId
+        && existsAfter(adjustmentPath)
+        && adjustment.companyId == before.companyId
         && adjustment.periodId == docId
-        && request.resource.data.latestAdjustmentBySnapshot is map
-        && request.resource.data.latestAdjustmentBySnapshot[adjustment.snapshotId] == adjustmentId
-        && request.resource.data.adjustmentCount == priorAdjustmentCount + 1
-        && request.resource.data.debtTransferCount == request.resource.data.debtCarryoverIds.size()
-        && request.resource.data.totals.totalSalary == resource.data.totals.totalSalary + adjustment.differences.netSalary
-        && request.resource.data.totals.totalEndingDebt == resource.data.totals.totalEndingDebt + adjustment.differences.endingDebt
-        && request.resource.data.totalEndingDebt == request.resource.data.totals.totalEndingDebt
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+        && after.latestAdjustmentBySnapshot is map
+        && after.latestAdjustmentBySnapshot[adjustment.snapshotId] == adjustmentId
+        && after.adjustmentCount == priorAdjustmentCount + 1
+        && after.debtTransferCount == after.debtCarryoverIds.size()
+        && after.totals.totalSalary == before.totals.totalSalary + adjustment.differences.netSalary
+        && after.totals.totalEndingDebt == before.totals.totalEndingDebt + adjustment.differences.endingDebt
+        && after.totalEndingDebt == after.totals.totalEndingDebt
+        && after.diff(before).affectedKeys().hasOnly([
           'status',
           'totals',
           'totalEndingDebt',
@@ -1459,41 +1462,45 @@ service cloud.firestore {
     }
 
     function isAllowedPayrollDebtCarryoverAdjustment(appId, docId) {
-      let adjustmentId = request.resource.data.adjustedByPayrollAdjustmentId;
-      let adjustment = getAfter(payrollAdjustmentPath(appId, adjustmentId)).data;
-      let period = getAfter(payrollPeriodPath(appId, resource.data.sourcePeriodId)).data;
+      let before = resource.data;
+      let after = request.resource.data;
+      let adjustmentId = after.adjustedByPayrollAdjustmentId;
+      let adjustmentPath = payrollAdjustmentPath(appId, adjustmentId);
+      let adjustment = getAfter(adjustmentPath).data;
+      let periodPath = payrollPeriodPath(appId, before.sourcePeriodId);
+      let period = getAfter(periodPath).data;
       return isPayrollManager(appId)
-        && request.resource.data.companyId == resource.data.companyId
-        && request.resource.data.employeeId == resource.data.employeeId
-        && request.resource.data.sourcePeriodId == resource.data.sourcePeriodId
-        && request.resource.data.sourceSnapshotId == resource.data.sourceSnapshotId
-        && request.resource.data.sourceMonthKey == resource.data.sourceMonthKey
-        && request.resource.data.targetMonthKey == resource.data.targetMonthKey
+        && after.companyId == before.companyId
+        && after.employeeId == before.employeeId
+        && after.sourcePeriodId == before.sourcePeriodId
+        && after.sourceSnapshotId == before.sourceSnapshotId
+        && after.sourceMonthKey == before.sourceMonthKey
+        && after.targetMonthKey == before.targetMonthKey
         && adjustmentId is string
         && adjustmentId.size() > 0
-        && existsAfter(payrollAdjustmentPath(appId, adjustmentId))
-        && existsAfter(payrollPeriodPath(appId, resource.data.sourcePeriodId))
-        && adjustment.companyId == resource.data.companyId
-        && adjustment.periodId == resource.data.sourcePeriodId
-        && adjustment.snapshotId == resource.data.sourceSnapshotId
-        && adjustment.employeeId == resource.data.employeeId
-        && request.resource.data.amount == adjustment.afterSalaryDetails.endingDebt
+        && existsAfter(adjustmentPath)
+        && existsAfter(periodPath)
+        && adjustment.companyId == before.companyId
+        && adjustment.periodId == before.sourcePeriodId
+        && adjustment.snapshotId == before.sourceSnapshotId
+        && adjustment.employeeId == before.employeeId
+        && after.amount == adjustment.afterSalaryDetails.endingDebt
         && (
           (
-            request.resource.data.amount == 0
-            && request.resource.data.status == 'cleared_by_adjustment'
-            && request.resource.data.isArchived == true
+            after.amount == 0
+            && after.status == 'cleared_by_adjustment'
+            && after.isArchived == true
           )
           || (
-            request.resource.data.amount > 0
-            && request.resource.data.status == 'adjusted_carry_over'
-            && request.resource.data.isArchived == false
+            after.amount > 0
+            && after.status == 'adjusted_carry_over'
+            && after.isArchived == false
           )
         )
         && period.lastAdjustmentId == adjustmentId
         && period.debtCarryoverIds is list
         && docId in period.debtCarryoverIds
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+        && after.diff(before).affectedKeys().hasOnly([
           'amount',
           'status',
           'isArchived',
@@ -1695,6 +1702,11 @@ service cloud.firestore {
     function companyServiceAllowsAccess(appId) {
       let company = dispatchCompanyPath(appId);
       let data = exists(company) ? get(company).data : {};
+      return !data.keys().hasAny(['serviceAccountLocked', 'serviceAllRevokedSecond', 'serviceOwnerRevokedSecond'])
+        || companyServiceFlagsAllowAccess(data);
+    }
+
+    function companyServiceFlagsAllowAccess(data) {
       let cutoff = data.get('serviceAllRevokedSecond', 0);
       let ownerCutoff = request.auth.token.identityId == data.get('serviceOwnerRevokedIdentity', '')
         ? data.get('serviceOwnerRevokedSecond', 0) : 0;
