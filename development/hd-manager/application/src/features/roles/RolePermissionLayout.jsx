@@ -141,12 +141,12 @@ export default function RolePermissionLayout({
     onGroup(id);
   };
   return <div className="hd-role-reference" data-has-status={Boolean(status)}>
+    <header className="rp-header rp-content">
+      <button type="button" className="rp-back" aria-label="Quay lại" onClick={onBack}><RoleChevron direction="left" size={20} /></button>
+      <h1>Vai trò &amp; phân quyền</h1>
+    </header>
     <div className="rp-scroll">
       <div className="rp-content" ref={contentRef}>
-        <header className="rp-header">
-          <button type="button" className="rp-back" aria-label="Quay lại" onClick={onBack}><RoleChevron direction="left" size={20} /></button>
-          <h1>Vai trò &amp; phân quyền</h1>
-        </header>
         <fieldset disabled={isSaving}>
           <div className="rp-scope">
             <RoleScopeSelect name="department" label="Bộ phận" selected={departmentId} options={departments} onChange={onDepartment} />
@@ -176,7 +176,6 @@ export default function RolePermissionLayout({
         </fieldset>
       </div>
     </div>
-    <div className="rp-footer-wash" aria-hidden="true" />
     {status && <p className="rp-save-feedback" role="status">{status}</p>}
     <div className="rp-save" data-dirty={changeCount > 0}>
       <span className="rp-save-state" aria-live="polite">{changeCount ? changeCount + ' thay đổi' : 'Chưa có thay đổi'}</span>

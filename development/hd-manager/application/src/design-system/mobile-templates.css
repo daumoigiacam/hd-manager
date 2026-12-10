@@ -861,10 +861,6 @@
   .hd-shell--staff.hd-app-shell[data-mobile-template] > .hd-app-header {
     background: var(--template-header) !important;
   }
-  .hd-shell--staff.hd-app-shell[data-mobile-template] > .hd-app-header button[aria-label="Quay lại"] {
-    background: rgb(var(--hd-surface-rgb) / 0.1412) !important;
-    color: white !important;
-  }
   .hd-shell--staff[data-mobile-template] :is(.business-report-header, .business-report-subheader, .hd-chat-list-head) {
     background: var(--template-header) !important;
   }

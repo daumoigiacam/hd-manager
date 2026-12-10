@@ -34,17 +34,17 @@ export function DeliveryMetric({ label, value, tone, onOpen }) {
     : <div className="hd-driver-metric" data-tone={tone}>{body}</div>;
 }
 
-export function DeliveryOverview({ rows, pendingCount, collected, expense, expanded, format, openScreen, onOpen, onExpand, canCreate, onCreate, onBack }) {
+export function DeliveryOverview({ rows, pendingCount, collected, expense, expanded, format, openScreen, onOpen, onExpand, canCreate, onCreate, onBack, onFocusList }) {
   return <>
-    <header className="hd-driver-banner hd-driver-overview-banner">
-      <h1 className="sr-only">Giao hàng</h1>
+    {onBack ? <header className="hd-driver-overview-heading"><DeliveryScreenHeader title="Giao hàng" onBack={onBack} /></header> : <h1 className="sr-only">Giao hàng</h1>}
+    <div className="hd-driver-banner hd-driver-overview-banner">
       <div className="hd-driver-stats">
-        <button type="button" aria-current="page" onClick={onBack}><span>Cần giao</span><strong>{pendingCount}</strong></button>
+        <button type="button" aria-current="page" onClick={onFocusList}><span>Cần giao</span><strong>{pendingCount}</strong></button>
         <button type="button" onClick={() => openScreen('income', 'overview')}><span>Thu</span><strong>{format(collected)}</strong></button>
         <button type="button" onClick={() => openScreen('expense', 'overview')}><span>Chi</span><strong>{format(expense)}</strong></button>
         <button type="button" onClick={() => openScreen('report')}><span>Báo cáo</span><BarChart3 size={22} /></button>
       </div>
-    </header>
+    </div>
     <div className="hd-driver-list">
       {rows.length === 0 && <p className="hd-driver-empty">Không còn khách cần giao trong ngày.</p>}
       {rows.map((row, index) => (

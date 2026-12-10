@@ -552,26 +552,6 @@
   :is(.text-xs, .text-\[10px\], .text-\[11px\]) { font-size: 12px; line-height: 16px; }
 
 @media (max-width: 1023px) {
-  .mobile-app-shell.hd-enterprise-app-shell.hd-app-shell[data-hd-instant-shell]:is([data-customer-profile-view], [data-customer-directory-view], [data-order-workspace]) > nav.hd-app-navigation {
-    position: absolute !important;
-    inset: auto max(14px, var(--hd-safe-right, 0px)) max(13px, var(--hd-safe-bottom, 0px)) max(14px, var(--hd-safe-left, 0px)) !important;
-    width: auto !important;
-    padding: 0;
-    border: 0 !important;
-    border-radius: 22px;
-    background: rgb(var(--hd-surface-rgb));
-    box-shadow: 0 9px 24px rgb(var(--hd-ink-rgb) / 0.1412);
-    overflow: visible;
-  }
-
-  .hd-shell--staff:is([data-customer-profile-view], [data-customer-directory-view], [data-order-workspace]) > nav.hd-app-navigation .hd-instant-nav {
-    border-color: transparent;
-    border-radius: inherit;
-    background: transparent;
-    font-family: var(--hd-profile-font);
-    padding-block: 6px !important;
-  }
-
   :is([data-customer-profile-view], [data-customer-directory-view], [data-order-workspace]) .hd-instant-nav > button > small { color: rgb(var(--hd-green-text-rgb)); font-size: 11px; }
   :is([data-customer-profile-view], [data-customer-directory-view], [data-order-workspace]) .hd-instant-nav > button > span { color: rgb(var(--hd-green-text-rgb)); }
 

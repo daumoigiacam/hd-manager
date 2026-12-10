@@ -10,6 +10,8 @@
   --rp-safe-bottom: var(--hd-safe-bottom, 0px);
   --rp-content-width: 620px;
   position: relative;
+  display: flex;
+  flex-direction: column;
   width: 100%;
   height: 100%;
   min-height: 0;
@@ -55,18 +57,25 @@
   outline-offset: -2px;
 }
 .hd-role-reference .rp-scroll {
-  position: absolute;
-  inset: 0 0 calc(176px + var(--rp-safe-bottom));
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: none;
-  padding: max(52px, var(--hd-safe-top, 0px)) 24px 12px;
+  padding: 0 24px var(--hd-content-end-gap);
 }
-.hd-role-reference[data-has-status="true"] .rp-scroll { bottom: calc(240px + var(--rp-safe-bottom)); }
 .hd-role-reference .rp-scroll::-webkit-scrollbar { display: none; }
 .hd-role-reference .rp-content { max-width: var(--rp-content-width); margin-inline: auto; }
 .hd-role-reference .rp-content > fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
-.hd-role-reference .rp-header { display: flex; align-items: center; gap: 12px; min-height: 44px; }
+.hd-role-reference .rp-header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  width: calc(100% - 48px);
+  min-height: 44px;
+  padding-top: var(--hd-header-inset);
+}
 .hd-role-reference .rp-back {
   box-sizing: content-box;
   width: 44px;
@@ -293,23 +302,11 @@
 .hd-role-reference .rp-action-input:checked + .rp-check { border: 0; background: var(--rp-dark); color: rgb(var(--hd-surface-rgb)); }
 .hd-role-reference .rp-action-input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .hd-role-reference .rp-message { margin: 10px 6px 0; color: var(--rp-muted); font-size: 13px; }
-.hd-role-reference .rp-footer-wash {
-  position: absolute;
-  inset: auto 0 0;
-  height: calc(200px + var(--rp-safe-bottom));
-  background: linear-gradient(180deg, rgb(var(--hd-page-rgb) / 0) 0%, rgb(var(--hd-page-rgb)) 38%);
-  pointer-events: none;
-  z-index: 1;
-}
-.hd-role-reference .rp-save, .hd-role-reference .rp-nav, .hd-role-reference .rp-save-feedback {
-  position: absolute;
-  left: 24px;
-  right: 24px;
-  max-width: var(--rp-content-width);
-  margin-inline: auto;
-}
 .hd-role-reference .rp-save {
-  bottom: calc(104px + var(--rp-safe-bottom));
+  flex: none;
+  width: calc(100% - 48px);
+  max-width: var(--rp-content-width);
+  margin: 0 auto var(--hd-action-gap);
   height: 60px;
   box-sizing: border-box;
   padding: 6px 6px 6px 20px;
@@ -348,7 +345,10 @@
 }
 .hd-role-reference .rp-save button:disabled { background: rgb(var(--hd-page-rgb)); color: rgb(var(--hd-hint-rgb)); }
 .hd-role-reference .rp-save-feedback {
-  bottom: calc(174px + var(--rp-safe-bottom));
+  flex: none;
+  width: calc(100% - 48px);
+  max-width: var(--rp-content-width);
+  margin: 0 auto 8px;
   z-index: 2;
   margin-block: 0;
   padding: 10px 16px;
@@ -361,7 +361,7 @@
   overflow-y: auto;
 }
 .hd-role-reference .rp-nav {
-  bottom: calc(28px + var(--rp-safe-bottom));
+  flex: none;
   height: 64px;
   box-sizing: border-box;
   padding: 6px;
@@ -390,10 +390,7 @@
 }
 @media (min-width: 768px) {
   .hd-app-shell[data-role-reference="true"] .rp-nav { display: none; }
-  .hd-app-shell[data-role-reference="true"] .rp-save { bottom: 24px; }
-  .hd-app-shell[data-role-reference="true"] .rp-save-feedback { bottom: 94px; }
-  .hd-app-shell[data-role-reference="true"] .rp-scroll { bottom: 96px; }
-  .hd-app-shell[data-role-reference="true"] .hd-role-reference[data-has-status="true"] .rp-scroll { bottom: 160px; }
+
 }
 @media (max-width: 360px) {
   .hd-role-reference .rp-header h1 { font-size: 19px; }
