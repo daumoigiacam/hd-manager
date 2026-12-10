@@ -67,7 +67,14 @@ try {
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       await shot('login');
       await button('Tiếp tục').click();
-      await page.getByLabel('Mật khẩu', { exact: true }).fill('locked123');
+      await shot('password');
+      const loginPassword = page.getByLabel('Mật khẩu', { exact: true });
+      await loginPassword.fill('incorrect123');
+      await button('Đăng nhập').click();
+      await button('Thử lại').waitFor();
+      assert.equal(await loginPassword.getAttribute('aria-invalid'), 'true');
+      await shot('password-error');
+      await loginPassword.fill('locked123');
       await button('Đăng nhập').click();
       await page.getByRole('heading', { name: 'Tạm khóa đăng nhập' }).waitFor();
       await shot('locked');
@@ -80,12 +87,23 @@ try {
         await button('Gửi mã OTP').click();
         await page.getByRole('heading', { name: 'Nhập mã' }).waitFor();
         await shot('otp');
+        const otpInput = page.getByRole('textbox', { name: 'Mã xác thực 6 chữ số' });
+        const expectedOtp = await newestCode();
+        await otpInput.fill(expectedOtp === '000000' ? '111111' : '000000');
+        await button('Xác nhận').click();
+        await button('Nhập lại').waitFor();
+        assert.equal(await otpInput.getAttribute('aria-invalid'), 'true');
+        await shot('otp-error');
+        await button('Nhập lại').click();
+        assert.equal(await otpInput.inputValue(), '');
         await enterOTP();
         await page.getByLabel('Mật khẩu mới', { exact: true }).fill('newPass123');
         await page.getByLabel('Nhập lại', { exact: true }).fill('newPass123');
+        await shot('new-password');
         await button('Lưu mật khẩu').click();
         await page.getByRole('heading', { name: 'Đã đổi mật khẩu' }).waitFor();
         assert.ok(await page.evaluate(() => testIdentity.recoveryVerified && testIdentity.passwordReset));
+        await shot('recovery-success');
       }
       if (width === 390) {
         const beforeSignup = otpRequests;
@@ -118,7 +136,7 @@ try {
       }
       await start('?security&phone=' + phone);
       await page.getByRole('heading', { name: 'Bảo mật', exact: true }).waitFor();
-      await shot('security');
+      await page.screenshot({ path: output + width + '-security.png', fullPage: true });
       if (width === 390) {
         await button('Xác minh số').click();
         const verification = page.getByRole('dialog', { name: 'Xác minh số điện thoại' });
@@ -133,9 +151,15 @@ try {
         assert.equal(await page.evaluate(() => testIdentity.phoneVerified), true);
         assert.equal(await page.getByText('Đang tắt', { exact: true }).isVisible(), true);
       }
+      await page.getByRole('button', { name: /Thiết bị tin cậy/ }).click();
+      await page.getByRole('dialog', { name: 'Thiết bị', exact: true }).waitFor();
+      assert.equal(await page.getByRole('button', { name: 'Thu hồi Android · App HD' }).isVisible(), true);
+      await shot('devices');
+      await button('Quay lại').click();
       await button('Đổi mã PIN').click();
       for (const [step, pin] of ['112233', '445566', '445566'].entries()) {
         await page.getByLabel('Mã PIN 6 chữ số').fill(pin);
+        if (step === 1) await shot('pin-ready');
         await button(step === 2 ? 'Lưu mã PIN' : 'Tiếp tục').click();
       }
       await page.getByText('Đã đổi PIN.').waitFor();
@@ -144,14 +168,17 @@ try {
       await page.getByLabel('Mật khẩu hiện tại', { exact: true }).fill('existingPass123');
       await page.getByLabel('Mật khẩu mới', { exact: true }).fill('newPass123');
       await page.getByLabel('Nhập lại mật khẩu mới').fill('newPass123');
+      await shot('security-password');
       await button('Lưu thay đổi').click();
       await page.waitForFunction(() => Boolean(window.testIdentity.loggedOut));
       assert.equal(await page.evaluate(() => testIdentity.changed.currentPassword), 'existingPass123');
       await button('Xóa tài khoản').click();
+      await shot('delete-warning');
       assert.equal(await button('Tiếp tục').isEnabled(), false);
       await page.getByRole('checkbox', { name: 'Tôi hiểu và muốn xóa' }).check();
       await button('Tiếp tục').click();
       await page.getByLabel('Mật khẩu hiện tại').fill('existingPass123');
+      await shot('delete-confirm');
       await page.getByRole('button', { name: 'Xóa vĩnh viễn tài khoản' }).click();
       await page.waitForFunction(() => Boolean(window.testIdentity.deleted));
       assert.deepEqual(errors, []);

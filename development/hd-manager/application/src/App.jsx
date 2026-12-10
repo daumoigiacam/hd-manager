@@ -22105,8 +22105,8 @@ function ApplicationView({offlineWorkspace,initialWorkspaceTab,initialWorkspaceI
           onMarkCustomerInboxItemsRead={handleMarkCustomerInboxItemsRead}
           onRedeemCustomerPoints={handleRedeemCustomerPoints}
           onLinkCustomerBankAccount={handleLinkCustomerBankAccount}
-          renderAccountSecurity={() => <React.Suspense fallback={<p aria-busy="true">Đang mở bảo mật…</p>}>
-            <LazyIdentitySecurityCenter standalone identityApi={identitySecurityApi} identityUser={currentUser}
+          renderAccountSecurity={({ onBack }) => <React.Suspense fallback={<p aria-busy="true">Đang mở bảo mật…</p>}>
+            <LazyIdentitySecurityCenter standalone onBack={onBack} identityApi={identitySecurityApi} identityUser={currentUser}
               vpsMode={isVpsMode} onGetIdentityToken={() => auth.currentUser?.getIdToken()} onLogout={handleLogout} />
           </React.Suspense>}
           onLogout={handleLogout}

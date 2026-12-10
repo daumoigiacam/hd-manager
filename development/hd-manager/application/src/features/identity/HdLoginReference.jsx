@@ -1,36 +1,41 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { ArrowRight, ChevronLeft, Check, Fingerprint, LockKeyhole, Phone, WifiOff, Eye, EyeOff } from 'lucide-react';
+import { ArrowRight, ChevronLeft, Check, CircleAlert, Fingerprint, LockKeyhole, Phone, WifiOff, Eye, EyeOff, ScanFace, RefreshCw, UserRound, UserRoundPlus } from 'lucide-react';
 import { getBiometricAutoLoginProfile, getQuickLoginAvailability, warmIdentityLoginService } from '../../services/identityCenter.js';
 import { firebasePhoneOtpEnabled, phoneOtpErrorMessage, sendFirebasePhoneProof, toVietnamSmsPhone } from '../../services/firebasePhoneProof.js';
 import './hd-auth-reference.css';
 
-const logo = '/brand/hd-manager-logo-compact.png?v=20261128-logo3';
 const minPasswordLength = 8;
+const recoverAfterLogoutKey = 'hd-password-recovery-requested';
 
-export function AuthPassword({ label, value, onChange, autoComplete = 'current-password', disabled }) {
+export function requestPasswordRecovery(onLogout) {
+  try { sessionStorage.setItem(recoverAfterLogoutKey, '1'); } catch { /* Continue to sign out. */ }
+  return onLogout();
+}
+
+export function AuthPassword({ label, value, onChange, autoComplete = 'current-password', disabled, invalid, outlined, reveal = true, placeholder }) {
   const [visible, setVisible] = useState(false);
   const id = useId();
   const RevealIcon = visible ? EyeOff : Eye;
   return <div className="ha-field">
     <label htmlFor={id}>{label}</label>
-    <span className="ha-input">
+    <span className="ha-input" data-invalid={invalid} data-outlined={outlined}>
       <input id={id} type={visible ? 'text' : 'password'} value={value} onChange={event => onChange(event.target.value)}
-        autoComplete={autoComplete} placeholder={autoComplete === 'new-password' ? 'Ít nhất 8 ký tự' : 'Nhập mật khẩu'} disabled={disabled} />
-      <button type="button" onClick={() => setVisible(!visible)} aria-label={visible ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}>
+        autoComplete={autoComplete} placeholder={placeholder || (autoComplete === 'new-password' ? 'Ít nhất 8 ký tự' : 'Nhập mật khẩu')} aria-invalid={invalid} disabled={disabled} />
+      {reveal && <button type="button" onClick={() => setVisible(!visible)} aria-label={visible ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}>
         <RevealIcon size={17} />
-      </button>
+      </button>}
     </span>
   </div>;
 }
 
-export function AuthOtpInput({ value, onChange, disabled }) {
-  return <label className="ha-otp-input">
+export function AuthOtpInput({ value, onChange, disabled, invalid }) {
+  return <label className="ha-otp-input" data-invalid={invalid}>
     <span className="sr-only">Mã xác thực 6 chữ số</span>
     <span className="ha-otp-boxes" aria-hidden="true">
-      {Array.from({ length: 6 }, (_, index) => <span key={index} data-active={index === value.length}>{value[index] || ''}</span>)}
+      {Array.from({ length: 6 }, (_, index) => <span key={index} data-filled={Boolean(value[index])} data-active={index === value.length}>{value[index] || ''}</span>)}
     </span>
     <input value={value} onChange={event => onChange(event.target.value.replace(/\D/g, '').slice(0, 6))}
-      inputMode="numeric" autoComplete="one-time-code" maxLength={6} disabled={disabled} />
+      aria-invalid={invalid} inputMode="numeric" autoComplete="one-time-code" maxLength={6} disabled={disabled} />
   </label>;
 }
 
@@ -71,7 +76,8 @@ export function useSmsProof(transport = sendFirebasePhoneProof) {
 }
 
 function localPhone(phone) {
-  return phone?.startsWith('+84') ? '0' + phone.slice(3) : phone || '';
+  const value = String(phone ?? '').trim();
+  return value.startsWith('+84') ? '0' + value.slice(3) : value;
 }
 
 function maskPhone(phone) {
@@ -94,24 +100,41 @@ function formatTime(seconds) {
   return [Math.floor(seconds / 60), seconds % 60].map(part => String(part).padStart(2, '0')).join(':');
 }
 
-function NoticeSheet({ title, children, onClose }) {
+export function formatAuthPhone(phone) {
+  const local = localPhone(phone).replace(/\D/g, '');
+  return local.length === 10 ? local.replace(/^(\d{4})(\d{3})(\d{3})$/, '$1 $2 $3') : local;
+}
+
+export function AuthBack({ onClick, disabled }) {
+  return <button className="ha-back" type="button" aria-label="Quay lại" onClick={onClick} disabled={disabled}><ChevronLeft size={20} /></button>;
+}
+
+export function AuthAction({ children, busy, arrow = true, danger = false, type = 'button', ...props }) {
+  return <button {...props} className={`ha-primary${danger ? ' ha-danger' : ''}`} type={type}>
+    {busy && <span className="ha-spinner" aria-hidden="true" />}{children}
+    {arrow && !busy && <span className="ha-primary-arrow"><ArrowRight size={17} /></span>}
+  </button>;
+}
+
+export function AuthNotice({ title, icon, kind, children, onClose }) {
   const ref = useRef(null);
   useEffect(() => {
     const dialog = ref.current;
     dialog.showModal();
     return () => { if (dialog.open) dialog.close(); };
   }, []);
-  return <dialog ref={ref} className="ha-sheet" aria-label={title} onCancel={event => { event.preventDefault(); onClose(); }}>
-    <h2>{title}</h2>{children}
+  return <dialog ref={ref} className="ha-sheet" data-kind={kind} aria-label={title} onCancel={event => { event.preventDefault(); onClose(); }}>
+    {icon && <span className="ha-sheet-icon" aria-hidden="true">{icon}</span>}<h2>{title}</h2>{children}
   </dialog>;
 }
 
 function PhoneField({ phone, setPhone, disabled, recovery = false }) {
   return <label className="ha-field">
     <span>{recovery ? 'Số điện thoại đã đăng ký' : 'Số điện thoại'}</span>
-    <span className="ha-input ha-phone-input"><span aria-hidden="true">+84</span>
-      <input value={phone} onChange={event => setPhone(event.target.value)} type="tel" inputMode="tel"
-        autoComplete="tel-national" placeholder="Nhập số điện thoại" maxLength={19} disabled={disabled} />
+    <span className="ha-input ha-phone-input" data-outlined="true"><span aria-hidden="true">+84</span>
+      <input value={phone} onChange={event => setPhone(event.target.value)}
+        onBlur={() => { if (toVietnamSmsPhone(phone)) setPhone(formatAuthPhone(toVietnamSmsPhone(phone))); }} type="tel" inputMode="tel"
+        autoComplete="tel-national" placeholder="09xx xxx xxx" maxLength={19} disabled={disabled} />
     </span>
   </label>;
 }
@@ -121,10 +144,16 @@ export default function HdLoginReference({
   renderSetup, offlineRestoreError = '', otpEnabled = firebasePhoneOtpEnabled, smsTransport,
 }) {
   const [screen, setScreen] = useState(() => {
-    try { if (sessionStorage.getItem('hd-account-deleted') === '1') return 'deleted'; }
+    try {
+      if (sessionStorage.getItem('hd-account-deleted') === '1') return 'deleted';
+      if (sessionStorage.getItem(recoverAfterLogoutKey) === '1') return 'recover';
+    }
     catch { /* Session storage is optional. */ }
     return 'login';
   });
+  useEffect(() => {
+    try { sessionStorage.removeItem(recoverAfterLogoutKey); } catch { /* Session storage is optional. */ }
+  }, []);
   const [phone, setPhone] = useState('');
   const [verifiedPhone, setVerifiedPhone] = useState('');
   const [flow, setFlow] = useState('');
@@ -136,6 +165,7 @@ export default function HdLoginReference({
   const [smsToken, setSmsToken] = useState('');
   const [resetToken, setResetToken] = useState('');
   const [error, setError] = useState('');
+  const [otpError, setOtpError] = useState(false);
   const [busy, setBusy] = useState(false);
   const [sheet, setSheet] = useState('');
   const [setup, setSetup] = useState(null);
@@ -173,7 +203,7 @@ export default function HdLoginReference({
   const clear = next => {
     sms.clear();
     setPassword(''); setConfirmation(''); setCode(''); setSmsToken(''); setResetToken('');
-    setConsent(false); setError(''); setSheet(''); setResendAt(0); setScreen(next);
+    setConsent(false); setError(''); setOtpError(false); setSheet(''); setResendAt(0); setScreen(next);
   };
 
   const run = async work => {
@@ -209,7 +239,7 @@ export default function HdLoginReference({
     }
     try {
       if (!(await sms.send(number))) return;
-      setVerifiedPhone(number); setFlow(intent); setCode(''); setResendAt(Date.now() + 30000); setScreen('otp');
+      setVerifiedPhone(number); setFlow(intent); setCode(''); setOtpError(false); setResendAt(Date.now() + 30000); setScreen('otp');
     } catch (problem) { setError(phoneOtpErrorMessage(problem)); }
   };
 
@@ -229,6 +259,7 @@ export default function HdLoginReference({
       return;
     }
     if (result?.code === 'ACCOUNT_EXISTS') { setSheet('exists'); return; }
+    if (result?.code === 'ACCOUNT_NOT_FOUND') { clear('login'); setSheet('unregistered'); return; }
     if (result?.code === 'LOGIN_REJECTED' && Number.isInteger(result.remaining)) {
       throw new Error(`Số điện thoại hoặc mật khẩu không đúng · còn ${result.remaining} lần thử`);
     }
@@ -270,7 +301,13 @@ export default function HdLoginReference({
       if (screen === 'otp') {
         if (code.length !== 6) throw new Error('Nhập đủ 6 chữ số trong tin nhắn.');
         let proof;
-        try { proof = await sms.verify(code); } catch (problem) { setError(phoneOtpErrorMessage(problem)); return; }
+        try { proof = await sms.verify(code); }
+        catch (problem) {
+          setOtpError(true);
+          const invalidCode = ['auth/invalid-verification-code', 'auth/code-expired', 'auth/session-expired'].includes(problem?.code);
+          setError(invalidCode ? 'Mã sai hoặc hết hạn' : phoneOtpErrorMessage(problem));
+          return;
+        }
         if (flow === 'register') { setSmsToken(proof); setScreen('register-details'); }
         if (flow === 'recover') await chooseRecovery({ identifier: localPhone(verifiedPhone), smsToken: proof });
         if (flow === 'login') {
@@ -314,7 +351,7 @@ export default function HdLoginReference({
     familiar: 'Chào mừng trở lại', 'reset-done': 'Đã đổi mật khẩu', deleted: 'Đã xóa tài khoản',
   })[screen];
   const action = ({
-    login: 'Tiếp tục', password: 'Đăng nhập', register: 'Gửi mã OTP',
+    login: 'Tiếp tục', password: error ? 'Thử lại' : 'Đăng nhập', register: 'Gửi mã OTP',
     recover: 'Gửi mã OTP', otp: 'Xác nhận', 'register-details': 'Hoàn tất',
     reset: 'Lưu mật khẩu',
   })[screen];
@@ -326,91 +363,113 @@ export default function HdLoginReference({
     else clear('login');
   };
 
+
+  const HeroBiometricIcon = quickLogin?.native && /face id|khuôn mặt/iu.test(quickLogin.label || '') ? ScanFace : Fingerprint;
+  const biometricLabel = HeroBiometricIcon === ScanFace ? 'Face ID' : quickLogin?.native ? 'sinh trắc học' : 'Passkey';
+  const openSupport = (className = 'ha-text') => supportPhone
+    ? <a className={className} href={'tel:' + supportPhone}><Phone size={17} />Gọi hỗ trợ</a>
+    : <button type="button" className={className} onClick={() => setSheet('support')}><Phone size={17} />Gọi hỗ trợ</button>;
+  const resetOtpInput = () => {
+    setCode(''); setError(''); setOtpError(false);
+    document.getElementById('hd-login-otp')?.querySelector('input')?.focus();
+  };
+
   if (setup) return renderSetup(setup);
-  if (offline) return <main className="ha-shell" data-auth-screen="offline"><section className="ha-frame">
-    <div className="ha-body ha-hero"><span className="ha-hero-icon"><WifiOff size={32} /></span>
-      <h1>Mất kết nối</h1><p>Kiểm tra Wi-Fi hoặc dữ liệu di động.</p></div>
-    <footer className="ha-footer"><button type="button" className="ha-primary" onClick={() => setOffline(navigator.onLine === false)}>Thử lại</button></footer>
-  </section></main>;
-  return <main className="ha-shell" data-auth-screen={screen}>
-    <form className="ha-frame" onSubmit={submit}>
-      <header className="ha-top">
-        {['login','familiar','reset-done','deleted'].includes(screen) ? <span /> :
-          <button className="ha-icon" type="button" aria-label="Quay lại" onClick={back} disabled={busy}><ChevronLeft size={19} /></button>}
-        <span className="ha-brand"><img src={logo} alt="HD Manager" />HD</span>
-        {supportPhone ? <a href={'tel:' + supportPhone} aria-label="Gọi hỗ trợ" className="ha-icon"><Phone size={17} /></a> :
-          <button type="button" className="ha-icon" aria-label="Hỗ trợ" onClick={() => setSheet('support')}><Phone size={17} /></button>}
-      </header>
-      <div className={'ha-body' + (['familiar','locked','reset-done','deleted'].includes(screen) ? ' ha-hero' : '')}>
-        {screen === 'familiar' && <img className="ha-hero-logo" src={logo} alt="" />}
-        {screen === 'locked' && <span className="ha-hero-icon ha-danger"><LockKeyhole size={30} /></span>}
-        {['reset-done','deleted'].includes(screen) && <span className="ha-hero-icon"><Check size={34} /></span>}
+  return <main className="ha-shell" data-auth-screen={offline ? 'offline' : screen}>
+    {offline ? <section className="ha-frame">
+      <header><AuthBack onClick={() => { clear('login'); setOffline(false); }} /></header>
+      <div className="ha-body ha-hero">
+        <span className="ha-hero-icon ha-neutral"><WifiOff size={39} /></span>
+        <h1>Mất kết nối</h1><p>Kiểm tra Wi-Fi hoặc 4G</p>
+      </div>
+      <footer className="ha-footer"><AuthAction arrow={false} onClick={() => setOffline(navigator.onLine === false)}><RefreshCw size={19} />Thử lại</AuthAction></footer>
+    </section> : <form className="ha-frame" onSubmit={submit} aria-busy={busy}>
+      {['password','register','recover','otp','register-details','reset'].includes(screen) &&
+        <header><AuthBack onClick={back} disabled={busy} /></header>}
+      <div className={['familiar','locked','reset-done','deleted'].includes(screen) ? 'ha-body ha-hero' : 'ha-body'}>
+        {screen === 'familiar' && <span className="ha-hero-icon"><HeroBiometricIcon size={41} /></span>}
+        {screen === 'locked' && <span className="ha-hero-icon ha-danger"><LockKeyhole size={37} /></span>}
+        {['reset-done','deleted'].includes(screen) && <span className={`ha-hero-icon${screen === 'deleted' ? ' ha-neutral' : ''}`}><Check size={40} strokeWidth={3} /></span>}
         <h1>{title}</h1>
+        {screen === 'deleted' && <p>Hẹn gặp lại bạn</p>}
         {offlineRestoreError && <p className="ha-error" role="alert">{offlineRestoreError}</p>}
-        {screen === 'recover' && <p className="ha-flow-intro">Nhập số điện thoại đã đăng ký để nhận mã OTP đặt lại mật khẩu.</p>}
-        {screen === 'register' && <p className="ha-flow-intro">Xác minh số điện thoại bằng mã OTP để tạo tài khoản.</p>}
         {phoneScreen && <PhoneField phone={phone} setPhone={value => { setPhone(value); setError(''); }} disabled={busy} recovery={screen === 'recover'} />}
         {['password','familiar'].includes(screen) && <div className="ha-phone-chip">
-          <strong>{screen === 'familiar' ? maskPhone(quickLogin?.phone) : localPhone(phone)}</strong>
-          <button type="button" onClick={() => clear('login')} disabled={busy}>Đổi</button>
+          <strong>{screen === 'familiar' ? maskPhone(quickLogin?.phone) : formatAuthPhone(phone)}</strong>
+          {!busy && <button type="button" onClick={() => clear('login')}>Đổi</button>}
         </div>}
         {screen === 'password' && <>
-          <AuthPassword label="Mật khẩu" value={password} onChange={setPassword} disabled={busy} />
-          <button className="ha-text ha-right" type="button" onClick={startRecovery} disabled={busy}>Quên mật khẩu?</button>
+          <AuthPassword label="Mật khẩu" value={password} onChange={value => { setPassword(value); setError(''); }}
+            disabled={busy} reveal={!busy} invalid={Boolean(error)} outlined={!busy} />
+          {error && !sheet && <p className="ha-error" role="alert"><CircleAlert size={15} />{error}</p>}
+          {!busy && <button className="ha-text ha-right" type="button" onClick={startRecovery}>Quên mật khẩu?</button>}
         </>}
         {screen === 'otp' && <>
-          <div className="ha-otp-destination">
-            <p>Nhập mã 6 chữ số đã gửi qua SMS tới <strong>{localPhone(verifiedPhone)}</strong>.</p>
-            {flow !== 'login' && <button className="ha-text" type="button" onClick={() => clear(flow)} disabled={busy}>Đổi số</button>}
+          <p className="ha-otp-destination">Gửi tới <strong>{formatAuthPhone(verifiedPhone)}</strong></p>
+          <div id="hd-login-otp"><AuthOtpInput value={code} onChange={value => { setCode(value); setError(''); setOtpError(false); }}
+            disabled={busy} invalid={otpError} /></div>
+          <div className="ha-otp-tools">
+            {otpError ? <p className="ha-error" role="alert"><CircleAlert size={15} />{error}</p> : openSupport()}
+            <button className="ha-text" type="button" disabled={busy || resend > 0} onClick={() => run(() => {
+              setOtpError(false);
+              return sendCode(flow, verifiedPhone);
+            })}>{resend ? <>Gửi lại sau <strong>{formatTime(resend)}</strong></> : <><RefreshCw size={13} />Gửi lại</>}</button>
           </div>
-          <AuthOtpInput value={code} onChange={value => { setCode(value); setError(''); }} disabled={busy} />
-          <div className="ha-between"><span>Chưa nhận được?</span><button className="ha-text" type="button"
-            disabled={busy || resend > 0} onClick={() => run(() => sendCode(flow, verifiedPhone))}>
-            {resend ? 'Gửi lại sau ' + formatTime(resend) : 'Gửi lại'}</button></div>
         </>}
         {screen === 'register-details' && <>
           <label className="ha-field"><span>Tên của bạn hoặc tên quán</span><span className="ha-input">
             <input value={name} onChange={event => setName(event.target.value)} placeholder="VD: Quán vịt quay Cô Ba" maxLength={160} autoComplete="organization" disabled={busy} /></span></label>
-          <AuthPassword label="Đặt mật khẩu" value={password} onChange={setPassword} autoComplete="new-password" disabled={busy} />
-          <label className="ha-consent"><input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)} />
-            <span>Tôi đồng ý với <a href="/terms.html" target="_blank" rel="noreferrer">Điều khoản</a> và <a href="/privacy.html" target="_blank" rel="noreferrer">Chính sách xử lý dữ liệu cá nhân</a> của HD.</span></label>
+          <AuthPassword label="Đặt mật khẩu" value={password} onChange={setPassword} autoComplete="new-password" disabled={busy} outlined />
         </>}
         {screen === 'reset' && <>
-          <AuthPassword label="Mật khẩu mới" value={password} onChange={setPassword} autoComplete="new-password" disabled={busy} />
-          <AuthPassword label="Nhập lại" value={confirmation} onChange={setConfirmation} autoComplete="new-password" disabled={busy} />
-          <div className="ha-checks">{[[password.length >= 8, '8+ ký tự'], [/\d/.test(password), 'Có chữ số'], [password && password === confirmation, 'Trùng khớp']].map(([valid, label]) =>
+          <AuthPassword label="Mật khẩu mới" value={password} onChange={setPassword} autoComplete="new-password" disabled={busy} outlined />
+          <AuthPassword label="Nhập lại" value={confirmation} onChange={setConfirmation} autoComplete="new-password"
+            placeholder="Nhập lại mật khẩu mới" reveal={false} disabled={busy} />
+          <div className="ha-checks">{[[password.length >= minPasswordLength, '8+ ký tự'], [/\d/.test(password), 'Có chữ số'], [password && password === confirmation, 'Trùng khớp']].map(([valid, label]) =>
             <span key={label} data-valid={Boolean(valid)}>{valid && <Check size={13} />}{label}</span>)}</div>
         </>}
         {screen === 'locked' && <><p>Đã nhập sai mật khẩu nhiều lần</p><strong className="ha-countdown">{formatTime(lock)}</strong></>}
-        {error && !sheet && <p className="ha-error" role="alert">{error}</p>}
+        {error && !sheet && screen !== 'password' && !otpError && <p className="ha-error" role="alert"><CircleAlert size={15} />{error}</p>}
+        {screen === 'register-details' && <label className="ha-consent"><input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)} />
+          <span>Tôi đồng ý với <a href="/terms.html" target="_blank" rel="noreferrer">Điều khoản</a> và <a href="/privacy.html" target="_blank" rel="noreferrer">Chính sách xử lý dữ liệu cá nhân</a> của HD.</span></label>}
         <div ref={sms.captcha} className="ha-captcha" />
       </div>
       <footer className="ha-footer">
-        {action && <button className="ha-primary" type="submit" disabled={busy}>
-          {busy ? <><span className="ha-spinner" />{screen === 'password' ? 'Đang đăng nhập…' : 'Đang xử lý…'}</> : <>{action}<span className="ha-primary-arrow"><ArrowRight size={16} /></span></>}
-        </button>}
-        {screen === 'locked' && <button type="button" className="ha-primary" onClick={lock ? startRecovery : () => clear('password')}>{lock ? 'Đặt lại mật khẩu' : 'Thử lại'}</button>}
-        {screen === 'reset-done' && <button type="button" className="ha-primary" onClick={() => clear('password')}>Vào app</button>}
-        {screen === 'deleted' && <button type="button" className="ha-primary" onClick={() => {
+        {action && (screen === 'otp' && otpError ? <AuthAction onClick={resetOtpInput}>Nhập lại</AuthAction>
+          : <AuthAction type="submit" busy={busy} disabled={busy}>
+            {busy ? (screen === 'password' ? 'Đang đăng nhập…' : 'Đang xử lý…') : action}
+          </AuthAction>)}
+        {screen === 'locked' && <>
+          <AuthAction onClick={lock ? startRecovery : () => clear('password')}>{lock ? 'Đặt lại mật khẩu' : 'Thử lại'}</AuthAction>
+          {openSupport('ha-secondary')}
+        </>}
+        {screen === 'reset-done' && <AuthAction onClick={() => clear('password')}>Vào app</AuthAction>}
+        {screen === 'deleted' && <AuthAction onClick={() => {
           try { sessionStorage.removeItem('hd-account-deleted'); } catch { /* Continue to login. */ }
           clear('login');
-        }}>Về đăng nhập</button>}
-        {screen === 'familiar' && <button type="button" className="ha-primary" disabled={busy} onClick={biometric}><Fingerprint size={19} />Đăng nhập bằng sinh trắc học</button>}
-        {screen === 'familiar' && <button type="button" className="ha-text" disabled={busy} onClick={startFamiliarPassword}>Dùng mật khẩu</button>}
-        {screen === 'login' && quickLogin && <button type="button" className="ha-text" disabled={busy} onClick={biometric}>Đăng nhập bằng sinh trắc học</button>}
-        {['login','password'].includes(screen) && <small>Chưa có tài khoản? <button type="button" className="ha-text" onClick={() => clear('register')} disabled={busy}>Đăng ký</button></small>}
+        }}>Về đăng nhập</AuthAction>}
+        {screen === 'familiar' && <>
+          <AuthAction arrow={false} disabled={busy} onClick={biometric}><HeroBiometricIcon size={19} />Đăng nhập bằng {biometricLabel}</AuthAction>
+          <button type="button" className="ha-text" disabled={busy} onClick={startFamiliarPassword}>Dùng mật khẩu</button>
+        </>}
+        {screen === 'login' && quickLogin && <button type="button" className="ha-text" disabled={busy} onClick={biometric}>Đăng nhập bằng {biometricLabel}</button>}
+        {['login','password'].includes(screen) && !busy && !error && <small>Chưa có tài khoản? <button type="button" className="ha-text" onClick={() => clear('register')}>Đăng ký</button></small>}
         {screen === 'register' && <small>Đã có tài khoản? <button type="button" className="ha-text" onClick={() => clear('login')} disabled={busy}>Đăng nhập</button></small>}
         {screen === 'recover' && <button type="button" className="ha-text" disabled={busy} onClick={() => clear('login')}>Quay lại đăng nhập</button>}
       </footer>
-    </form>
-    {sheet && <NoticeSheet title={sheet === 'exists' ? 'Số đã có tài khoản' : sheet === 'biometric' ? 'Chưa nhận ra bạn' : 'Hỗ trợ đăng nhập'}
+    </form>}
+    {sheet && <AuthNotice kind={sheet}
+      icon={sheet === 'exists' ? <UserRound size={29} /> : sheet === 'unregistered' ? <UserRoundPlus size={29} /> : sheet === 'biometric' ? <HeroBiometricIcon size={29} /> : <Phone size={26} />}
+      title={{ exists: 'Số đã có tài khoản', unregistered: 'Số chưa có tài khoản', biometric: 'Chưa nhận ra bạn', support: 'Hỗ trợ đăng nhập' }[sheet]}
       onClose={() => { setSheet(''); setError(''); }}>
-      {sheet === 'exists' && <><p>{localPhone(phone)}</p><button className="ha-primary" type="button" onClick={() => clear('login')}>Đăng nhập</button>
-        <button className="ha-text" type="button" onClick={startRecovery}>Quên mật khẩu</button></>}
-      {sheet === 'biometric' && <><p>{error}</p><button className="ha-primary" type="button" onClick={() => { setSheet(''); biometric(); }}>Thử lại</button>
+      {sheet === 'exists' && <><p>{formatAuthPhone(phone)}</p><AuthAction onClick={() => clear('login')}>Đăng nhập</AuthAction>
+        <button className="ha-secondary" type="button" onClick={startRecovery}>Quên mật khẩu</button></>}
+      {sheet === 'unregistered' && <><p>{formatAuthPhone(phone)}</p><AuthAction onClick={() => clear('register')}>Đăng ký ngay</AuthAction>
+        <button className="ha-secondary" type="button" onClick={() => { clear('login'); setPhone(''); }}>Nhập số khác</button></>}
+      {sheet === 'biometric' && <><p>{error}</p><AuthAction arrow={false} onClick={() => { setSheet(''); biometric(); }}>Thử lại</AuthAction>
         <button className="ha-text" type="button" onClick={startFamiliarPassword}>Dùng mật khẩu</button></>}
       {sheet === 'support' && <><p>Nếu còn đăng nhập, bạn có thể xác minh số điện thoại trong mục Bảo mật để dùng khi cần đặt lại mật khẩu.</p>
-        <button className="ha-primary" type="button" onClick={() => { setSheet(''); setError(''); }}>Đóng</button></>}
-    </NoticeSheet>}
+        <AuthAction arrow={false} onClick={() => { setSheet(''); setError(''); }}>Đóng</AuthAction></>}
+    </AuthNotice>}
   </main>;
 }
