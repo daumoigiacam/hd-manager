@@ -33,6 +33,7 @@ import './design-system/customer-directory.css';
 import './design-system/order-workspace-reference.css';
 import './design-system/order-receipt-reference.css';
 import './design-system/hd-theme.css';
+import './layout/hd-viewport-frame.css';
 import { initPerformanceMonitor, recordPerformanceEvent, recordReactRender } from './services/performanceMonitor.js';
 import { flushStartupEvents, recordStartupEvent } from './services/startupTelemetry.js';
 import { installReleaseFreshnessMonitor } from './services/releaseFreshness.js';
@@ -81,11 +82,6 @@ function installResponsiveViewportVars() {
     return /iPad|iPhone|iPod/.test(ua) || isiPadOSDesktopMode;
   };
 
-  const isStandaloneWebApp = () => (
-    Boolean(window.navigator.standalone)
-    || window.matchMedia?.('(display-mode: standalone)')?.matches
-  );
-
   const isMobileViewport = () => (
     isNativePlatform() || isIosWebRuntime() || /Android/.test(navigator.userAgent || '')
   );
@@ -130,20 +126,8 @@ function installResponsiveViewportVars() {
     if (root.dataset.hdAndroidNative !== androidValue) root.dataset.hdAndroidNative = androidValue;
     const isIosWeb = !isNativePlatform() && isIosWebRuntime();
     const isIosInputZoomGuard = platform === 'ios' || isIosWeb;
-    const isStandalone = isStandaloneWebApp();
-    const topFallback = isAndroidNative ? '24px' : isIosWeb ? (isStandalone ? '18px' : '12px') : '0px';
-    const bottomFallback = isAndroidNative
-      ? '10px'
-      : isIosWeb
-        ? (isStandalone ? '18px' : '4px')
-        : '0px';
-
-    // Some WebView/Safari surfaces report env(safe-area-inset-*) as 0 while drawing under system bars.
-    setViewportProperty('--hd-safe-top-fallback', topFallback);
-    setViewportProperty('--hd-safe-bottom-fallback', bottomFallback);
     const zoomGuardValue = isIosInputZoomGuard ? 'true' : 'false';
     if (root.dataset.hdIosInputZoomGuard !== zoomGuardValue) root.dataset.hdIosInputZoomGuard = zoomGuardValue;
-    if (isAndroidNative) refreshNativeSafeArea();
   };
 
   const isKeyboardEditableElement = (element) => {
@@ -201,17 +185,22 @@ function installResponsiveViewportVars() {
       || root.classList.contains?.('hd-keyboard-open')) scheduleKeyboardUpdate();
   };
   const scheduleViewportAndKeyboardUpdate = () => scheduleFrame(true);
+  const refreshDeviceFrame = () => {
+    if (isNativePlatform() && getPlatform() === 'android') refreshNativeSafeArea();
+    scheduleViewportAndKeyboardUpdate();
+  };
 
   updateVars();
   updateKeyboardState();
   window.addEventListener('resize', scheduleViewportAndKeyboardUpdate, { passive: true });
-  window.addEventListener('orientationchange', scheduleViewportAndKeyboardUpdate, { passive: true });
-  window.addEventListener('pageshow', scheduleViewportAndKeyboardUpdate, { passive: true });
+  refreshDeviceFrame();
+  window.addEventListener('orientationchange', refreshDeviceFrame, { passive: true });
+  window.addEventListener('pageshow', refreshDeviceFrame, { passive: true });
   window.addEventListener('focusin', scheduleEditableFocusUpdate, true);
   window.addEventListener('focusout', scheduleEditableFocusUpdate, true);
   window.visualViewport?.addEventListener('resize', scheduleViewportAndKeyboardUpdate, { passive: true });
   if (!isNativePlatform()) {
-    window.visualViewport?.addEventListener('scroll', scheduleViewportAndKeyboardUpdate, { passive: true });
+    window.visualViewport?.addEventListener('scroll', scheduleKeyboardUpdate, { passive: true });
   }
 }
 

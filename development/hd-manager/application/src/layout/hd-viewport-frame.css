@@ -1,0 +1,275 @@
+:root {
+  --hd-header-gap: 8px;
+  --hd-header-inset: calc(var(--hd-safe-top, 0px) + var(--hd-header-gap));
+  --hd-bottom-nav-height: 60px;
+  --hd-frame-footer-height: calc(var(--hd-bottom-nav-height) + var(--hd-safe-bottom));
+  --hd-action-gap: 14px;
+  --hd-content-end-gap: 24px;
+  --hd-footer-paint: rgb(var(--hd-page-rgb) / .97);
+}
+
+html:has([data-hd-instant-shell]),
+body:has([data-hd-instant-shell]),
+[data-hd-instant-shell] > :is(.hd-app-content, .customer-portal-main) {
+  overscroll-behavior-y: contain;
+}
+
+body [data-hd-instant-shell="staff"].hd-app-shell.hd-enterprise-app-shell > .hd-app-header {
+  --hd-header-pad-y: var(--hd-header-gap);
+  padding-block-start: var(--hd-header-inset) !important;
+}
+body [data-hd-instant-shell="staff"].hd-app-shell.hd-enterprise-app-shell > .hd-app-header:not(.settings-ref-header):not(:has(.hd-dispatch-nav)) {
+  block-size: auto !important;
+  min-block-size: calc(var(--hd-header-height, 44px) + var(--hd-header-inset));
+}
+body [data-hd-instant-shell="staff"].hd-app-shell.hd-enterprise-app-shell > .hd-app-header:has(.hd-dispatch-nav) {
+  padding-block-start: 0 !important;
+}
+body [data-hd-instant-shell="staff"] :is(.hd-dispatch-nav, .hd-dispatch-reference-header) {
+  padding-block-start: var(--hd-header-inset);
+}
+body :is(.settings-ref-bank-header, .hd-role-reference .rp-scroll, .hd-service-workspace .hd-service-scroll) {
+  padding-block-start: var(--hd-header-inset);
+}
+body [data-hd-instant-shell="customer"].cp-shell > .cp-main {
+  padding-block: var(--hd-header-inset) var(--hd-content-end-gap) !important;
+}
+
+body .hd-service-workspace .hd-service-scroll {
+  padding-block-start: var(--hd-header-inset);
+  padding-block-end: var(--hd-content-end-gap);
+}
+body .hd-service-workspace .hd-service-head,
+body .hd-role-reference .rp-header {
+  position: sticky;
+  top: var(--hd-header-inset);
+  z-index: 2;
+}
+body .hd-service-workspace .hd-service-head::before,
+body .hd-role-reference .rp-header::before {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--hd-header-inset)) 0 0;
+  background: var(--hd-page);
+  z-index: -1;
+}
+body .hd-service-workspace .hd-service-head .sc-round { color: var(--hd-ink); }
+
+body .ha-shell .ha-frame:has(> .ha-back) { padding-block-start: var(--hd-header-inset); }
+
+body .hd-instant-native.hd-enterprise-app-shell {
+  height: var(--hd-visible-viewport-height, 100dvh) !important;
+}
+body .hd-instant-native > main {
+  overscroll-behavior-y: contain;
+  padding-block: var(--hd-header-inset) var(--hd-content-end-gap);
+}
+body .hd-instant-native > main :is(.hd-instant-home, .hd-working-home, [aria-label="Chức năng nghiệp vụ"]) {
+  padding-block-start: 0 !important;
+}
+body .hd-instant-native > .hd-instant-nav {
+  flex: 0 0 var(--hd-frame-footer-height);
+  height: var(--hd-frame-footer-height);
+  padding-block: 0 var(--hd-safe-bottom);
+  border-top: 1px solid var(--hd-line);
+  background: var(--hd-footer-paint);
+  box-shadow: none;
+  transform: translateZ(0);
+}
+body .hd-instant-native > .hd-instant-nav > button { color: var(--hd-muted); }
+body .hd-instant-native > .hd-instant-nav > .is-active { color: var(--hd-primary); background: var(--hd-tint); }
+body .hd-instant-native > .hd-instant-nav > .is-create > span {
+  background: var(--hd-primary);
+  color: var(--hd-surface);
+}
+html.hd-keyboard-open body .hd-instant-native > .hd-instant-nav { display: none; }
+
+/* Navigation sits outside the scrolling area's flex item. This keeps it
+   stationary in a bounded app shell even in a layout-containing WebView. */
+body [data-hd-instant-shell="customer"].cp-shell > .customer-portal-nav,
+body .hd-role-reference .rp-nav,
+body .hd-service-workspace .sc-nav {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  height: var(--hd-frame-footer-height);
+  min-height: var(--hd-frame-footer-height);
+  padding-block: 0 var(--hd-safe-bottom);
+  padding-inline: var(--hd-safe-left, 0px) var(--hd-safe-right, 0px);
+  border: 0;
+  border-top: 1px solid var(--hd-line);
+  border-radius: 0;
+  background: var(--hd-footer-paint);
+  box-shadow: none;
+  transform: translateZ(0);
+  color: var(--hd-muted);
+}
+
+body [data-hd-instant-shell="customer"].cp-shell > .customer-portal-nav {
+  height: var(--hd-frame-footer-height) !important;
+  min-height: var(--hd-frame-footer-height) !important;
+  padding-block: 0 var(--hd-safe-bottom) !important;
+  border-top: 1px solid var(--hd-line) !important;
+  background: var(--hd-footer-paint) !important;
+  box-shadow: none !important;
+  transform: translateZ(0) !important;
+}
+body [data-hd-instant-shell="customer"] .customer-portal-nav > :is(.hd-instant-nav, .cp-navigation) {
+  padding-block: 0 !important;
+  height: calc(var(--hd-bottom-nav-height) - 1px);
+  width: 100%;
+  max-width: none;
+  box-shadow: none;
+  background: transparent;
+}
+
+body .hd-service-workspace .hd-service-footer {
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
+body .hd-service-workspace .hd-service-footer-inner { max-width: none; }
+body .hd-service-workspace .hd-service-footer-inner > .sc-button {
+  display: block;
+  width: calc(100% - 48px);
+  max-width: 620px;
+  margin: 0 auto var(--hd-action-gap);
+}
+body .hd-service-workspace .hd-service-footer:not(:has(.sc-nav)) {
+  padding-bottom: var(--hd-safe-bottom);
+}
+body .hd-service-workspace .sc-nav button,
+body .hd-role-reference .rp-nav button {
+  align-self: center;
+  min-width: 0;
+  color: var(--hd-muted);
+}
+body .hd-role-reference .rp-nav button:first-child,
+body .hd-service-workspace .sc-nav button:first-child {
+  background: var(--hd-tint);
+  color: var(--hd-primary);
+}
+
+@media (max-width: 767px) {
+  body .mobile-app-shell.hd-app-shell[data-hd-instant-shell][data-active-tab] > nav.hd-app-navigation {
+    flex: 0 0 var(--hd-frame-footer-height);
+    block-size: var(--hd-frame-footer-height) !important;
+    min-block-size: var(--hd-frame-footer-height) !important;
+    padding: 0 var(--hd-safe-right, 0px) var(--hd-safe-bottom) var(--hd-safe-left, 0px) !important;
+    border: 0 !important;
+    border-top: 1px solid var(--hd-line) !important;
+    border-radius: 0 !important;
+    background: var(--hd-footer-paint) !important;
+    box-shadow: none !important;
+    transform: translateZ(0) !important;
+    pointer-events: auto;
+  }
+
+  body .mobile-app-shell.hd-app-shell[data-hd-instant-shell][data-active-tab] > nav.hd-app-navigation > .hd-instant-nav {
+    width: 100% !important;
+    max-width: none !important;
+    height: calc(var(--hd-bottom-nav-height) - 1px) !important;
+    min-height: 0 !important;
+    padding-block: 0 !important;
+    margin: 0 !important;
+    border: 0;
+    border-radius: 0;
+    background: transparent !important;
+    box-shadow: none;
+  }
+
+  body .mobile-app-shell.hd-app-shell[data-hd-instant-shell][data-active-tab] > main.hd-app-content:not(
+    [data-hd-module="role_permissions"], [data-hd-module="billing"]) {
+    padding-block-end: var(--hd-content-end-gap) !important;
+    scroll-padding-block-end: var(--hd-content-end-gap);
+  }
+
+  body .mobile-app-shell.hd-app-shell[data-hd-instant-shell][data-active-tab] > main.hd-app-content:has(
+    .hd-dispatch-form-actions, .hd-quote-actions, .pr-footer, .hd-ledger-sticky, .hd-attendance-bulk-actions
+  ) {
+    padding-block-end: 0 !important;
+  }
+
+  body .hd-app-shell[data-hd-instant-shell] :is(
+    .hd-dispatch-form-actions, .hd-quote-actions, .pr-footer, .hd-ledger-sticky, .hd-attendance-bulk-actions,
+    .settings-ref[data-settings-page="loyalty"] .st-actions, .hd-asset-cost-actions,
+    .hd-delivery-composer-actions, .business-report-assistant-fab
+  ) {
+    bottom: var(--hd-action-gap);
+    background: var(--hd-footer-paint);
+    border-color: var(--hd-line);
+  }
+  body .hd-app-shell[data-hd-instant-shell] .business-report-assistant-fab {
+    bottom: calc(var(--hd-frame-footer-height) + var(--hd-action-gap));
+    background: var(--hd-primary);
+    color: var(--hd-surface);
+  }
+
+  body .hd-role-reference .rp-nav { inset: auto 0 0; }
+  body .hd-app-shell .attendance-nav {
+    height: var(--hd-frame-footer-height);
+    min-height: var(--hd-frame-footer-height);
+    padding-block: 0 var(--hd-safe-bottom);
+    border-radius: 0;
+    border-color: var(--hd-line);
+    box-shadow: none;
+    transform: translateZ(0);
+  }
+  body .hd-role-reference .rp-save {
+    bottom: calc(var(--hd-frame-footer-height) + var(--hd-action-gap));
+    background: var(--hd-footer-paint);
+    border-color: var(--hd-line);
+    box-shadow: none;
+  }
+  body .hd-role-reference .rp-save-feedback {
+    bottom: calc(var(--hd-frame-footer-height) + var(--hd-action-gap) + 68px);
+  }
+  body .hd-role-reference .rp-scroll {
+    bottom: calc(var(--hd-frame-footer-height) + var(--hd-action-gap) + 60px);
+    padding-block-end: var(--hd-content-end-gap);
+  }
+  body .hd-role-reference[data-has-status="true"] .rp-scroll {
+    bottom: calc(var(--hd-frame-footer-height) + var(--hd-action-gap) + 128px);
+  }
+
+  body .hd-app-shell[data-hd-instant-shell] :is(.hd-instant-home, .hd-instant-modules) {
+    padding-block-start: var(--hd-header-inset);
+  }
+
+  body .hd-app-shell[data-hd-instant-shell] :is(.business-report-header, .business-report-subheader, .hd-chat-toolbar,
+    .hd-chat-list-head, .attendance-header) {
+    padding-block-start: var(--hd-header-inset);
+  }
+}
+
+body [data-hd-instant-shell][data-hd-instant-shell] :is(.hd-app-navigation, .customer-portal-nav) .hd-instant-nav > button {
+  color: var(--hd-muted) !important;
+}
+body [data-hd-instant-shell][data-hd-instant-shell] :is(.hd-app-navigation, .customer-portal-nav) .hd-instant-nav > button > :is(small, span) {
+  color: inherit !important;
+}
+body [data-hd-instant-shell][data-hd-instant-shell] :is(.hd-app-navigation, .customer-portal-nav) .hd-instant-nav > button.is-active {
+  background: var(--hd-tint) !important;
+  color: var(--hd-primary) !important;
+}
+body [data-hd-instant-shell] :is(.hd-app-navigation, .customer-portal-nav) .hd-instant-nav > button.is-create > span {
+  background: var(--hd-primary) !important;
+  color: var(--hd-surface) !important;
+}
+
+html.hd-keyboard-open body :is(
+  [data-hd-instant-shell] > .customer-portal-nav,
+  .hd-service-footer, .rp-nav, .rp-save, .rp-save-feedback, .attendance-nav,
+  .hd-dispatch-form-actions, .hd-quote-actions, .pr-footer, .hd-ledger-sticky, .hd-attendance-bulk-actions,
+  .settings-ref[data-settings-page="loyalty"] .st-actions,
+  .hd-asset-cost-actions, .hd-delivery-composer-actions, .business-report-assistant-fab
+) {
+  display: none !important;
+}
+html.hd-keyboard-open body .hd-role-reference .rp-scroll { bottom: 0; }
+
+@media (max-width: 767px) {
+  html.hd-keyboard-open body [data-hd-instant-shell="staff"] > nav.hd-app-navigation {
+    display: none !important;
+  }
+}
