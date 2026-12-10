@@ -1,4 +1,5 @@
 import {useEffect, useRef, useState} from 'react';
+import { EyeOff, Banknote, Lock, UserRoundCog, CircleCheck } from 'lucide-react';
 import {isEmployeeReviewEnabled} from '../../utils/companyEmployeeReviews.js';
 
 export default function EmployeeReviewSettings({company, canManage = false, onSave}) {
@@ -36,21 +37,25 @@ export default function EmployeeReviewSettings({company, canManage = false, onSa
       if (session === lifetime.current) { inFlight.current = false; setBusy(false); }
     }
   };
-  return <section className="bg-white p-4" aria-labelledby="employee-review-settings-title">
-    <h2 id="employee-review-settings-title" className="text-base font-black text-slate-900">Đánh giá nhân sự</h2>
-    <p className="mt-2 text-sm text-slate-600">Bật hoặc tắt riêng cho công ty này. Khi tắt, chức năng Đánh giá được ẩn và không nhận đánh giá mới.</p>
-    <p className="mt-2 text-sm text-slate-600">Khi tắt, kỳ lương chưa chốt không cộng lương đánh giá. Dữ liệu lịch sử và các bảng lương đã chốt được giữ nguyên.</p>
-    <form onSubmit={save} className="mt-5 space-y-4">
-      <div className="flex items-center justify-between gap-4">
-        <label id="employee-review-enabled-label" className="text-sm font-bold text-slate-900">Sử dụng Đánh giá</label>
-        <button type="button" role="switch" aria-labelledby="employee-review-enabled-label" aria-checked={enabled} disabled={!canManage || busy || !companyId} onClick={() => {setDraft({companyId,enabled:!enabled});setStatus('');}} className="loyalty-power-switch" data-on={enabled}>
-          <span className="loyalty-power-switch__label" aria-hidden="true">{enabled ? 'Bật' : 'Tắt'}</span><span className="loyalty-power-switch__thumb" />
-        </button>
+  return <section aria-label="Đánh giá nhân sự">
+    <form onSubmit={save}>
+      <div className="st-card st-row">
+        <span className="st-icon"><UserRoundCog size={19} /></span>
+        <span className="st-copy"><strong id="employee-review-enabled-label">Sử dụng Đánh giá</strong><small>{enabled ? 'Đang bật' : 'Đang tắt'}</small></span>
+        <button type="button" className="st-toggle" role="switch" aria-labelledby="employee-review-enabled-label" aria-checked={enabled}
+          disabled={!canManage || busy || !companyId} data-on={enabled} onClick={() => {setDraft({companyId,enabled:!enabled});setStatus('');}} />
       </div>
-      <p className="text-xs text-slate-500">{changed ? 'Thay đổi chưa lưu. Bấm Lưu cài đặt Đánh giá để áp dụng cho công ty.' : confirmed ? 'Đã lưu: công ty đang sử dụng Đánh giá.' : 'Đã lưu: công ty đã tắt Đánh giá.'}</p>
-      {!canManage && <p className="text-sm text-slate-600">Bạn cần được cấp quyền “Bật/tắt Đánh giá nhân sự” trong Vai trò → Cài đặt.</p>}
-      <button type="submit" disabled={!canManage || busy || !changed || !companyId} aria-busy={busy} className="w-full rounded-xl bg-emerald-600 py-3 text-sm font-bold text-white disabled:opacity-50">{busy ? 'Đang lưu…' : 'Lưu cài đặt Đánh giá'}</button>
-      {status && <p role="status" className="text-sm text-slate-700">{status}</p>}
+      <h2 className="st-label">Khi tắt</h2>
+      <ul className="st-card st-box grid gap-3 text-sm">
+        <li className="flex items-start gap-3"><EyeOff size={17} className="shrink-0" />Ẩn chức năng, không nhận đánh giá mới</li>
+        <li className="flex items-start gap-3"><Banknote size={17} className="shrink-0" />Kỳ lương chưa chốt không cộng lương đánh giá</li>
+        <li className="flex items-start gap-3"><Lock size={17} className="shrink-0" />Lịch sử và bảng lương đã chốt được giữ nguyên</li>
+      </ul>
+      <p className="st-callout" data-tone="green"><CircleCheck size={15} />{status || (changed
+        ? 'Thay đổi chưa lưu.' : confirmed ? 'Đã lưu: công ty đang sử dụng Đánh giá.' : 'Đã lưu: công ty đang tắt Đánh giá.')}</p>
+      {!canManage && <p className="st-note">Bạn cần quyền bật/tắt Đánh giá nhân sự.</p>}
+      {changed && <div className="st-actions"><button type="submit" disabled={!canManage || busy || !companyId} aria-busy={busy}
+        className="st-action">{busy ? 'Đang lưu…' : 'Lưu cài đặt Đánh giá'}</button></div>}
     </form>
   </section>;
 }

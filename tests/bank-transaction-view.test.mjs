@@ -50,7 +50,7 @@ assert.match(bankPaymentCenterSource, /sortBankTransactionsByTransactionDate/);
 assert.match(bankPaymentCenterSource, /usePagedList\(sortedTransactions/);
 assert.match(bankPaymentCenterSource, /bankTransactionPage\.items\.map\(transaction =>/);
 assert.doesNotMatch(bankPaymentCenterSource, /sortedTransactions\.slice\(/);
-assert.match(appSource, /activeTab === 'bank_payments' \? 'TT giao dịch'/);
+assert.match(appSource, /activeTab === 'bank_payments' \? 'Giao dịch'/);
 assert.match(bankPaymentCenterSource, /scrollToTransactionList/);
 assert.match(bankPaymentCenterSource, /ref=\{transactionListRef\}/);
 assert.match(appSource, /aria-label="Cài đặt TT giao dịch"/);

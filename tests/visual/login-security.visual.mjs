@@ -84,10 +84,10 @@ try {
       await button('Đặt lại mật khẩu').click();
       await fillPhone('Số điện thoại đã đăng ký');
       assert.equal(await button('Dùng thiết bị tin cậy').count(), 0);
-      assert.equal(await button('Gửi mã OTP').isVisible(), true);
+      assert.equal(await button('Gửi mã xác thực').isVisible(), true);
       assert.equal(await page.getByLabel('Mật khẩu mới', { exact: true }).count(), 0);
       if (width === 390) {
-        await button('Gửi mã OTP').click();
+        await button('Gửi mã xác thực').click();
         await page.getByRole('heading', { name: 'Nhập mã' }).waitFor();
         await shot('otp');
         const otpInput = page.getByRole('textbox', { name: 'Mã xác thực 6 chữ số' });
@@ -113,13 +113,13 @@ try {
         await start('?registration=duplicate');
         await button('Đăng ký').click();
         await fillPhone('Số điện thoại');
-        await button('Gửi mã OTP').click();
+        await button('Gửi mã xác thực').click();
         await page.getByRole('dialog', { name: 'Số đã có tài khoản' }).waitFor();
         assert.equal(otpRequests, beforeSignup);
         await start('?registration=unavailable');
         await button('Đăng ký').click();
         await fillPhone('Số điện thoại');
-        await button('Gửi mã OTP').click();
+        await button('Gửi mã xác thực').click();
         await page.getByRole('alert').getByText(/Chưa kiểm tra được số điện thoại/).waitFor();
         assert.equal(otpRequests, beforeSignup);
 
@@ -127,7 +127,7 @@ try {
         await page.clock.install();
         await button('Đăng ký').click();
         await fillPhone('Số điện thoại');
-        await button('Gửi mã OTP').click();
+        await button('Gửi mã xác thực').click();
         await page.getByRole('heading', { name: 'Nhập mã' }).waitFor();
         assert.equal(otpRequests, beforeSignup + 1);
         await page.evaluate(() => { testIdentity.registeredSinceFirstCheck = true; });
@@ -138,7 +138,7 @@ try {
         assert.equal(otpRequests, beforeSignup + 1);
       }
       await start('?security&phone=' + phone);
-      await page.getByRole('heading', { name: 'Bảo mật', exact: true }).waitFor();
+      await page.getByRole('heading', { name: 'Bảo mật tài khoản', exact: true }).waitFor();
       await page.screenshot({ path: output + width + '-security.png', fullPage: true });
       if (width === 390) {
         await button('Xác minh số').click();
@@ -155,7 +155,7 @@ try {
         assert.equal(await page.getByText('Đang tắt', { exact: true }).isVisible(), true);
       }
       await page.getByRole('button', { name: /Thiết bị tin cậy/ }).click();
-      await page.getByRole('dialog', { name: 'Thiết bị', exact: true }).waitFor();
+      await page.getByRole('dialog', { name: 'Thiết bị tin cậy', exact: true }).waitFor();
       assert.equal(await page.getByRole('button', { name: 'Thu hồi Android · App HD' }).isVisible(), true);
       await shot('devices');
       await button('Quay lại').click();
