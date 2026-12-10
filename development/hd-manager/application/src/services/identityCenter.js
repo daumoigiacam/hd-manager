@@ -655,8 +655,10 @@ export const identitySetBiometric = async ({ idToken, enabled, identity = {} }) 
 export const identityPhoneSecurity = ({ idToken, enabled, verifyPhone, password, smsToken }) =>
   requestIdentityApi('/api/identity/phone-security', { enabled, verifyPhone, password, smsToken }, { idToken });
 
-export const identityRequestRecovery = ({ identifier, smsToken }) =>
-  requestIdentityApi('/api/identity/request-recovery', { identifier, device: getIdentityDevice(), smsToken });
+export const identityRequestRecovery = async ({ identifier, smsToken }) => {
+  if (!smsToken) throw new Error('Vui lòng xác minh mã OTP trước khi lấy lại mật khẩu.');
+  return requestIdentityApi('/api/identity/request-recovery', { identifier, device: getIdentityDevice(), smsToken });
+};
 
 export const identityCompleteRecovery = ({ resetToken, password, identifier }) => requestIdentityApi('/api/identity/complete-recovery', {
   resetToken,
