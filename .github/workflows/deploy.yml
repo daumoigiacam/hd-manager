@@ -43,6 +43,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 4
     steps:
+      - uses: actions/checkout@v5
+      - name: Compile the Offline route installer
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from textwrap import dedent
+          workflow = Path('.github/workflows/deploy.yml').read_text()
+          section = workflow.split('      - name: Connect the verified Offline API to the production domain', 1)[1]
+          script = section.split("<<'PY'\n", 1)[1].split('\n            PY', 1)[0]
+          compile(dedent(script), 'offline-route-installer', 'exec')
+          PY
       - name: Inspect the live Offline proxy without modifying Nginx
         uses: appleboy/ssh-action@v1.2.2
         with:
@@ -70,7 +81,8 @@ jobs:
                 includes = re.findall(r'(?m)^\s*include\s+([^;]+);', content)
                 proxies = [urlsplit(url).hostname or 'variable' for url in re.findall(r'(?m)^\s*proxy_pass\s+(\S+);', content)]
                 matches.append({'path': path, 'locations': [value.strip() for value in locations if '/api' in value], 'includeCount': len(includes), 'upstreamHosts': sorted(set(proxies))})
-            print(json.dumps(matches))
+            can_install = subprocess.run(['sudo', '-n', '-l', '/usr/bin/python3', '-'], capture_output=True, timeout=10).returncode == 0
+            print(json.dumps({'sites': matches, 'hasSudoForInstaller': can_install}))
             if not matches:
                 raise SystemExit('No HD Manager proxy host or Offline route was found.')
             PY
@@ -287,6 +299,118 @@ jobs:
           INDEX_SHA="$(sha256sum dist/index.html | cut -d" " -f1)"
           echo "index_sha=${INDEX_SHA}" >> "$GITHUB_OUTPUT"
           echo "Build index SHA: ${INDEX_SHA}"
+
+      - name: Connect the verified Offline API to the production domain
+        if: github.event_name == 'workflow_dispatch' && inputs.confirm_production_release == true
+        uses: appleboy/ssh-action@v1.2.2
+        env:
+          HD_OFFLINE_PUBLIC_JWK: ${{ env.VITE_OFFLINE_VERIFYING_JWK }}
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          envs: HD_OFFLINE_PUBLIC_JWK
+          script: |
+            sudo -n /usr/bin/python3 - "$HD_OFFLINE_PUBLIC_JWK" <<'PY'
+            import json, os, re, shutil, stat, subprocess, sys, tempfile, time
+            from pathlib import Path
+            from urllib.request import Request, urlopen
+
+            public = 'https://app.hdconnect.net'
+            upstream_host = 'us-central1-hd-manager-c5839.cloudfunctions.net'
+            key_path = '/.well-known/jwks.json'
+
+            def read_key(url):
+                request = Request(url, headers={'Origin': public, 'Accept': 'application/json'})
+                with urlopen(request, timeout=12) as response:
+                    assert response.headers.get_content_type() == 'application/json'
+                    assert response.headers.get('Access-Control-Allow-Origin') == public
+                    keys = json.loads(response.read(16384))['keys']
+                assert len(keys) == 1
+                key = keys[0]
+                assert key['kty'] == 'RSA' and key['alg'] == 'RS256'
+                assert not any(name in key for name in ('d', 'p', 'q', 'dp', 'dq', 'qi', 'oth'))
+                return key
+
+            upstream_key = read_key('https://' + upstream_host + '/offlineApi' + key_path)
+            expected_key = json.loads(sys.argv[1])
+            assert upstream_key == expected_key, 'The deployed issuer does not match the client public key.'
+            try:
+                already_active = read_key(public + '/api/offline' + key_path) == upstream_key
+            except Exception:
+                already_active = False
+            if already_active:
+                print('Offline proxy already serves the verified Firebase issuer.')
+                raise SystemExit(0)
+
+            site = Path('/etc/nginx/sites-enabled/app.hdconnect.net').resolve(strict=True)
+            assert site.is_file() and site.is_relative_to('/etc/nginx')
+            original = site.read_text()
+            assert re.search(r'(?m)^\s*server_name\s+[^;]*\bapp\.hdconnect\.net\b[^;]*;', original)
+            assert not re.search(r'(?m)^\s*location[^\n{]+/api/offline(?:/|\s)', original), 'An existing Offline route requires review.'
+            needle = re.compile(r'(?m)^([ \t]*)location\s+/api/\s*\{')
+            assert len(list(needle.finditer(original))) == 1
+            route = [
+                'location ^~ /api/offline/ {',
+                '    proxy_pass https://' + upstream_host + '/offlineApi/;',
+                '    proxy_set_header Host ' + upstream_host + ';',
+                '    proxy_http_version 1.1;',
+                '    proxy_ssl_server_name on;',
+                '    proxy_ssl_verify on;',
+                '    proxy_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt;',
+                '    proxy_connect_timeout 10s;',
+                '    proxy_read_timeout 125s;',
+                '    proxy_cache off;',
+                '    proxy_intercept_errors off;',
+                '}',
+            ]
+
+            def add_route(match):
+                indent = match.group(1)
+                return '\n'.join(indent + line for line in route) + '\n' + match.group(0)
+
+            candidate = needle.sub(add_route, original, count=1)
+            metadata = site.stat()
+            backup_root = Path('/var/backups/hd-manager-offline-nginx')
+            backup_root.mkdir(mode=0o700, exist_ok=True)
+            backup = backup_root / ('app.hdconnect.net-' + str(time.time_ns()) + '.conf')
+            shutil.copy2(site, backup)
+
+            def atomically_replace(contents):
+                with tempfile.NamedTemporaryFile(dir=site.parent, prefix='.hd-offline-', delete=False) as handle:
+                    name = handle.name
+                    try:
+                        os.fchmod(handle.fileno(), stat.S_IMODE(metadata.st_mode))
+                        os.fchown(handle.fileno(), metadata.st_uid, metadata.st_gid)
+                        handle.write(contents.encode())
+                        handle.flush()
+                        os.fsync(handle.fileno())
+                        os.replace(name, site)
+                    finally:
+                        Path(name).unlink(missing_ok=True)
+
+            def reload():
+                subprocess.run(['/usr/sbin/nginx', '-t'], check=True, timeout=20)
+                subprocess.run(['systemctl', 'reload', 'nginx'], check=True, timeout=20)
+
+            try:
+                atomically_replace(candidate)
+                reload()
+                for attempt in range(4):
+                    try:
+                        if read_key(public + '/api/offline' + key_path) == upstream_key:
+                            break
+                    except Exception:
+                        pass
+                    time.sleep(2)
+                else:
+                    raise RuntimeError('Public HTTPS issuer did not match the Firebase issuer.')
+            except BaseException:
+                atomically_replace(original)
+                reload()
+                raise
+            print('Offline HTTPS proxy and issuer verified.')
+            PY
 
       - name: Preserve active frontend release before activation
         id: home_release_backup
