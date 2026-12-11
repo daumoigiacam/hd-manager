@@ -16,5 +16,22 @@
   "red": "#B3261E",
   "redBg": "#FCE8E6",
   "blue": "#1F3F7A",
-  "blueBg": "#E6EEFB"
+  "blueBg": "#E6EEFB",
+  "reportInk": "#0E214E",
+  "reportMuted": "#5B6D8C",
+  "reportLine": "#E9EEF6",
+  "reportAction": "#2563EB",
+  "reportActionBg": "#EFF6FF",
+  "reportRevenueStart": "#338DEC",
+  "reportRevenueEnd": "#225EE9",
+  "reportIncome": "#0B9F68",
+  "reportIncomeBg": "#E9F9F1",
+  "reportCostStart": "#E34C55",
+  "reportCostEnd": "#D8444A",
+  "reportCostBg": "#FFF0F0",
+  "reportDebt": "#7C5512",
+  "reportDebtBg": "#FFF6E9",
+  "reportChartViolet": "#9963E8",
+  "reportChartPink": "#F06278",
+  "reportChartCyan": "#5BB7DD"
 }

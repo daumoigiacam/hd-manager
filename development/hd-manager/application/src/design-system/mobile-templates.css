@@ -191,7 +191,7 @@
     border: 1px solid var(--template-line);
     border-radius: 14px;
   }
-  [data-mobile-template] .business-report-workspace { --report-blue: var(--template-green); --report-border: var(--template-line); }
+
   [data-mobile-template] :is(.business-report-header, .business-report-subheader, .hd-messaging .hd-chat-list-head, .hd-delivery-overview-hero) {
     color: white;
     background: var(--template-banner);
@@ -315,7 +315,7 @@
   .hd-order-detail-layer .hd-order-detail-header { background: linear-gradient(160deg,rgb(var(--hd-primary-rgb)),rgb(var(--hd-primary-rgb))) !important; }
   .business-report-workspace .business-report-header__identity,
   .business-report-workspace .business-report-header__identity :is(small,strong) { color: inherit; }
-  [data-mobile-template] .business-report-date-presets button[data-active="true"] { border-color: var(--template-green); color: var(--template-green); background: var(--template-soft); }
+  [data-mobile-template] .business-report-date-presets button[data-active="true"] { border-color: var(--report-blue); color: var(--report-blue); background: var(--hd-report-action-bg); }
 }
 
 /* The reference places totals in the banner and controls below it. */

@@ -20,6 +20,25 @@
   --hd-amber: #7A4508; --hd-amber-bg: #FFF1DC;
   --hd-red: #B3261E;   --hd-red-bg: #FCE8E6;
   --hd-blue: #1F3F7A;  --hd-blue-bg: #E6EEFB;
+
+  /* Restores the pre-theme report accents without recoloring other modules. */
+  --hd-report-ink: #0E214E;
+  --hd-report-muted: #5B6D8C;
+  --hd-report-line: #E9EEF6;
+  --hd-report-action: #2563EB;
+  --hd-report-action-bg: #EFF6FF;
+  --hd-report-revenue-start: #338DEC;
+  --hd-report-revenue-end: #225EE9;
+  --hd-report-income: #0B9F68;
+  --hd-report-income-bg: #E9F9F1;
+  --hd-report-cost-start: #E34C55;
+  --hd-report-cost-end: #D8444A;
+  --hd-report-cost-bg: #FFF0F0;
+  --hd-report-debt: #7C5512;
+  --hd-report-debt-bg: #FFF6E9;
+  --hd-report-chart-violet: #9963E8;
+  --hd-report-chart-pink: #F06278;
+  --hd-report-chart-cyan: #5BB7DD;
   /* Khung */
   --hd-safe-top: env(safe-area-inset-top, 0px);
   --hd-safe-bottom: env(safe-area-inset-bottom, 0px);

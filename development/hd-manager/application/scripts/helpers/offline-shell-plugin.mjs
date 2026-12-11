@@ -1,6 +1,7 @@
 import {createHash} from 'node:crypto';
 // Static same-origin assets only. Never cache Firebase/API/auth responses or
-// mutations. New versions wait for old clients to close; no forced reload.
+// mutations. Activate a complete shell while retaining previous lazy assets.
+// Existing pages continue running until the user navigates or reloads.
 export function offlineShellPlugin({enabled=false}={}){
   return {name:'hd-offline-static-shell',apply:'build',enforce:'post',generateBundle(_options,bundle){
     if(!enabled)return;
@@ -12,7 +13,7 @@ export function offlineShellPlugin({enabled=false}={}){
     const code=`const CACHE='hd-offline-shell-${version}';
 const ASSETS=${JSON.stringify(names)}.map(p=>new URL(p,self.registration.scope).href);
 const ALLOWED=new Set(ASSETS);
-self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS.map(url=>new Request(url,{credentials:'omit',cache:'reload'}))))));
+self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS.map(url=>new Request(url,{credentials:'omit',cache:'reload'})))).then(()=>self.skipWaiting())));
 self.addEventListener('activate',event=>event.waitUntil((async()=>{const versions=(await caches.keys()).filter(k=>k.startsWith('hd-offline-shell-'));const retained=new Set([CACHE,...versions.filter(k=>k!==CACHE).slice(-1)]);await Promise.all(versions.filter(k=>!retained.has(k)).map(k=>caches.delete(k)));await self.clients.claim();})()));
 self.addEventListener('message',event=>{if(event.data?.type==='HD_OFFLINE_SHELL_STATUS'&&event.ports[0])event.waitUntil(caches.open(CACHE).then(async cache=>event.ports[0].postMessage({version:'${version}',ready:(await Promise.all(ASSETS.map(url=>cache.match(url)))).every(Boolean)})));});
 self.addEventListener('fetch',event=>{
@@ -23,6 +24,6 @@ self.addEventListener('fetch',event=>{
  if(request.mode==='navigate'){event.respondWith(caches.open(CACHE).then(async cache=>(await cache.match(new URL('index.html',self.registration.scope).href))||fetch(request)));}
 });`;
     this.emitFile({type:'asset',fileName:'offline-shell-sw.js',source:code});
-    this.emitFile({type:'asset',fileName:'offline-shell-manifest.json',source:JSON.stringify({version,assets:names,apiCaching:false,forceReload:false,skipWaiting:false})});
+    this.emitFile({type:'asset',fileName:'offline-shell-manifest.json',source:JSON.stringify({version,assets:names,apiCaching:false,forceReload:false,skipWaiting:true})});
   }};
 }

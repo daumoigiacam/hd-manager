@@ -273,15 +273,15 @@ body .hd-shell--staff .hd-payroll-reference-header .pr-header-back {
   color: var(--hd-ink);
 }
 
-body .hd-app-shell :is(.pr-month-band, .pr-screen, .business-report-date-area) { background: transparent; }
-body .hd-app-shell :is(.pr-month, .hd-pdf-payroll-month, .business-report-date-button, .business-report-filter-button,
+body .hd-app-shell :is(.pr-month-band, .pr-screen) { background: transparent; }
+body .hd-app-shell :is(.pr-month, .hd-pdf-payroll-month,
   .hd-catalog-summary > span, .hd-asset-kpi-label, .st-bank-metrics > button) {
   background: var(--hd-surface) !important;
   border-color: var(--hd-line) !important;
   color: var(--hd-ink) !important;
 }
 
-body .hd-app-shell :is(.pr-month, .hd-pdf-payroll-month, .business-report-date-area,
+body .hd-app-shell :is(.pr-month, .hd-pdf-payroll-month,
   .hd-account-greeting, .st-bank-metrics > button) :is(button, p, span, strong, svg) {
   color: var(--hd-ink) !important;
 }
@@ -340,7 +340,6 @@ body .hd-app-shell.hd-shell--staff[data-mobile-template] .hd-asset-kpis > button
 body .hd-app-shell.hd-shell--staff[data-mobile-template] .hd-asset-kpis > button .hd-asset-kpi-value {
   color: var(--hd-ink) !important;
 }
-body .hd-app-shell .business-report-content :is(.business-report-hero, .business-report-cost-hero),
 body .hd-instant-native .hd-instant-brand,
 body [data-hd-instant-shell] .hd-instant-brand {
   background: var(--hd-surface);
