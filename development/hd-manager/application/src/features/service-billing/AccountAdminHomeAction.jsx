@@ -60,7 +60,7 @@ export default function AccountAdminHomeAction({principalId, companyId, nav}) {
     };
   }, [companyId, online, principalId]);
 
-  const authorizedUser = authority?.companyId === companyId ? authority.user : null;
+  const authorizedUser = authority && authority.companyId === companyId ? authority.user : null;
   const request = useMemo(() => createServiceBillingRequest(async () => {
     const {auth} = await import('../../services/firebaseClientRuntime.js');
     if (!runtimeOnline() || !authorizedUser || auth?.currentUser !== authorizedUser) return null;
