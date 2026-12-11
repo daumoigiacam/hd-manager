@@ -19,3 +19,12 @@ test('missing financial coverage is never converted to zero or fabricated counte
  assert.deepEqual(homeSummary({periodReports:{today:{revenue:NaN,profit:undefined,orders:'12'}}}),[]);
  assert.deepEqual(homeSummary({periodReports:{today:{revenue:100}}},'year'),[]);
 });
+
+test('Home omits standalone HR workflows even when configured as favorite shortcuts', () => {
+  const inlineWorkflows = ['attendanceRequests', 'attendancePeriods', 'salarySettlements'];
+  const entries = [...inlineWorkflows, 'orders', 'company_attendance', 'payroll', 'billing'].map(id => ({id}));
+  assert.deepEqual(
+    homeModules(entries, ['attendancePeriods', 'billing', 'salarySettlements']).map(entry => entry.id),
+    ['billing', 'orders', 'company_attendance', 'payroll']
+  );
+});

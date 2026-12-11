@@ -24656,7 +24656,7 @@ function MainAppView({
     configuredModules={currentCompany?.homeShortcutIds||[]} onNavigate={id=>{if(tabPermissions[id])setActiveTab(id);}}
     onSearch={(value,id)=>{if(!tabPermissions[id])return;if(id==='customers'){setCustomerSearchKeyword(value);setCustomerSearchOpen(true);}else if(id==='orders'){setOrderSearchKeyword(value);setOrderSearchOpen(true);}else if(id==='products'){setProductSearchKeyword(value);}setActiveTab(id);}}
     onProfile={()=>setActiveTab('profile')} onNotifications={handleOpenNotifications} notificationCount={unreadNotificationCount}
-    accountAdminAction={<AccountAdminHomeAction principalId={auth?.currentUser?.uid} companyId={currentUser?.companyId} nav={serviceNav} />}
+    accountAdminAction={<AccountAdminHomeAction principalId={auth?.currentUser?.uid} companyId={currentUser?.companyId || currentCompany?.id} nav={serviceNav} />}
     tasks={notificationItems.filter(item=>item.requiresAction===true&&tabPermissions[item.tab]).slice(0,3).map(item=>({id:item.id,moduleId:item.tab,label:item.title}))}
     summary={instantSummary} period={instantPeriod} onPeriodChange={setInstantPeriod} freshness={instantSnapshot?('Bản đã lưu · '+instantSnapshot.generatedAt+' · Đang cập nhật ở nền'):''}
     onRequestReport={tabPermissions.executive_dashboard?()=>{onHomeReportRequested?.();setActiveTab('executive_dashboard');}:undefined} offline={!navigator.onLine}/>;

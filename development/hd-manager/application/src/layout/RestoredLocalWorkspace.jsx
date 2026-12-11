@@ -10,7 +10,7 @@ import {AppShell} from './AppShell.jsx';
 import WorkingHome from './WorkingHome.jsx';
 import AccountAdminHomeAction from '../features/service-billing/AccountAdminHomeAction.jsx';
 import {InstantHomeNavigation} from './InstantHome.jsx';
-import {homeSummary} from './instantHomeModel.js';
+import {homeSummary, isHomeShortcut} from './instantHomeModel.js';
 import {localWorkspaceTab,localWorkspaceInitialSource} from '../services/workspacePresentation.js';
 import PreloadedWorkspace from './PreloadedWorkspace.jsx';
 import {createPreloadableModule} from '../utils/preloadableModule.js';
@@ -100,7 +100,7 @@ export default function RestoredLocalWorkspace({runtime,verifiedLaunch,CustomerV
   <main ref={contentRef} className="flex-1 overflow-y-auto min-h-0" data-instant-route={menuOpen?'modules':tab}>
    {onResumeFullWorkspace&&<div className="p-3"><button type="button" className="rounded-xl border px-3 py-2 text-sm text-blue-700" onClick={onResumeFullWorkspace}>Tiếp tục màn hình đang mở</button></div>}
    {navigationNotice&&<p role="status" className="p-3 text-sm text-slate-600">{navigationNotice}</p>}
-   {menuOpen&&<section className="p-4 grid grid-cols-2 gap-3" style={{paddingTop:'calc(16px + var(--hd-safe-top, 0px))'}} aria-label="Chức năng nghiệp vụ"><h1 className="col-span-2 text-xl font-bold">Chức năng</h1>{modules.map(route=><button key={route.id} type="button" className="rounded-xl border p-3 text-left font-semibold" onClick={()=>navigate(route.id)}>{route.label}</button>)}</section>}
+   {menuOpen&&<section className="p-4 grid grid-cols-2 gap-3" style={{paddingTop:'calc(16px + var(--hd-safe-top, 0px))'}} aria-label="Chức năng nghiệp vụ"><h1 className="col-span-2 text-xl font-bold">Chức năng</h1>{modules.filter(isHomeShortcut).map(route=><button key={route.id} type="button" className="rounded-xl border p-3 text-left font-semibold" onClick={()=>navigate(route.id)}>{route.label}</button>)}</section>}
    <React.Activity mode={menuOpen?'hidden':'visible'}>
    <React.Activity mode={tab==='home'?'visible':'hidden'}>
     <WorkingHome ready storageReady={Boolean(runtime)} active={tab==='home'&&!menuOpen} scope={scope} modules={modules} identity={{companyName:company.name||company.companyName,name:user.name,role:user.position,logo:company.logoUrl||company.logo,avatar:user.avatarUrl}} summary={context.capabilities.includes('home.read')?homeSummary(restoredHome?.value,period):[]} period={period} onPeriodChange={setPeriod} freshness={restoredHome?.value?`Bản đã lưu · ${restoredHome.value.dayKey} · ${homeSyncState==='SYNCING'?'Đang cập nhật ở nền':homeSyncState==='SYNC_FAILED'?'Chưa đồng bộ được thay đổi mới':'Chưa gồm giao dịch chờ xác nhận'}`:''} offline={!runtimeOnline()} onProfile={()=>navigate('profile')} accountAdminAction={<AccountAdminHomeAction principalId={context.scope.principalId} companyId={context.scope.tenantId} nav={{home:()=>navigate('home'),settings:()=>navigate('settings'),report:context.capabilities.includes('home.read')?()=>navigate('reports'):undefined}}/>} searchableModules={['customers','orders']} onSearch={modules.some(item=>['customers','orders'].includes(item.id))?(value,kind)=>{if(kind==='customers'){setSearch(value);setShowSearch(true);navigate('customers');}else if(kind==='orders'){setOrderSearchIntent({id:crypto.randomUUID(),query:value});navigate(kind);}}:undefined} onRequestReport={context.capabilities.includes('home.read')?()=>navigate('reports'):undefined} onNavigate={navigate}/>
