@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {createRequire} from 'node:module';
+import {createServer} from 'node:http';
+import {once} from 'node:events';
 import {build} from 'esbuild';
 import {chromium} from 'playwright-core';
 import {chromiumLaunchOptions} from '../helpers/chromium-launch-options.mjs';
@@ -9,7 +11,19 @@ import {chromiumLaunchOptions} from '../helpers/chromium-launch-options.mjs';
 const require=createRequire(import.meta.url);
 const {EMAIL,ENROLLMENT,PROOF_UID,ADMIN_UID,createPlatformAdminEmail,sendFirebaseVerification}=require('../../functions/platformAdminEmail');
 const {memoryStore}=require('../helpers/passkey-store.cjs');
-const origin='https://app.hdconnect.net';
+let bundleSource='';
+const server=createServer((request,response)=>{
+  if(request.url==='/entry.js'){
+    response.setHeader('Content-Type','text/javascript; charset=utf-8');
+    response.end(bundleSource);
+  }else{
+    response.setHeader('Content-Type','text/html; charset=utf-8');
+    response.end('<!doctype html><html lang="vi"><head><meta charset="UTF-8"></head><body><div id="root"></div><script src="/entry.js"></script></body></html>');
+  }
+});
+server.listen(0,'127.0.0.1');
+await once(server,'listening');
+const origin='http://localhost:'+server.address().port;
 const app='development/hd-manager/application/src/features/identity/PlatformEmailEntry.jsx';
 const db=memoryStore({[ENROLLMENT]:{email:EMAIL,status:'requested',apiKey:'AIza'+'x'.repeat(35)}});
 let currentTime=Date.now(), verified=false, deliveries=0, proofExists=false, continueUrl, lastToken;
@@ -30,7 +44,7 @@ const auth={
   },
   async verifyIdToken(token,revoked){assert(revoked);return token==='test-only-platform-token'?lastToken:{uid:PROOF_UID};},
 };
-const service=createPlatformAdminEmail({db,auth,now:()=>currentTime,send:async request=>{
+const service=createPlatformAdminEmail({db,auth,origin,now:()=>currentTime,send:async request=>{
   await sendFirebaseVerification({...request,fetchImpl:async (url,options)=>{
     const body=JSON.parse(options.body);
     if(url.includes('signInWithCustomToken')){
@@ -76,9 +90,12 @@ const bundle=await build({
     b.onLoad({filter:/.*/,namespace:'qa'},args=>({loader:'jsx',resolveDir:process.cwd(),contents:stub[args.path]||`import React,{useEffect,useState} from 'react';export default function Workspace({request}){const [text,setText]=useState('');useEffect(()=>{request('admin','list').then(x=>setText(x.label));},[request]);return <h2>{text}</h2>;}`}));
   }}],
 });
+bundleSource=bundle.outputFiles[0].text;
 const browser=await chromium.launch(chromiumLaunchOptions());
+const page=await browser.newPage({viewport:{width:390,height:844}});
+const pageErrors=[];
+page.on('pageerror',error=>pageErrors.push(error.message));
 try {
-  const page=await browser.newPage({viewport:{width:390,height:844}});
   const cors={'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Headers':'Content-Type, Authorization','Access-Control-Allow-Methods':'POST, OPTIONS'};
   await page.route('**/*', async route=>{
     const request=route.request();
@@ -95,14 +112,13 @@ try {
       assert.equal((await service.verifyAdmin(request.headers().authorization)).platformEmail,true);
       return route.fulfill({headers:cors,json:{success:true,label:'Danh sách công ty kiểm thử'}});
     }
-    if(request.url().startsWith(origin+'/'))return route.fulfill({contentType:'text/html',body:'<div id="root"></div>'});
+    if(request.url().startsWith(origin+'/'))return route.continue();
     return route.abort();
   });
   const cdp=await page.context().newCDPSession(page);
   await cdp.send('WebAuthn.enable');
   await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true}});
   await page.goto(continueUrl);
-  await page.addScriptTag({content:bundle.outputFiles[0].text});
   const resultDir=process.env.HD_PLATFORM_EMAIL_TEST_RESULTS;
   if(resultDir){await fs.mkdir(resultDir,{recursive:true});await page.getByRole('button',{name:'Tạo passkey'}).waitFor();await page.screenshot({path:path.join(resultDir,'platform-email-setup-390.png')});}
   assert.equal(await page.getByRole('button',{name:'Quản trị tài khoản'}).count(),0);
@@ -116,7 +132,6 @@ try {
   await page.getByRole('heading',{name:'Danh sách công ty kiểm thử'}).waitFor();
 
   await page.goto(origin+'/?quan-tri=1');
-  await page.addScriptTag({content:bundle.outputFiles[0].text});
   assert.equal(await page.getByRole('button',{name:'Quản trị tài khoản'}).count(),0);
   await page.getByRole('button',{name:'Đăng nhập bằng passkey'}).click();
   await page.getByRole('button',{name:'Quản trị tài khoản'}).waitFor();
@@ -130,4 +145,7 @@ try {
   currentTime+=3600001;
   await assert.rejects(service.verifyAdmin('Bearer test-only-platform-token'),{statusCode:403});
   console.log('PASS: exact recipient, unverified denial, real WebAuthn activation and sign-in, single-use invitation, Home CTA, revocation and expiry.');
-}finally{await browser.close();}
+}catch(error){
+  console.error(JSON.stringify({pageErrors,visibleText:await page.locator('body').innerText().catch(()=>'')}));
+  throw error;
+}finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
