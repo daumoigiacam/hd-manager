@@ -3,6 +3,7 @@ import {startupMark} from './offlineStartupTrace.js';
 import {Capacitor,registerPlugin} from '@capacitor/core';
 import {runtimeOnline,createNativeConnectivityObserver} from './nativeConnectivity.js';
 import {recordStartupEvent} from './startupTelemetry.js';
+import {createWebOfflineTabOwner} from '../data/webOfflineTabOwner.js';
 import {trustedOfflineEnabled,trustedOfflineEnvironment} from '../config/offlineRuntimeBuildConfig.js';
 
 // One App-owned runtime. Trusted builds require explicit HTTPS/public-key
@@ -32,6 +33,7 @@ export function getNativeStartupController(authSource=defaultAuth){
  startupMark('controller.created',{instances:1});
  function initialize(){
   let disposed=false,owner,off=()=>{},release=()=>{},platform,transport,current=null,generation=0,desiredPrincipal=null,networkTimer=null,removeAuthOnline=()=>{},removeIdentity=()=>{},recoverClosedAuthority=()=>{};
+  let databaseWait=null;
   let auth=typeof authSource==='function'?null:authSource,authClientPromise=null;
   const authClient=()=>authClientPromise||(authClientPromise=Promise.all([auth?Promise.resolve(auth):authSource(),import('firebase/auth')]).then(([value,fa])=>{if(!value)throw Error('Firebase Auth unavailable');auth=value;return{auth,fa};}));
   let setupResolve;const setupReady=new Promise(resolve=>{setupResolve=resolve;});
@@ -71,7 +73,7 @@ export function getNativeStartupController(authSource=defaultAuth){
   };
   let installing=null;
   async function install(user){
-   if(disposed||!user||user.isAnonymous||(desiredPrincipal!==null&&desiredPrincipal!==user.uid))return;
+   if(disposed||databaseWait||!user||user.isAnonymous||(desiredPrincipal!==null&&desiredPrincipal!==user.uid))return;
    if(installing)return installing.then(()=>{if(!disposed&&auth.currentUser===user&&(!current?.isCurrent()||current.scope.principalId!==user.uid))return install(user);});
    const ticket=generation;
    installing=(async()=>{
@@ -89,7 +91,10 @@ export function getNativeStartupController(authSource=defaultAuth){
   async function installObserved(user){
    const ticket=generation;
    try{await install(user);}catch(error){
-    if(!disposed&&ticket===generation&&auth?.currentUser===user)setState(previous=>({...previous,error:previous.error||error.message}));
+    if(!disposed&&ticket===generation&&auth?.currentUser===user){
+     if(waitForPreviousDatabase(error,()=>installObserved(user)))return;
+     setState(previous=>({...previous,error:previous.error||error.message}));
+    }
    }
   }
   const environment=trustedOfflineEnvironment;
@@ -104,6 +109,39 @@ export function getNativeStartupController(authSource=defaultAuth){
   let bootstrap;
   const restore=()=>owner.replace(()=>bootstrap({projectId,publicKey,environment,secureStore:platform.secureStore,openDatabase:platform.openDatabase,transport,digest:platform.digest,uuid,online:runtimeOnline,deferNetwork:true,backgroundHomeSync:false,launchCache:platform.launchCache,onVerifiedLaunch:launch=>{if(disposed||restoreTicket!==generation||!launch.isCurrent())return;setState({runtime:null,verifiedLaunch:launch,restored:true,error:''});clearLaunch();launchExpiry=setTimeout(()=>{if(!disposed)setState(previous=>({...previous,verifiedLaunch:null}));},Math.max(0,launch.expiresAtMs-Date.now()));},loadAttendanceProviders,loadHomeSync:()=>import('./offlineHomeSync.js'),onPhase:phase=>{startupMark('bootstrap.'+phase);recordStartupEvent('offline.bootstrap.phase',{phase});console.info('WORKSPACE_LOCAL_PHASE '+phase);}}).catch(async error=>{await platform.discardPreparedDatabase();throw error;}));
   const restoreTicket=generation;
+  function waitForPreviousDatabase(error,retry){
+   if(error.code!=='offline-database-busy'||!platform.waitForDatabase)return false;
+   if(databaseWait)return true;
+   const wait=new AbortController();
+   databaseWait=wait;
+   setState({tabWait:'previous-release',error:''});
+   void platform.waitForDatabase(error.databaseName,wait.signal).then(async()=>{
+    if(disposed||databaseWait!==wait)return;
+    databaseWait=null;
+    setState({tabWait:'',settled:false});
+    await retry();
+    if(!disposed){setSettled(true);if(uiAttached)startUiNetwork();}
+   }).catch(cause=>{
+    if(!disposed&&!wait.signal.aborted){
+     databaseWait=null;
+     setState({tabWait:'',settled:true,error:cause.message});
+    }
+   });
+   return true;
+  }
+  async function restoreRemembered(){
+   try{
+    if(disposed||restoreTicket!==generation)return;
+    const runtime=await restore();
+    if(disposed){await owner.dispose();return;}
+    if(restoreTicket!==generation){await owner.close(runtime);recordStartupEvent('offline.bootstrap.stale_result_discarded');}
+    else publish(runtime,true);
+   }catch(error){
+    if(!disposed&&restoreTicket===generation&&!waitForPreviousDatabase(error,restoreRemembered)){
+     setState({runtime:null,verifiedLaunch:null,restored:false,error:error.message});
+    }
+   }
+  }
   void (preloadedNativeCore&&Capacitor.getPlatform()==='android'?Promise.resolve(preloadedNativeCore):Promise.all([trustedOfflineEnabled&&Capacitor.getPlatform()==='web'?import('../data/webOfflinePlatform.js'):import('../data/nativeOfflineCustomerPlatform.js'),import('../data/bootstrapOfflineCustomer.js'),import('../data/offlineAppSession.js'),import('../data/offlineCustomerTransport.js')])).then(async([native,boot,session,http])=>{
    if(disposed)return;owner=session.createOfflineRuntimeOwner();bootstrap=boot.bootstrapOfflineCustomer;
    platform=await (native.createWebCustomerPlatform||native.createNativeCustomerPlatform)({projectId,publicKey,environment});
@@ -111,7 +149,7 @@ export function getNativeStartupController(authSource=defaultAuth){
    if(disposed){removeIdentity();await owner.dispose();platform?.dispose?.();return;}
    setupResolve(true);
    transport=http.createOfflineCustomerTransport({projectId,environment,origin:trustedOfflineEnabled?environment.apiBaseUrl:'http://127.0.0.1:5017/',getIdToken:verifiedIdToken});
-   try{if(restoreTicket===generation){const runtime=await restore();if(disposed){await owner.dispose();return;}if(restoreTicket!==generation){await owner.close(runtime);recordStartupEvent('offline.bootstrap.stale_result_discarded');}else publish(runtime,true);}}catch(error){if(!disposed&&restoreTicket===generation)setState({runtime:null,verifiedLaunch:null,restored:false,error:error.message});}
+   await restoreRemembered();
    if(!disposed)setSettled(true);
    if(disposed)return;
    const observeAuth=async()=>{
@@ -153,11 +191,48 @@ export function getNativeStartupController(authSource=defaultAuth){
    window.addEventListener('online',scheduleAuth);removeAuthOnline=()=>window.removeEventListener('online',scheduleAuth);
    startUiNetwork=scheduleAuth;if(uiAttached)scheduleAuth();
   }).catch(error=>{setupResolve(false);if(!disposed){setSettled(true);setState({runtime:null,verifiedLaunch:null,restored:false,error:error.message});}});
-  const dispose=()=>{disposed=true;clearLaunch();setupResolve(false);generation++;clearTimeout(networkTimer);removeAuthOnline();removeIdentity();off();release();void Promise.resolve(owner?.dispose()).finally(()=>platform?.dispose?.());};
+  const dispose=()=>{disposed=true;databaseWait?.abort();clearLaunch();setupResolve(false);generation++;clearTimeout(networkTimer);removeAuthOnline();removeIdentity();off();release();return Promise.resolve(owner?.dispose()).finally(()=>platform?.dispose?.());};
   return dispose;
  }
- const dispose=initialize();
- const pagehide=event=>{if(event.persisted)return;window.removeEventListener('pagehide',pagehide);window.removeEventListener('online',updateOnline);window.removeEventListener('offline',updateOnline);nativeConnectivity?.close();dispose();};
+ let dispose=()=>{};
+ let tabOwner=null,pageHidden=false,pageClosed=false;
+ const focus=()=>{if(!pageHidden)tabOwner?.open();};
+ const visibility=()=>{if(document.visibilityState==='visible')focus();};
+ const pageshow=()=>{pageHidden=false;focus();};
+ const pagehide=event=>{
+  pageHidden=true;
+  if(event.persisted){if(tabOwner)void tabOwner.pause().catch(tabError);return;}
+  pageClosed=true;
+  window.removeEventListener('pagehide',pagehide);
+  if(tabOwner){
+   window.removeEventListener('pageshow',pageshow);
+   window.removeEventListener('focus',focus);
+   document.removeEventListener('visibilitychange',visibility);
+  }
+  window.removeEventListener('online',updateOnline);
+  window.removeEventListener('offline',updateOnline);
+  nativeConnectivity?.close();
+  void (tabOwner?tabOwner.close():dispose()).catch(tabError);
+ };
+ const tabError=error=>{if(!pageClosed)setState({tabWait:'',settled:true,error:error.message});};
+ if(trustedOfflineEnabled&&Capacitor.getPlatform()==='web'&&navigator.locks?.request){
+  snapshot={...snapshot,openInThisTab:()=>tabOwner?.open(true)};
+  tabOwner=createWebOfflineTabOwner({
+    projectId:import.meta.env.VITE_FIREBASE_PROJECT_ID,
+    onAcquire(){setState({tabWait:'',error:'',settled:false});dispose=initialize();},
+    onWait(){setState({tabWait:'other-tab',settled:true});},
+    async onYield(){
+     startUiNetwork=()=>{};
+     setState({runtime:null,verifiedLaunch:null,controller:null,restored:false,tabWait:'other-tab',settled:true});
+     await dispose();
+    },
+    onError:tabError,
+  });
+  tabOwner.open();
+  window.addEventListener('focus',focus);
+  document.addEventListener('visibilitychange',visibility);
+  window.addEventListener('pageshow',pageshow);
+ }else dispose=initialize();
  window.addEventListener('pagehide',pagehide);
  return store;
 }

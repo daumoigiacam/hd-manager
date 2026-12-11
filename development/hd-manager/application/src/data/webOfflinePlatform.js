@@ -18,6 +18,7 @@ export async function createWebCustomerPlatform({projectId,publicKey,environment
   return Object.freeze({secureStore,digest,
     subscribeIdentityChanges(listener){listeners.add(listener);return()=>listeners.delete(listener);},
     async discardPreparedDatabase(){},
+    waitForDatabase(databaseName,signal){return navigator.locks.request('hd-offline-sqlite:'+databaseName,{signal},()=>{});},
     async installOnlineGrant({grant,verifiedUid}){
       if(grant?.scope?.principalId!==verifiedUid||grant.scope.projectId!==projectId)throw Error('Online browser identity mismatch');
       const candidate={identity:grant.scope,signedGrant:grant.signedGrant,highWaterMs:grant.issuedAtMs,revoked:false};

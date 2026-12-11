@@ -23,6 +23,7 @@ async function controller(enabled,fixture={}) {
     './firebaseClientRuntime.js':'export const auth=fixture.auth;',
     'firebase/auth':'export function onAuthStateChanged(auth,listener){fixture.observers++;listener(auth.currentUser);return()=>fixture.observers--;}',
     '../features/hr/nativeAttendanceProviders.js':'export const createNativeAttendanceProviders=()=>{};',
+    '../data/webOfflineTabOwner.js':'export const createWebOfflineTabOwner=()=>{throw Error("Web owner should not run on native");};',
     '../data/webOfflinePlatform.js':'export const createWebCustomerPlatform=async()=>fixture.platform;',
     '../data/nativeOfflineCustomerPlatform.js':'export const createNativeCustomerPlatform=async()=>fixture.platform;',
     '../data/bootstrapOfflineCustomer.js':'export const bootstrapOfflineCustomer=(options)=>fixture.bootstrap(options);',

@@ -16,7 +16,7 @@ async function handle({method,args=[]}){
     name=args[0];if(!/^hd_offline_[a-f0-9]{64}$/.test(name))throw Error('Invalid scoped browser database');
     let accept,reject;const locked=new Promise((a,b)=>{accept=a;reject=b;});
     void navigator.locks.request('hd-offline-sqlite:'+name,{ifAvailable:true},async lock=>{
-      if(!lock){reject(Error('Dữ liệu đang mở ở tab khác. Vui lòng sử dụng tab đó.'));return;}
+      if(!lock){reject(Object.assign(Error('Dữ liệu Offline đang mở ở tab khác.'),{code:'offline-database-busy'}));return;}
       await new Promise(resolve=>{releaseLock=resolve;accept();});
     }).catch(reject);
     await locked;

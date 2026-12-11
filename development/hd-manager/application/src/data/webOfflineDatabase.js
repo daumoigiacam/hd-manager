@@ -10,7 +10,7 @@ export async function openWebOfflineDatabase({databaseName,schema,isCurrent,work
   worker.onmessage=event=>{const p=pending.get(event.data.id);if(!p)return;pending.delete(event.data.id);if(event.data.error)p.reject(Object.assign(Error(event.data.error.message),{code:event.data.error.code}));else p.resolve(event.data.result);};
   worker.onerror=()=>{fatal=Error('Offline database Worker stopped; dữ liệu đã lưu được giữ nguyên.');for(const p of pending.values())p.reject(fatal);pending.clear();};
   try{check();metadata=await call('open',databaseName,schema);if(metadata.version!==1||metadata.foreignKeys!==1)throw Error('Browser SQLite schema/configuration not verified');}
-  catch(error){worker.terminate();owners.delete(databaseName);throw error;}
+  catch(error){worker.terminate();owners.delete(databaseName);if(error.code==='offline-database-busy')error.databaseName=databaseName;throw error;}
   const serial=work=>{const task=tail.then(()=>{check();return work();});tail=task.catch(()=>{});return task;};
   const wrote=()=>{if(revision>=Number.MAX_SAFE_INTEGER)throw Error('Browser database revision exhausted');revision++;};
   return Object.freeze({metadata:Object.freeze({...metadata,databaseName}),supportsReadRevision:true,
