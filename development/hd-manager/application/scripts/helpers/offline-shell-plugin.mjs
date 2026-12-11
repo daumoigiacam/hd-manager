@@ -2,8 +2,14 @@ import {createHash} from 'node:crypto';
 // Static same-origin assets only. Never cache Firebase/API/auth responses or
 // mutations. Activate a complete shell while retaining previous lazy assets.
 // Existing pages continue running until the user navigates or reloads.
-export function offlineShellPlugin({enabled=false}={}){
+export function offlineShellPlugin({enabled=false,retire=false}={}){
   return {name:'hd-offline-static-shell',apply:'build',enforce:'post',generateBundle(_options,bundle){
+    if(retire){
+      // Stop serving stale cached pages. Leave databases and caches intact for
+      // transactions saved by the previous version.
+      this.emitFile({type:'asset',fileName:'offline-shell-sw.js',source:"self.addEventListener('install',event=>event.waitUntil(self.skipWaiting()));\nself.addEventListener('activate',event=>event.waitUntil(self.registration.unregister()));"});
+      return;
+    }
     if(!enabled)return;
     const assets=Object.values(bundle).filter(x=>!x.fileName.endsWith('.map')&&x.fileName!=='version.json');
     if(!assets.some(x=>x.fileName==='index.html'))throw Error('Offline shell requires a built index');

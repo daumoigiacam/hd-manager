@@ -81,6 +81,32 @@ test('a complete update activates with old tabs still open and preserves cached 
       };
     }));
     assert.deepEqual(pending,{state:'PENDING_SYNC'});
+
+    await context.setOffline(false);
+    files = new Map([['index.html','<h1>Online only</h1>']]);
+    offlineShellPlugin({retire:true}).generateBundle.call({emitFile({fileName,source}){
+      files.set(fileName,source);
+    }},{},{});
+    await newTab.evaluate(async()=>{await (await navigator.serviceWorker.getRegistration()).update();});
+    await newTab.waitForFunction(async()=>!(await navigator.serviceWorker.getRegistration()));
+    const onlineTab=await context.newPage();
+    await onlineTab.goto(url);
+    assert.equal(await onlineTab.getByRole('heading').innerText(),'Online only');
+    assert.equal(await onlineTab.evaluate(async()=>Boolean(await navigator.serviceWorker.getRegistration())),false);
+    await oldTab.close();
+    await newTab.close();
+    await onlineTab.reload();
+    assert.equal(await onlineTab.evaluate(()=>navigator.serviceWorker.controller),null);
+    assert.deepEqual(await onlineTab.evaluate(()=>new Promise((resolve,reject)=>{
+      const opening=indexedDB.open('local-commands-fixture');
+      opening.onerror=()=>reject(opening.error);
+      opening.onsuccess=()=>{
+        const db=opening.result;
+        const request=db.transaction('commands').objectStore('commands').get('local-1');
+        request.onsuccess=()=>{db.close();resolve(request.result);};
+        request.onerror=()=>reject(request.error);
+      };
+    })),pending);
   } finally {
     await browser.close();
     await new Promise(resolve=>server.close(resolve));

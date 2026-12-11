@@ -244,7 +244,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           node scripts/android-release-readiness-gate.mjs
-          node scripts/android-release-build-environment.mjs
+          HD_RELEASE_PLATFORM=web node scripts/android-release-build-environment.mjs
 
       - name: Build project
         env:

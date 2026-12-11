@@ -258,7 +258,7 @@ export default defineConfig(({ mode }) => {
   const env = { ...loadEnv(mode, process.cwd(), ''), ...process.env };
   if(env.VITE_OFFLINE_RUNTIME==='local-v1'&&(mode!=='emulator'||!/^demo-hdmanager-/.test(env.VITE_FIREBASE_PROJECT_ID||'')||env.VITE_FIREBASE_EMULATORS!=='true'))throw Error('Local Offline build cannot target a remote Firebase or Production mode');
   const minimalNativeEntry=env.VITE_NATIVE_MINIMAL_ENTRY==='true'&&((mode==='emulator'&&env.VITE_OFFLINE_CUSTOMER_PILOT==='true')||env.VITE_OFFLINE_RUNTIME==='trusted-v1');
-  if(env.VITE_OFFLINE_RUNTIME==='trusted-v1')resolveOfflineRuntimeEnvironment({projectId:env.VITE_FIREBASE_PROJECT_ID,appId:env.VITE_HD_APP_ID,apiBaseUrl:env.VITE_OFFLINE_API_BASE_URL,appOrigin:env.VITE_OFFLINE_APP_ORIGIN,publicKey:JSON.parse(env.VITE_OFFLINE_VERIFYING_JWK||'null'),environment:env.VITE_OFFLINE_ENVIRONMENT,maxOfflineMs:Number(env.VITE_OFFLINE_MAX_MS||3600000)});
+  if(['trusted-v1','web-recovery-v1'].includes(env.VITE_OFFLINE_RUNTIME))resolveOfflineRuntimeEnvironment({projectId:env.VITE_FIREBASE_PROJECT_ID,appId:env.VITE_HD_APP_ID,apiBaseUrl:env.VITE_OFFLINE_API_BASE_URL,appOrigin:env.VITE_OFFLINE_APP_ORIGIN,publicKey:JSON.parse(env.VITE_OFFLINE_VERIFYING_JWK||'null'),environment:env.VITE_OFFLINE_ENVIRONMENT,maxOfflineMs:Number(env.VITE_OFFLINE_MAX_MS||3600000)});
   if(env.VITE_OFFLINE_RUNTIME==='trusted-v1'&&env.VITE_OFFLINE_ENVIRONMENT==='development'){
     // Never combine a Development project ID with the default Production
     // Auth domain/key/app. These public settings must come from that project.
@@ -401,7 +401,7 @@ export default defineConfig(({ mode }) => {
       // Reuse the existing audited pure-domain extractor. Finance needs the
       // original date/approval presentation, not CRM UI/plugin bindings.
       employeeHomeDomainPlugin('@hd/cashflow-presentation',['CASHFLOW_APPROVAL_STATUS','getDateKeyFromAnyValue','getEntityTimestamp','getPaymentDateSource','getPaymentMethodLabel','getPaymentSourceLabel','parseInputCurrency','isCashflowOfficial','isPayosPaymentRecord','requiresCashflowApproval'],'src/features/customers/productCRMShared.jsx'),
-      releaseManifestPlugin, nativeStartupCorePreload, offlineShellPlugin({enabled:env.VITE_OFFLINE_RUNTIME==='trusted-v1'||(mode==='emulator'&&env.VITE_OFFLINE_RUNTIME==='local-v1')})],
+      releaseManifestPlugin, nativeStartupCorePreload, offlineShellPlugin({enabled:env.VITE_OFFLINE_RUNTIME==='trusted-v1'||(mode==='emulator'&&env.VITE_OFFLINE_RUNTIME==='local-v1'),retire:env.VITE_OFFLINE_RUNTIME==='web-recovery-v1'})],
     base: './',
     // Only the API-only staging bundle omits the legacy Firebase/provider
     // surface. Production compatibility mode keeps the proven Firebase path.

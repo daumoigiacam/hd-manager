@@ -40,9 +40,10 @@ import { installReleaseFreshnessMonitor } from './services/releaseFreshness.js';
 import { resolveKeyboardViewport, resolveStableViewport } from './utils/keyboardViewport.js';
 import {installAdaptivePerformance} from './services/adaptivePerformance.js';
 import {installDetachedEditorCleanup} from './services/detachedEditorCleanup.js';
-import {trustedOfflineEnabled} from './config/offlineRuntimeBuildConfig.js';
+import {trustedOfflineEnabled,webOfflineRecoveryAvailable,webOfflineRecoveryRequested} from './config/offlineRuntimeBuildConfig.js';
 import {installWebOfflineShell} from './services/webOfflineShell.js';
 import WebOfflineNotice from './layout/WebOfflineNotice.jsx';
+const OfflineRecovery=React.lazy(()=>import('./layout/OfflineRecovery.jsx'));
 
 startupMark('react.entry');
 
@@ -619,7 +620,10 @@ installReleaseFreshnessMonitor({
   buildId: import.meta.env.VITE_HD_BUILD_ID,
   enabled: import.meta.env.PROD && !Capacitor.isNativePlatform?.() && !trustedOfflineEnabled
 });
-if(import.meta.env.PROD&&trustedOfflineEnabled&&!Capacitor.isNativePlatform?.())void installWebOfflineShell({enabled:true}).catch(error=>{
+if(webOfflineRecoveryAvailable&&navigator.serviceWorker?.controller?.scriptURL===new URL('/offline-shell-sw.js',location.origin).href){
+  void navigator.serviceWorker.getRegistration().then(registration=>registration?.update()).catch(()=>{});
+}
+if(import.meta.env.PROD&&trustedOfflineEnabled&&!webOfflineRecoveryRequested&&!Capacitor.isNativePlatform?.())void installWebOfflineShell({enabled:true}).catch(error=>{
   window.dispatchEvent(new CustomEvent('hd-offline-shell-unavailable',{detail:{message:error.message}}));
   console.error('Offline Web shell chưa sẵn sàng. Dữ liệu đã lưu vẫn được giữ nguyên.');
 });
@@ -628,9 +632,9 @@ recordStartupEvent('first.ui.render.requested');
 ReactDOM.createRoot(document.getElementById('root')).render(
   <HDThemeProvider>
     <AppErrorBoundary>
-      {trustedOfflineEnabled&&!Capacitor.isNativePlatform?.()&&<WebOfflineNotice/>}
+      {trustedOfflineEnabled&&!webOfflineRecoveryRequested&&!Capacitor.isNativePlatform?.()&&<WebOfflineNotice/>}
       <React.Profiler id="HDManagerRoot" onRender={recordReactRender}>
-        <App />
+        {webOfflineRecoveryRequested?<React.Suspense fallback={<main className="p-4" role="status">Đang mở hàng chờ đồng bộ…</main>}><OfflineRecovery/></React.Suspense>:<App/>}
       </React.Profiler>
     </AppErrorBoundary>
   </HDThemeProvider>

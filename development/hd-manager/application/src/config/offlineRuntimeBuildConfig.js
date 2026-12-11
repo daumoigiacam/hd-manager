@@ -5,7 +5,9 @@ const env=import.meta.env||{};
 // Direct import.meta replacement lets the bundler eliminate the old pilot
 // branch entirely instead of carrying its loopback fallback into release JS.
 const localEnabled=import.meta.env.MODE==='emulator'&&import.meta.env.VITE_OFFLINE_RUNTIME==='local-v1';
-export const trustedOfflineEnabled=import.meta.env.VITE_OFFLINE_RUNTIME==='trusted-v1'||localEnabled;
+export const webOfflineRecoveryAvailable=import.meta.env.VITE_OFFLINE_RUNTIME==='web-recovery-v1';
+export const webOfflineRecoveryRequested=webOfflineRecoveryAvailable&&new URLSearchParams(globalThis.location?.search).get('dong-bo-offline')==='1';
+export const trustedOfflineEnabled=import.meta.env.VITE_OFFLINE_RUNTIME==='trusted-v1'||localEnabled||webOfflineRecoveryRequested;
 export const trustedOfflineEnvironment=trustedOfflineEnabled?(localEnabled?resolveLocalOfflineRuntimeEnvironment:resolveOfflineRuntimeEnvironment)({
   mode:import.meta.env.MODE,
   projectId:env.VITE_FIREBASE_PROJECT_ID,appId:env.VITE_HD_APP_ID,
