@@ -929,14 +929,8 @@ service cloud.firestore {
       return collectionId in [
         'customers',
         'bankAccounts',
-        'customer_cart',
-        'orderRequests',
-        'order_requests'
+        'customer_cart'
       ];
-    }
-
-    function isCustomerOrderCollection(collectionId) {
-      return collectionId in ['orderRequests', 'order_requests'];
     }
 
     function customerOrderAwaitingCompany(data) {
@@ -1042,13 +1036,11 @@ service cloud.firestore {
 
     function canCustomerCreateDocument(appId, collectionId, docId, data) {
       return (collectionId == 'messages' && canCustomerCreateMessage(appId, data))
-        || (collectionId == 'notifications' && canCustomerCreateOrderNotice(appId, docId, data))
         || (
           collectionId != 'messages'
           && collectionId != 'notifications'
           && isCustomerWritableCollection(collectionId)
           && customerOwnsDocument(collectionId, docId, data)
-          && (!isCustomerOrderCollection(collectionId) || canCustomerCreateOrder(appId, docId, data))
         );
     }
 
@@ -1843,6 +1835,36 @@ service cloud.firestore {
         && canWriteEmployeeDocument(appId, employeeId, resource.data, request.resource.data, false);
     }
 
+    function canUpdateOwnSubmittedOrder(appId) {
+      return hasBusinessSession() && companyServiceAllowsAccess(appId)
+        && resource != null
+        && customerOwnsInboxDocument(resource.data)
+        && customerOwnsInboxDocument(request.resource.data)
+        && canCustomerChangeOrder(resource.data, request.resource.data);
+    }
+
+    // Match the order paths directly so payroll batches use the original
+    // evaluation path and budget.
+    match /artifacts/{appId}/public/data/orderRequests/{orderId} {
+      allow create: if hasBusinessSession() && companyServiceAllowsAccess(appId)
+        && companyServiceAllowsNewOrders(appId)
+        && customerOwnsInboxDocument(request.resource.data)
+        && canCustomerCreateOrder(appId, orderId, request.resource.data);
+      allow update: if canUpdateOwnSubmittedOrder(appId);
+    }
+
+    match /artifacts/{appId}/public/data/order_requests/{orderId} {
+      allow create: if hasBusinessSession() && companyServiceAllowsAccess(appId)
+        && customerOwnsInboxDocument(request.resource.data)
+        && canCustomerCreateOrder(appId, orderId, request.resource.data);
+      allow update: if canUpdateOwnSubmittedOrder(appId);
+    }
+
+    match /artifacts/{appId}/public/data/notifications/{noticeId} {
+      allow create: if hasBusinessSession() && companyServiceAllowsAccess(appId)
+        && canCustomerCreateOrderNotice(appId, noticeId, request.resource.data);
+    }
+
     match /artifacts/{appId}/public/data/{collectionId}/{docId} {
       allow get: if hasBusinessSession() && companyServiceAllowsAccess(appId)
         && (
@@ -1900,15 +1922,7 @@ service cloud.firestore {
           || (!isProtectedPayrollCollection(collectionId) && !isImmutablePayrollAudit(collectionId, request.resource.data))
         )));
 
-      allow update: if isCustomerOrderCollection(collectionId)
-        && hasBusinessSession() && isCustomerIdentity() && companyServiceAllowsAccess(appId)
-        && !isServerManagedCustomerPaymentCollection(collectionId)
-        && customerOwnsInboxDocument(resource.data)
-        && customerOwnsInboxDocument(request.resource.data)
-        && canCustomerChangeOrder(resource.data, request.resource.data);
-
       allow update: if collectionId != 'employees'
-        && (!isCustomerOrderCollection(collectionId) || !isCustomerIdentity())
         && hasBusinessSession() && companyServiceAllowsAccess(appId)
         && resource != null
         && (collectionId != 'orders' || validOrderCreationMarker(docId,resource.data,request.resource.data,false))
@@ -1946,7 +1960,6 @@ service cloud.firestore {
             isEmployeeIdentity()
             && collectionId != 'customer_accounts'
             && (collectionId != 'messages' || canEmployeeUpdateMessage(appId, resource.data, request.resource.data))
-            && (!isCustomerOrderCollection(collectionId) || resource.data.get('customerCancelledAt', '') == '')
           )
           || canCustomerUpdateDocument(collectionId, docId, resource.data, request.resource.data)
         )
