@@ -133,6 +133,7 @@ export function createOfflineSyncEngine({ repository, transport, session, online
         await repository.failLease(scope,command,{state:'SYNC_FAILED',code,nextAttemptAt:null});
         return {commandId:command.commandId,state:'SYNC_FAILED',serverConfirmed:false};
       }
+      report('receipt-applied',result.outcome);
       const state={accepted:'SYNCED',conflict:'CONFLICT_REQUIRES_REVIEW',rejected:'SYNC_FAILED'}[result.outcome];
       return {commandId:command.commandId,state,serverConfirmed:state==='SYNCED'};
     })();
@@ -147,5 +148,5 @@ export function createOfflineSyncEngine({ repository, transport, session, online
     unsubscribe();
   }
   const unsubscribe = session.subscribe(() => { if (!session.isCurrent(scope)) stop(); });
-  return Object.freeze({start:()=>wake(),drain,retryFailedCommand,notifyConnectivity:()=>{notified=true;wake();},stop});
+  return Object.freeze({start:()=>{report('queue-changed');wake();},drain,retryFailedCommand,notifyConnectivity:()=>{report('queue-changed');notified=true;wake();},stop});
 }

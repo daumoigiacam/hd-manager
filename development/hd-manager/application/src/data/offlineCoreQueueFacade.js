@@ -8,7 +8,7 @@ export function createOfflineCoreQueueFacade(options){
  const core=async()=>{if(!session.isCurrent())denied();await authorize({scope,kind:'app.session'});if(!session.isCurrent())denied();};
  const facade={...commands};
  for(const name of ['page','detail','managerPage','explainSearch','conflict','resolveConflict','serverCursor','syncCheckpoint','ingestPage','create','update','archive'])facade[name]=async()=>denied();
- for(const name of ['countPending','list','claimDue','failLease'])facade[name]=async(...args)=>{await core();const value=await commands[name](...args);await core();return value;};
+ for(const name of ['countPending','hasPendingSync','list','claimDue','failLease'])facade[name]=async(...args)=>{await core();const value=await commands[name](...args);await core();return value;};
  // Module repositories own their atomic overlays and receipts. The Core shell
  // must never enqueue or acknowledge a command without its original handler.
  facade.enqueue=async()=>denied();

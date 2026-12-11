@@ -95,6 +95,13 @@ export function createOfflineCommandRepository({ database, session, deviceId, di
         if(onReceipt)await onReceipt(db,{commandId:r.command_id,entityId:r.entity_id,state,receipt});
       });
     },
+    async hasPendingSync() {
+      check();
+      const sql = "SELECT 1 FROM local_commands WHERE tenant_id=? AND principal_id=? AND state IN ('PENDING_SYNC','SYNCING') LIMIT 1";
+      const rows = database.readQuery ? await database.readQuery(sql, keys) : await tx(db => db.query(sql, keys));
+      check();
+      return rows.length > 0;
+    },
     async countPending() {
       check();const initial=database.takeInitialPending?.({...scope,deviceId});check();
       if(initial!==null&&initial!==undefined)return initial;

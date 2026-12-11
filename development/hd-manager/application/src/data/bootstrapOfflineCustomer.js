@@ -281,7 +281,10 @@ export async function bootstrapOfflineCustomer({projectId,publicKey,secureStore,
   const localSyncStage=(stage,code='none')=>{
    if(import.meta.env.MODE==='emulator'&&/^demo-/.test(projectId)&&globalThis.Capacitor?.getPlatform?.()==='android')void globalThis.Capacitor.nativePromise('NativeSafeArea','recordLocalSyncStage',{stage,code}).catch(()=>{});
   };
-  sync=createOfflineSyncEngine({repository:syncRepository,transport:synchronizedTransport,session,online,onStatus:({stage,code})=>localSyncStage(stage,code)});
+  sync=createOfflineSyncEngine({repository:syncRepository,transport:synchronizedTransport,session,online,onStatus:({stage,code})=>{
+   if(stage==='queue-changed'||stage==='receipt-applied'||stage==='idle')changed('outbox');
+   if(stage!=='queue-changed')localSyncStage(stage,code);
+  }});
   const pages=hasCustomerRead?createCustomerPageCoordinator({repository,fetchPage:page=>transport.page(page,undefined,session.scope),isCurrent:()=>session.isCurrent()}):null;
   if(hasCustomerRead&&import.meta.env.VITE_CUSTOMER_DELTA_SYNC==='true')delta=createCustomerDeltaCoordinator({repository,transport,scope:session.scope,isCurrent:()=>session.isCurrent(),online,onChange:()=>changed(),uuid,onFatal:async()=>{await secureStore.revoke(expected);session.close();}});
   const refresh=async(more=false)=>{
