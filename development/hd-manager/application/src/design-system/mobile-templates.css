@@ -192,11 +192,11 @@
     border-radius: 14px;
   }
 
-  [data-mobile-template] :is(.business-report-header, .business-report-subheader, .hd-messaging .hd-chat-list-head, .hd-delivery-overview-hero) {
+  [data-mobile-template] :is(.hd-messaging .hd-chat-list-head, .hd-delivery-overview-hero) {
     color: white;
     background: var(--template-banner);
   }
-  [data-mobile-template] .business-report-subheader :is(h1,button) { color: white; }
+  [data-mobile-template] .business-report-subheader :is(h1,button) { color: var(--hd-report-ink); }
   [data-mobile-template] .business-report-kpi-grid { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; }
   [data-mobile-template] .business-report-kpi { border-radius: 18px; }
   [data-mobile-template] .hd-messaging { --chat-blue: var(--template-green); }
@@ -861,7 +861,7 @@
   .hd-shell--staff.hd-app-shell[data-mobile-template] > .hd-app-header {
     background: var(--template-header) !important;
   }
-  .hd-shell--staff[data-mobile-template] :is(.business-report-header, .business-report-subheader, .hd-chat-list-head) {
+  .hd-shell--staff[data-mobile-template] .hd-chat-list-head {
     background: var(--template-header) !important;
   }
   .hd-shell--staff[data-mobile-template] :is(.business-report-assistant-fab, .hd-delivery-composer-actions > button,
@@ -964,12 +964,12 @@
     margin: -16px -16px 0;
     padding: 4px 20px 20px;
     border-radius: 0 0 24px 24px;
-    background: var(--template-header);
+    background: var(--hd-report-action-bg);
   }
   [data-mobile-template] .business-report-period-hero :is(.business-report-date-button,.business-report-filter-button) {
-    border-color: transparent;
-    background: rgb(var(--hd-surface-rgb) / 0.1451);
-    color: rgb(var(--hd-surface-rgb));
+    border-color: var(--hd-report-line);
+    background: var(--hd-surface);
+    color: var(--hd-report-ink);
   }
   [data-mobile-template] .business-report-period-hero .business-report-freshness {
     margin: 0;
@@ -1310,7 +1310,7 @@
     padding: 16px;
     border: 1px solid rgb(var(--hd-line-rgb));
     border-radius: 19px;
-    background: rgb(var(--hd-page-rgb));
+    background: var(--hd-report-cost-bg);
     color: rgb(var(--hd-red-rgb));
     box-shadow: none;
   }
@@ -1716,13 +1716,13 @@
     z-index: 17;
     min-height: var(--report-heading-height);
     border-bottom: 0;
-    background: var(--template-banner);
+    background: var(--hd-surface);
   }
   [data-mobile-template] [data-business-report-route] .business-report-period-hero {
     position: sticky;
     top: var(--report-heading-height);
     z-index: 16;
-    background: var(--template-banner);
+    background: var(--hd-report-action-bg);
     padding-block: 3px 12px;
   }
   [data-mobile-template] [data-business-report-route] .business-report-content { gap: 10px; }

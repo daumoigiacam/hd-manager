@@ -134,17 +134,17 @@
 .business-report-legend { display: flex; gap: 16px; color: rgb(var(--hd-primary-rgb)); font-size: 11px; }
 .business-report-legend span { display: inline-flex; align-items: center; gap: 5px; }
 .business-report-legend i { width: 7px; height: 7px; border-radius: 50%; }
-.business-report-legend i.is-revenue { background: rgb(var(--hd-primary-rgb)); }
-.business-report-legend i.is-profit { background: rgb(var(--hd-primary-rgb)); }
+.business-report-legend i.is-revenue { background: var(--hd-report-action); }
+.business-report-legend i.is-profit { background: var(--hd-report-income); }
 .business-report-chart { position: relative; height: 190px; margin-top: 8px; }
 .business-report-chart svg { display: block; width: 100%; height: 100%; overflow: visible; }
-.business-report-chart__grid { stroke: rgb(var(--hd-muted-rgb)); stroke-width: 1; }
+.business-report-chart__grid { stroke: var(--report-border); stroke-width: 1; }
 .business-report-chart__line { fill: none; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
-.business-report-chart__line--0 { stroke: rgb(var(--hd-primary-rgb)); }
-.business-report-chart__line--1 { stroke: rgb(var(--hd-green-text-rgb)); }
+.business-report-chart__line--0 { stroke: var(--hd-report-action); }
+.business-report-chart__line--1 { stroke: var(--hd-report-income); }
 .business-report-chart__point { fill: white; stroke-width: 2; vector-effect: non-scaling-stroke; }
-.business-report-chart__point--0 { stroke: rgb(var(--hd-primary-rgb)); }
-.business-report-chart__point--1 { stroke: rgb(var(--hd-green-text-rgb)); }
+.business-report-chart__point--0 { stroke: var(--hd-report-action); }
+.business-report-chart__point--1 { stroke: var(--hd-report-income); }
 .business-report-chart__bar { fill: rgb(var(--hd-green-text-rgb)); }
 .business-report-chart__bar.is-negative { fill: rgb(var(--hd-red-rgb)); }
 .business-report-chart__axis { fill: rgb(var(--hd-primary-rgb)); font-size: 10px; }
