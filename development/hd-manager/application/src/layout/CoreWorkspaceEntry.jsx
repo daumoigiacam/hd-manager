@@ -1,5 +1,5 @@
 import {runtimeOnline} from '../services/nativeConnectivity.js';
-import StartupWorkspaceShell from './StartupWorkspaceShell.jsx';
+import StartupWorkspaceShell,{OfflineTabWorkspace} from './StartupWorkspaceShell.jsx';
 import React,{useCallback,useEffect,useState}from'react';
 import{useNativeOfflineWorkspace}from'../services/useNativeOfflineWorkspace.js';
 import{AppShell}from'./AppShell.jsx';
@@ -21,7 +21,7 @@ export default function CoreWorkspaceEntry(){
  const [fullRequested,setFullRequested]=useState(false),[loggingOut,setLoggingOut]=useState(false),[error,setError]=useState('');
  const [onlineWebLaunch]=useState(()=>Capacitor.getPlatform()==='web'&&runtimeOnline());
  const [initialWorkspaceTab,setInitialWorkspaceTab]=useState(),[initialWorkspaceIntent,setInitialWorkspaceIntent]=useState(null);
- useEffect(()=>{if(offlineWorkspace.settled&&(!offlineWorkspace.enabled||(!offlineWorkspace.runtime&&offlineWorkspace.online)||onlineWebLaunch))setFullRequested(true);},[offlineWorkspace.settled,offlineWorkspace.enabled,offlineWorkspace.runtime,offlineWorkspace.online,onlineWebLaunch]);
+ useEffect(()=>{if(!offlineWorkspace.tabWait&&offlineWorkspace.settled&&(!offlineWorkspace.enabled||(!offlineWorkspace.runtime&&offlineWorkspace.online)||onlineWebLaunch))setFullRequested(true);},[offlineWorkspace.tabWait,offlineWorkspace.settled,offlineWorkspace.enabled,offlineWorkspace.runtime,offlineWorkspace.online,onlineWebLaunch]);
  const openFullWorkspace=(tab='more')=>{const owner=offlineWorkspace.runtime;if(!runtimeOnline()||!owner?.isCurrent())return;const target=['home','settings'].includes(tab)?tab:'more';setInitialWorkspaceTab(target);setInitialWorkspaceIntent({tab:target,principalId:owner.scope.principalId,tenantId:owner.scope.tenantId});setFullRequested(true);};
  const logout=useCallback(async()=>{
   setLoggingOut(true);setError('');
@@ -33,6 +33,7 @@ export default function CoreWorkspaceEntry(){
   }catch(failure){setError(failure.message);}finally{setLoggingOut(false);}
  },[offlineWorkspace.controller]);
  if(loggingOut)return <AppShell><main className="p-4" role="status">Đang đăng xuất an toàn…</main></AppShell>;
+ if(offlineWorkspace.tabWait)return <OfflineTabWorkspace tabWait={offlineWorkspace.tabWait} openInThisTab={offlineWorkspace.openInThisTab}/>;
  if(fullRequested)return <React.Suspense fallback={<AppShell><WorkingHome ready={false}/></AppShell>}><FullApplication offlineWorkspace={offlineWorkspace} initialWorkspaceTab={initialWorkspaceTab} initialWorkspaceIntent={initialWorkspaceIntent}/></React.Suspense>;
  const verifiedContext=offlineWorkspace.runtime?.isCurrent()?offlineWorkspace.runtime:offlineWorkspace.verifiedLaunch?.isCurrent()?offlineWorkspace.verifiedLaunch:null;
  if(verifiedContext)return <RestoredLocalWorkspace key={JSON.stringify(verifiedContext.scope)} runtime={offlineWorkspace.runtime} verifiedLaunch={offlineWorkspace.verifiedLaunch} CustomerView={ProductCRM} onCustomerIntent={()=>void productCRM.preload().catch(()=>{})} onLogout={logout} onOpenFullWorkspace={openFullWorkspace}/>;

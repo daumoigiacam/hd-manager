@@ -37,6 +37,7 @@ import {availableNativeBusinessRoutes} from './layout/NativeBusinessRoute.jsx';
 import {hasCommittedServerSnapshot} from './services/realtimeReadFreshness.js';
 import {initialLocalWorkspace,showRestoredWorkspace,canPresentFullWorkspace,restoredWorkspaceEntryTab,localWorkspaceTab as resolveLocalWorkspaceTab} from './services/workspacePresentation.js';
 import InstantHome,{InstantHomeNavigation} from './layout/InstantHome.jsx';
+import {OfflineTabWorkspace} from './layout/StartupWorkspaceShell.jsx';
 import {getCashExpenseFinance as instantHomeFinance,getReportPeriod as instantHomePeriod} from './features/business-report/reportViewModel.js';
 import {homeSummary} from './layout/instantHomeModel.js';
 import {prepareNavigationModule,navigationIntentTab} from './utils/navigationModuleIntent.js';
@@ -21962,13 +21963,7 @@ function ApplicationView({offlineWorkspace,initialWorkspaceTab,initialWorkspaceI
     ?()=>{setLocalWorkspaceMode(false);setFullWorkspaceNotice('');}:undefined;
   const restoredWorkspaceView=wantsRestoredWorkspace?<React.Suspense fallback={<WorkingHome ready={false}/>}><RestoredLocalWorkspace key={JSON.stringify(offlineWorkspace.runtime.scope)} runtime={offlineWorkspace.runtime} CustomerView={CustomerCRMView} initialTab={localWorkspaceTab} onCustomerIntent={()=>void deferredCustomerCRMViewModule.preload().catch(()=>{})} onLogout={handleLogout} onOpenFullWorkspace={openExistingFullWorkspace} onResumeFullWorkspace={resumeFullWorkspace} navigationNotice={fullWorkspaceNotice}/></React.Suspense>:null;
   if(wantsRestoredWorkspace&&(!isNativeRuntime()||retainedFullScope.current!==fullWorkspaceOwnerScope))return restoredWorkspaceView;
-  if(offlineWorkspace.tabWait) return <AppShell><main className="hd-content"><section className="hd-instant-home">
-    <h1>HD Manager</h1>
-    {offlineWorkspace.tabWait==='previous-release'
-      ? <p role="status">Hãy đóng tab HD Manager còn mở ở bản cũ. Tab này sẽ tự tải dữ liệu khi tab cũ đóng.</p>
-      : <><p role="status">HD Manager đang mở ở tab khác. Bạn có thể tiếp tục làm việc ở đây.</p>
-        <button type="button" className="hd-instant-report-link" onClick={offlineWorkspace.openInThisTab}>Tiếp tục ở tab này</button></>}
-  </section></main></AppShell>;
+  if(offlineWorkspace.tabWait) return <OfflineTabWorkspace tabWait={offlineWorkspace.tabWait} openInThisTab={offlineWorkspace.openInThisTab}/>;
   if(offlineWorkspace.enabled&&!offlineWorkspace.online&&(!offlineWorkspace.runtime?.isCurrent()||!offlineWorkspace.runtime.appSession)) return <AppShell><main className="p-6"><h1>Quyền truy cập Offline</h1><p role="alert">{offlineWorkspace.error||(offlineWorkspace.settled?'Chưa có phiên Offline hợp lệ. Kết nối mạng để xác thực lại.':'Đang khôi phục và xác minh phiên trên thiết bị.')}</p><p>Chỉ mở dữ liệu khi quyền Offline có chữ ký còn hiệu lực. Dữ liệu và giao dịch đang chờ vẫn được giữ nguyên.</p><button type="button" onClick={()=>void handleLogout()}>Đăng xuất</button></main></AppShell>;
   // Fresh online sign-in and offline restoration use the SAME signed owner UI.
   // Preserve Firebase identity and biometric unlock; don't expose a legacy
