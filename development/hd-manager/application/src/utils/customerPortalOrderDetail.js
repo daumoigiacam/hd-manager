@@ -234,6 +234,7 @@ export const getCustomerPortalOrderLines = (order = {}) => {
       billingUnit,
       unitPrice,
       lineTotal,
+      pricingPendingActual: isPricingPending(line, snapshot),
       conversionFactor: firstPositiveQuantity(snapshot.conversionFactor, line.conversionFactor, line.unitConversionFactor),
       conversionSource: `${snapshot.conversionSource || line.conversionSource || ''}`.trim(),
       size: `${sourceLine.sizeLabel || sourceLine.size || sourceLine.attributeLabel || sourceLine.attribute || ''}`.trim(),

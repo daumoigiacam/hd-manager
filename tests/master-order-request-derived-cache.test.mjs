@@ -210,7 +210,7 @@ const fixture = (overrides = {}) => ({
   customers: [], products: [], orderRequests: [], employees: [],
   isSales: false, canViewAllRequests: true, salesVisibleEmployeeIdSet: new Set(['e1']),
   isOwnerAccount: false, canEdit: false, warehouseDispatches: [],
-  requestWorkingDate: today, requestFilterDate: '', requestFilterSalesEmpId: 'all',
+  requestWorkingDate: today, requestFilterDate: '', requestFilterDateTouched: false, requestFilterSalesEmpId: 'all',
   requestSearch: '', requestProjectionAttempt:0, ...overrides,
 });
 const item = (productId, quantity = 2, extra = {}) => ({
@@ -242,9 +242,13 @@ function populatedFixture(overrides = {}) {
   });
 }
 
-function withoutRequestSearchMetadata(result) {
+function withoutAddedRequestMetadata(result) {
   const comparable = structuredClone(result);
-  for (const row of comparable.editableCurrentDayRows) delete row.searchProductValues;
+  for (const row of comparable.editableCurrentDayRows) {
+    delete row.searchProductValues;
+    delete row.requestedDeliveryDate;
+    delete row.pricingAwaitingConfirmation;
+  }
   return comparable;
 }
 
@@ -252,9 +256,8 @@ function assertParity(input, current = requestHarness('current'), label = 'rows'
   const original = structuredClone(input);
   const expected = requestHarness('git').render(deepFreeze(structuredClone(input)));
   const actual = current.render(deepFreeze(input));
-  // The pinned revision predates search. Check its existing fields separately
-  // from search metadata and leave the live rows untouched for identity checks.
-  const comparable = withoutRequestSearchMetadata(actual);
+  // Keep newly added presentation fields out of the pinned baseline comparison.
+  const comparable = withoutAddedRequestMetadata(actual);
   assert.deepStrictEqual(comparable, expected, `${label}: every existing raw field, row, group, summary and order`);
   if (hasFrozenApp) assert.deepStrictEqual(comparable,
     requestHarness('frozen').render(deepFreeze(structuredClone(input))), `${label}: independent local frozen source`);
@@ -393,6 +396,28 @@ test('request search matches customer names and product codes inside the selecte
   const scoped = { ...input, requestSearch: 'sku-v10', requestFilterSalesEmpId: 'e2' };
   assert.deepEqual(matched(scoped), []);
   assert.deepEqual(matched({ ...scoped, requestSearch: '' }).map(row => row.requestId), ['r2']);
+});
+
+test('a pending portal request for tomorrow appears immediately while a selected date still filters by delivery', () => {
+  const portal = request('portal', 'c1', 'p1', {
+    source: 'customer_portal', createdByRole: 'customer', status: 'pending',
+    date: '2026-10-04', requestedDeliveryDate: '2026-10-04',
+  });
+  const current = requestHarness('current');
+  const input = populatedFixture({ requestFilterDate: today });
+  const before = current.render(input);
+  const updated = { ...input, orderRequests: [...input.orderRequests, portal] };
+  const after = current.render(updated);
+  assert.equal(before.filteredRequests.some(row => row.id === portal.id), false);
+  assert.equal(after.filteredRequests.some(row => row.id === portal.id), true);
+  assert.equal(after.editableCurrentDayRows.find(row => row.requestId === portal.id)?.requestedDeliveryDate, portal.date);
+  assert.deepEqual(after.currentDayGroupQuantitySummary, before.currentDayGroupQuantitySummary);
+  const explicitlyToday = current.render({ ...updated, requestFilterDateTouched: true });
+  assert.equal(explicitlyToday.filteredRequests.some(row => row.id === portal.id), false);
+  const explicitlyTomorrow = current.render({ ...updated, requestFilterDate: portal.date, requestFilterDateTouched: true });
+  assert.deepEqual(explicitlyTomorrow.filteredRequests.map(row => row.id), [portal.id]);
+  const approved = current.render({ ...input, orderRequests: [...input.orderRequests, { ...portal, status: 'confirmed' }] });
+  assert.equal(approved.filteredRequests.some(row => row.id === portal.id), true);
 });
 
 test('published clone/edit/reorder retains warm identities and recalculates one changed request', () => {
@@ -577,7 +602,7 @@ test('actual request projections preserve sorting while reusing repeated short c
   const actual = requestHarness('current').render({ ...input, vietnamNumericCollator: {
     compare: (a, b) => { cachedCalls += 1; return collator.compare(a, b); },
   } });
-  assert.deepStrictEqual(withoutRequestSearchMetadata(actual), expected);
+  assert.deepStrictEqual(withoutAddedRequestMetadata(actual), expected);
   assert.ok(cachedCalls < directCalls / 2, `Repeated labels: ${cachedCalls} collations vs ${directCalls}`);
 });
 

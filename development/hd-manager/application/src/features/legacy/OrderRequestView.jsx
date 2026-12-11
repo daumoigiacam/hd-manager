@@ -15,6 +15,7 @@ import {getReadOnlyModuleProjectionEntry,getLocalProjectionClockScope,readComple
 import {requestReadiness} from '../../services/moduleReadAvailability.js';
 import { createBoundedCollationCompare } from "../../services/collationCompareCache.js";
 import { applyOrderRequestClassificationEdit, getOrderRequestSizeDisplayValue } from "../../utils/orderRequestEditing.js";
+import { isCustomerOrderUnitAwaitingPrice, matchesCompanyOrderRequestDate } from "../../utils/customerOrderLifecycle.js";
 import { createIncrementalStableSorter } from "../../services/incrementalStableSort.js";
 import { getPreviousOrderSuggestions, previousOrderDraftFields } from "../../utils/previousOrderSuggestions.js";
 import { getOrderRequestAttributeOptions, expandOrderRequestAttributes } from "../../utils/orderRequestAttributes.js";
@@ -659,12 +660,12 @@ export function createOrderRequestView(runtime) {
   const visibleRequests=visibleRequestsProjection.value;
   const filteredRequests = useMemo(
     () => visibleRequests.filter((request) => {
-      const matchesDate = !requestFilterDate || request.requestDateKey === requestFilterDate;
+      const matchesDate = matchesCompanyOrderRequestDate(request, requestFilterDate, requestFilterDateTouched);
       const requestSalesEmpId = resolveRequestSalesEmpId(request);
       const matchesSales = requestFilterSalesEmpId === 'all' || requestSalesEmpId === requestFilterSalesEmpId;
       return matchesDate && matchesSales;
     }),
-    [visibleRequests, requestFilterDate, requestFilterSalesEmpId]
+    [visibleRequests, requestFilterDate, requestFilterDateTouched, requestFilterSalesEmpId]
   );
   const requestDateCounts = useMemo(() => visibleRequests.reduce((acc, request) => {
     const dateKey = request.requestDateKey || requestWorkingDate;
@@ -767,11 +768,13 @@ export function createOrderRequestView(runtime) {
   }), [activeProducts, employee?.companyId, employee?.tenantId]);
   const sortRequestSheetRows = useMemo(() => createIncrementalStableSorter(compareOrderRequestRowsByProduct, row => row.id), [compareRequestLabels]);
   const sortEditableRequestRows = useMemo(() => createIncrementalStableSorter(compareOrderRequestRowsByRecent, row => row.rowKey), [compareRequestLabels]);
-  const requestSheetRows = useMemo(() => sortRequestSheetRows(filteredRequests.flatMap(request => getRequestSheetRows(
+  const requestSheetRows = useMemo(() => sortRequestSheetRows(filteredRequests.filter(request => (
+    matchesCompanyOrderRequestDate(request, requestFilterDate, true)
+  )).flatMap(request => getRequestSheetRows(
     request,
     request.customer || customerLookup.get(request.customerId) || null,
     productLookup
-  ))), [getRequestSheetRows, customerLookup, filteredRequests, productLookup, sortRequestSheetRows]);
+  ))), [getRequestSheetRows, customerLookup, filteredRequests, productLookup, requestFilterDate, sortRequestSheetRows]);
   const mergedRequestSheetRows = useMemo(() => {
     const grouped = new Map();
     requestSheetRows.forEach((row, index) => {
@@ -1146,6 +1149,8 @@ export function createOrderRequestView(runtime) {
         requestDateKey: request.requestDateKey || request.date || '',
         requestPlacedAtLabel: getOrderPlacedAtLabel(request),
         requestPlacedAtTimeLabel: getOrderPlacedAtTimeLabel(request),
+        requestedDeliveryDate: request.requestedDeliveryDate || (isCustomerPortalOrderRequest(request) ? request.date : ''),
+        pricingAwaitingConfirmation: isCustomerPortalOrderRequest(request) && isCustomerOrderUnitAwaitingPrice(item),
         requestSortTime,
         isCustomerPortalRequest: isCustomerPortalOrderRequest(request),
         customerPortalApprovalState,
@@ -1155,7 +1160,7 @@ export function createOrderRequestView(runtime) {
   }), [activeProducts, employee?.companyId, employee?.tenantId, productLookup]);
   const requestTableScope={...requestProjectionScope,
     permissionKey:JSON.stringify([requestProjectionScope.permissionKey,canEditGeneral,canEditQuantity,canEditSizePrice,canDelete,canViewAllRequests,isOwnerAccount]),
-    periodKey:JSON.stringify([requestWorkingDate,requestFilterDate,requestFilterSalesEmpId])};
+    periodKey:JSON.stringify([requestWorkingDate,requestFilterDate,requestFilterDateTouched,requestFilterSalesEmpId])};
   // Cache only completed immutable source projections. A pending warehouse
   // check, draft or form never enters this shared, four-scope bounded cache.
   const requestTableEntry=requestProjectionReady?getReadOnlyModuleProjectionEntry('requestTableRows',
@@ -1251,7 +1256,7 @@ export function createOrderRequestView(runtime) {
   // Match the existing low-power list policy. Resolve once, so keyboard/viewport
   // changes cannot shift rows while editing. Business totals use ALL rows.
   const [requestTablePageSize]=useState(()=>getDefaultListPageSize()===15?15:50);
-  const requestDisplayScope = JSON.stringify([requestFilterDate, requestFilterSalesEmpId, requestSearchKeyword]);
+  const requestDisplayScope = JSON.stringify([requestFilterDate, requestFilterDateTouched, requestFilterSalesEmpId, requestSearchKeyword]);
   const changeRequestSearch = (value) => {
     setRequestSearch(value);
     setRequestDisplayPage({ scope: '', offset: 0 });
@@ -1306,9 +1311,12 @@ export function createOrderRequestView(runtime) {
     return (sourceRows = editableCurrentDayRows, includeDispatched = false) => {
       const useDefaultCache = sourceRows === editableCurrentDayRows && !includeDispatched;
       if (useDefaultCache && cached) return cached;
+      const shareRows = sourceRows === editableCurrentDayRows
+        ? sourceRows.filter(row => matchesCompanyOrderRequestDate(row, requestFilterDate, true))
+        : sourceRows;
       const shareableMergedRequestSheetRows = (() => {
     const grouped = new Map();
-    sourceRows
+    shareRows
       .filter((row) => includeDispatched || !isOrderRequestRowFullyDispatchedForShare(row))
       .forEach((row, index) => {
         const normalizedRow = {
@@ -1376,7 +1384,7 @@ export function createOrderRequestView(runtime) {
       if (useDefaultCache) cached = data;
       return data;
     };
-  }, [editableCurrentDayRows]);
+  }, [editableCurrentDayRows, requestFilterDate]);
   const getOrderRequestSheetAssetKey = useCallback((shareData = getOrderRequestShareData(), scopeLabel = '', date = requestFilterDate || getTodayString()) => {
     const { groupedShareableMergedRequestSheetRows } = shareData;
     if (groupedShareableMergedRequestSheetRows.length === 0) return '';

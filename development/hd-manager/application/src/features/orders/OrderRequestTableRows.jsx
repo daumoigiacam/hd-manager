@@ -73,6 +73,9 @@ export default React.memo(function OrderRequestTableRows({ mutationsReady = true
                                 ) : row.requestPlacedAtTimeLabel && <span>Đặt lúc {row.requestPlacedAtTimeLabel}</span>}
                               </div>
                             )}
+                            {row.isCustomerPortalRequest && row.itemIndex === 0 && row.requestedDeliveryDate && (
+                              <div className="hd-request-row-note">Giao {formatDateLabel(row.requestedDeliveryDate)}</div>
+                            )}
                             {row.isCustomerPortalRequest && row.itemIndex === 0 && row.customerPortalApprovalLabel && (
                               <div className="flex flex-wrap items-center justify-center gap-1.5">
                                 {row.customerPortalApprovalState === 'pending' && row.canApproveCustomerPortal && (
@@ -165,7 +168,7 @@ export default React.memo(function OrderRequestTableRows({ mutationsReady = true
                           className="min-h-9 w-full rounded-xl px-1 text-center font-black text-emerald-700 transition hover:bg-emerald-50 disabled:cursor-default disabled:hover:bg-transparent"
                           title={canEditSizePrice || canDelete ? 'Bấm để sửa ô đơn giá' : undefined}
                         >
-                          {row.unitPrice ? formatCurrency(row.unitPrice) : '--'}
+                          {row.pricingAwaitingConfirmation ? 'Chờ xác nhận giá' : row.unitPrice ? formatCurrency(row.unitPrice) : '--'}
                         </button>
                       </td>
                     </tr>

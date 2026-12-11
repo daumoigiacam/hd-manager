@@ -33,6 +33,21 @@ export const isCustomerOrderCancelledByCustomer = (order = {}) => (
   order.source === 'customer_portal' && order.status === 'cancelled' && Boolean(order.customerCancelledAt)
 );
 
+export const matchesCompanyOrderRequestDate = (order, deliveryDate, dateWasSelected) => {
+  if (!deliveryDate || order.requestDateKey === deliveryDate) return true;
+  if (dateWasSelected || order.source !== 'customer_portal') return false;
+  if (isCustomerOrderAwaitingCompany(order)) return true;
+  const submittedAt = new Date(order.customerSubmittedAt || order.createdAt || '');
+  if (!Number.isFinite(submittedAt.getTime())) return false;
+  const day = [submittedAt.getMonth() + 1, submittedAt.getDate()].map(value => String(value).padStart(2, '0'));
+  return [submittedAt.getFullYear(), ...day].join('-') === deliveryDate;
+};
+
+export const isCustomerOrderUnitAwaitingPrice = (line = {}) => (
+  ['MISSING_BILLING_QUANTITY', 'ACTUAL_UNIT_NOT_ALLOWED'].includes(line.billingSnapshotError)
+  && line.actualQuantity > 0 && Boolean(line.orderUnit && line.basePriceUnit)
+);
+
 const customerOrderEditFields = [
   'date', 'requestedDeliveryDate', 'note', 'items', 'primaryItem', 'customerBranches',
   'hasMultipleBranches', 'branchId', 'branchName', 'branchAddress', 'customerBranchId',

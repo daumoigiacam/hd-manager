@@ -191,8 +191,8 @@
 .cp-points-totals > div { background: rgb(var(--hd-page-rgb)); }
 .cp-start { justify-self: start; }
 .cp-cart-line { display: grid; gap: 7px; border-bottom: 1px solid var(--cp-line); padding-block: 6px 10px; }
-.cp-cart-line-main { display: grid; grid-template-columns: minmax(0,1fr) minmax(85px,105px) 62px 28px; align-items: center; gap: 6px; }
-.cp-cart-line-main select { min-width: 0; }
+.cp-cart-line-main { display: grid; grid-template-columns: minmax(0,1fr) minmax(80px,102px) 80px 25px; align-items: center; gap: 6px; }
+.cp-cart-line-main select { min-width: 0; min-height: 40px; font-size: 13px; }
 .cp-stepper { display: grid; grid-template-columns: 29px minmax(0,1fr) 29px; align-items: center; border-radius: 11px; background: rgb(var(--hd-page-rgb)); }
 .cp-stepper input { width: 100%; text-align: center; appearance: textfield; background: transparent; font-size: 15px; font-weight: 750; }
 .cp-stepper input::-webkit-inner-spin-button,.cp-stepper input::-webkit-outer-spin-button { appearance: none; margin: 0; }
@@ -203,7 +203,6 @@
 .cp-receipt-signature { display: block; max-width: 100%; width: 210px; justify-self: end; }
 .cp-order-tools .cp-chips { flex: 1; }
 .cp-order-tools .cp-chips button { white-space: nowrap; }
-.cp-cart-line-main { grid-template-columns: minmax(0,1fr) minmax(80px,102px) 58px 25px; }
 .cp-cart-line-main .cp-stepper input { border: 0; padding: 0; background: transparent; }
 
 body [data-hd-instant-shell="customer"] .cp-header {

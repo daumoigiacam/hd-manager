@@ -1,7 +1,7 @@
 import { HDUI } from '../../design-system/HDPrimitives.jsx';
 import {createMessageSendController} from '../../services/messageSendController.js';
 import { orderRevision } from '../../utils/customerProductAutoSync.js';
-import { isCustomerOrderAwaitingCompany, isCustomerOrderCancelledByCustomer } from '../../utils/customerOrderLifecycle.js';
+import { isCustomerOrderAwaitingCompany, isCustomerOrderCancelledByCustomer, isCustomerOrderUnitAwaitingPrice } from '../../utils/customerOrderLifecycle.js';
 import { useState, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { filterCustomerVisibleProducts, isCustomerVisibleProduct } from "../../utils/customerProductVisibility.js";
 import { buildVietQrBankAppDeeplink, isVietQrBankAppSupported, launchBankPaymentAndCopyReference, resolveVietQrBankAppId } from "../../utils/bankAppDeeplink.js";
@@ -10,7 +10,7 @@ import { buildCustomerInboxConversations, getCustomerInboxItemTimestamp, getUnre
 import { getCustomerPortalLineConversion, getCustomerPortalOrderLines as mapCustomerPortalOrderLines, getCustomerPortalOrderSelection, getCustomerPortalOrderTotal as getMappedCustomerPortalOrderTotal, resolveCustomerPortalOrderSelection } from "../../utils/customerPortalOrderDetail.js";
 import { useCallback } from "react";
 import { buildCustomerProductBillingSnapshot, isSameBillingUnit, resolveCustomerProductActualUnit, resolveTransactionBillingSnapshot } from "../../services/customerProductBilling.js";
-import { normalizeProductPricingUnit } from "../../services/productPricingUnits.js";
+import { getProductPricingUnits, normalizeProductPricingUnit, PRODUCT_PRICING_UNIT_OPTIONS } from "../../services/productPricingUnits.js";
 import { buildPricingEngineSnapshot } from "../../services/pricingEngineService.js";
 import { getEnabledLoyaltyEligibilityConditions } from "../../utils/customerLoyaltyEligibility.js";
 import { Bell, CalendarDays, Check, FileText, MapPin, Settings, WalletCards, X, AlertCircle, ChevronLeft, UserCircle, CheckCircle, TrendingUp, ChevronDown, ChevronUp, CreditCard, ShoppingCart, Search, Star, Package, Wallet, Banknote, Target, Receipt, Percent, Send, Gift, MessageCircle, Megaphone } from "lucide-react";
@@ -92,6 +92,7 @@ export function createCustomerPortalView(runtime) {
   const [productFilter, setProductFilter] = useState('all');
   const [reviewingCart, setReviewingCart] = useState(false);
   const [orderFilter, setOrderFilter] = useState('all');
+  const [orderListKind, setOrderListKind] = useState('order');
   const [orderPeriod, setOrderPeriod] = useState('all');
   const [orderSearch, setOrderSearch] = useState('');
   const [showOrderSearch, setShowOrderSearch] = useState(false);
@@ -503,7 +504,7 @@ export function createCustomerPortalView(runtime) {
       ? savedSnapshot.actualUnit
       : orderUnit;
     if (preserveSavedSnapshot && shouldUseSavedSnapshot) return savedSnapshot;
-    return buildCustomerProductBillingSnapshot({
+    const snapshot = buildCustomerProductBillingSnapshot({
       configuration: billingConfiguration,
       product,
       productId: product?.id || item.productId || '',
@@ -521,6 +522,7 @@ export function createCustomerPortalView(runtime) {
       conversionFactor: item.conversionFactor ?? item.unitConversionFactor ?? (shouldUseSavedSnapshot ? savedSnapshot.conversionFactor : 0),
       unitConversions: item.unitConversions ?? item.conversions ?? billingConfiguration.unitConversions ?? '',
     });
+    return isCustomerOrderUnitAwaitingPrice(snapshot) ? { ...snapshot, pricingPendingActual: true } : snapshot;
   };
   const availableProducts = useMemo(() => {
     const fixedIds = selectedBranchId
@@ -769,9 +771,12 @@ export function createCustomerPortalView(runtime) {
     item.amount ?? item.pricingAmount ?? item.lineTotal ?? item.total ?? 0
   ), 0), [cart]);
   const cartHasUnresolvedPricing = useMemo(
-    () => cart.some(item => item.billingSnapshotValid === false || item.pricingPendingActual),
+    () => cart.some(item => (item.billingSnapshotValid === false || item.pricingPendingActual)
+      && !isCustomerOrderUnitAwaitingPrice(item)),
     [cart]
   );
+  const cartAwaitsPrice = cart.some(isCustomerOrderUnitAwaitingPrice);
+  const cartTotalLabel = cartAwaitsPrice ? 'Chờ xác nhận giá' : `${formatCurrency(cartTotal)} đ`;
   const cartItemCount = useMemo(() => cart.reduce((sum, item) => sum + Math.max(1, Math.floor(parseFloat(item.quantity) || 0)), 0), [cart]);
   const debtLimit = parseLooseMoneyValue(customerProfile?.debtLimit || customerProfile?.debtLimitAmount || customerProfile?.creditLimit || 0);
   const noDebtAllowed = customerProfile?.debtPolicy === 'no_debt' || customerProfile?.debtLimitMode === 'no_debt' || customerProfile?.allowDebt === false || debtLimit <= 0;
@@ -2074,7 +2079,7 @@ export function createCustomerPortalView(runtime) {
     if(!hasFreshFinancialAccess()){setSubmitMessage('Đang đối chiếu công nợ. Bạn vẫn có thể chọn sản phẩm và chuẩn bị đơn.');return;}
     if (!customerProfile?.id || cart.length === 0 || isSubmittingOrder || isOrderingLocked) return;
     if (cartHasUnresolvedPricing) {
-      setSubmitMessage('Chưa thể gửi đơn vì có sản phẩm chưa có quy đổi hợp lệ sang đơn vị tính giá.');
+      setSubmitMessage('Vui lòng kiểm tra số lượng và giá của sản phẩm trước khi gửi.');
       return;
     }
     setIsSubmittingOrder(true);
@@ -2099,13 +2104,9 @@ export function createCustomerPortalView(runtime) {
             throw new Error(`Sản phẩm ${item.productName || ''} không còn trong danh sách cố định của khách hàng.`);
           }
           const snapshot = buildCustomerPortalBillingSnapshot({ item, product, branchId });
-          if (!snapshot.billingSnapshotValid || snapshot.pricingPendingActual) {
-            const orderUnit = snapshot.orderUnit || item.orderUnit || item.quantityUnit || 'đơn vị đặt';
-            const billingUnit = snapshot.basePriceUnit || snapshot.billingUnit || snapshot.pricingUnit || 'đơn vị tính giá';
-            const reason = ['MISSING_BILLING_QUANTITY', 'ACTUAL_UNIT_NOT_ALLOWED'].includes(snapshot.billingSnapshotError)
-              ? `Chưa có quy đổi hợp lệ từ ${orderUnit} sang ${billingUnit}`
-              : 'Cấu hình tính tiền chưa hợp lệ';
-            throw new Error(`${reason} cho ${product.name || item.productName || 'sản phẩm'}.`);
+          if ((!snapshot.billingSnapshotValid || snapshot.pricingPendingActual)
+              && !isCustomerOrderUnitAwaitingPrice(snapshot)) {
+            throw new Error(`Chưa thể tính tiền cho ${product.name || item.productName || 'sản phẩm'}.`);
           }
           return {
             ...item,
@@ -2176,7 +2177,8 @@ export function createCustomerPortalView(runtime) {
         basePriceUnit: primaryItem.basePriceUnit || primaryItem.billingUnit || primaryItem.pricingUnit || '',
         conversionFactor: primaryItem.conversionFactor || 0,
         unitPrice: primaryItem.unitPrice,
-        totalAmount: normalizedItems.reduce((sum, item) => sum + parseLooseMoneyValue(item.amount), 0),
+        totalAmount: normalizedItems.some(isCustomerOrderUnitAwaitingPrice) ? 0
+          : normalizedItems.reduce((sum, item) => sum + parseLooseMoneyValue(item.amount), 0),
         createdByRole: 'customer',
         createdByCustomerId: customerProfile.id,
         customerOrderRootId: customerOrderRootId || undefined,
@@ -2194,12 +2196,13 @@ export function createCustomerPortalView(runtime) {
       }
       setCart([]);
       setOrderNote('');
+      setDeliveryDate(getTodayString());
       setEditingOrderRequestId('');
       setSubmitMessage(editingOrderRequestId
         ? 'Đã cập nhật đơn đặt hàng. Công ty sẽ chỉ thấy bản mới nhất.'
-        : 'Đã gửi đơn đặt hàng. Đơn đã vào danh sách của nhân viên phụ trách.');
+        : 'Đã gửi đơn đặt hàng. Công ty có thể xem đơn trong mục Đơn đặt.');
       setReviewingCart(false);
-      setActiveTab('orders');
+      openPortalOrderList('request');
     } catch (error) {
       setSubmitMessage(getFriendlyFirebaseErrorMessage(error, 'Chưa gửi được đơn đặt hàng.'));
     } finally {
@@ -2381,8 +2384,23 @@ export function createCustomerPortalView(runtime) {
       value={viewMoney('debt', ledger.currentDebt || 0)} onClick={() => setActiveTab('debt')} />
   </div>;
   const goPortal = tab => {
-    if (tab === 'order') { setReviewingCart(false); setProductFilter('all'); setSearchTerm(''); }
+    if (tab === 'order') {
+      setReviewingCart(false);
+      setProductFilter('all');
+      setSearchTerm('');
+      setSubmitMessage('');
+    }
+    if (tab === 'orders') { openPortalOrderList('order'); return; }
     setActiveTab(tab);
+    document.querySelector('.customer-portal-main')?.scrollTo(0, 0);
+  };
+  const openPortalOrderList = kind => {
+    setOrderListKind(kind);
+    setOrderFilter('all');
+    setOrderPeriod('all');
+    setOrderSearch('');
+    setShowOrderSearch(false);
+    setActiveTab('orders');
     document.querySelector('.customer-portal-main')?.scrollTo(0, 0);
   };
   const openTrackingOrder = row => {
@@ -2558,8 +2576,8 @@ export function createCustomerPortalView(runtime) {
   const renderOrder = () => (
     <>
       <PortalTitle title={reviewingCart ? 'Xem lại đơn' : 'Đặt hàng'}
-        subtitle={reviewingCart ? undefined : 'Chọn số con hoặc số kg theo sản phẩm'}
         onBack={reviewingCart ? () => setReviewingCart(false) : undefined}>
+        {!reviewingCart && <button type="button" className="cp-secondary" onClick={() => openPortalOrderList('request')}>Đơn đặt</button>}
         {!reviewingCart && cart.length > 0 && <button type="button" aria-label="Mở giỏ hàng" className="cp-icon-button" onClick={() => setReviewingCart(true)}><ShoppingCart size={20} /><small>{cartItemCount}</small></button>}
       </PortalTitle>
       {!reviewingCart && <>
@@ -2577,7 +2595,7 @@ export function createCustomerPortalView(runtime) {
           {!availableProducts.some(matchesProductFilter) && <p className="cp-empty">Không có sản phẩm phù hợp.</p>}
         </div>
         {cart.length > 0 && <button type="button" className="cp-primary cp-cart-summary" onClick={() => setReviewingCart(true)}>
-          <span>Xem lại đơn · {cart.length} mặt hàng</span><strong>{formatCurrency(cartTotal)} đ</strong>
+          <span>Xem lại đơn · {cart.length} mặt hàng</span><strong>{cartTotalLabel}</strong>
         </button>}
       </>}
       {reviewingCart && <div className="customer-portal-cart cp-stack cp-legacy">
@@ -2602,11 +2620,13 @@ export function createCustomerPortalView(runtime) {
                 product: cartProduct,
                 pricingUnit: item.basePriceUnit || item.billingUnit || item.pricingUnit || cartConfiguration.billingUnit,
                 currentUnit: selectedOrderUnit,
-                catalogUnits: cartConfiguration.orderUnits,
+                catalogUnits: [
+                  ...(Array.isArray(cartConfiguration.orderUnits) ? cartConfiguration.orderUnits : getProductPricingUnits(cartConfiguration.orderUnits, '')),
+                  ...PRODUCT_PRICING_UNIT_OPTIONS,
+                ],
                 fallback: cartConfiguration.defaultOrderUnit || resolveCustomerProductActualUnit(cartConfiguration, cartProduct),
               });
-              const isMissingUnitConversion = ['MISSING_BILLING_QUANTITY', 'ACTUAL_UNIT_NOT_ALLOWED']
-                .includes(item.billingSnapshotError);
+              const isMissingUnitConversion = isCustomerOrderUnitAwaitingPrice(item);
               return (
               <div key={lineId} className="cp-cart-line">
                 <div className="cp-cart-line-main">
@@ -2637,7 +2657,7 @@ export function createCustomerPortalView(runtime) {
                 {(item.billingSnapshotValid === false || item.pricingPendingActual) && (
                   <p className="mt-2 rounded-xl bg-amber-50 px-2 py-1.5 text-[11px] font-semibold text-amber-700">
                     {isMissingUnitConversion
-                      ? `Chưa có quy đổi từ ${selectedOrderUnit || 'đơn vị đặt'} sang ${item.basePriceUnit || item.billingUnit || item.pricingUnit || 'đơn vị tính giá'}; chưa thể gửi đơn.`
+                      ? 'Công ty sẽ xác nhận giá cho số lượng và đơn vị bạn chọn.'
                       : `Chưa thể tính tiền cho ${item.shortName || item.productName || 'sản phẩm'}; hãy kiểm tra giá và đơn vị tính giá.`}
                   </p>
                 )}
@@ -2680,7 +2700,7 @@ export function createCustomerPortalView(runtime) {
             <label className="cp-stack">Dặn thêm
               <input value={orderNote} onChange={event => setOrderNote(event.target.value)} placeholder="VD: giao trước 6 giờ sáng" className="cp-field" />
             </label>
-            <div className="cp-between"><strong>Tạm tính</strong><strong>{portalMoney(cartTotal)}</strong></div>
+            <div className="cp-between"><strong>Tạm tính</strong><strong>{cartTotalLabel}</strong></div>
             <button type="button" disabled={!financialReady || isSubmittingOrder || isOrderingLocked || cartHasUnresolvedPricing}
               onClick={submitOrderRequest} className="cp-primary cp-wide">
               {isSubmittingOrder ? 'Đang gửi…' : (editingOrderRequestId ? 'Cập nhật đơn' : 'Gửi đơn đặt')}
@@ -2706,18 +2726,14 @@ export function createCustomerPortalView(runtime) {
   );
 
   const renderOrders = () => {
-    const invoiceRows = customerOrders.filter(item => !item.isArchived).map(item => ({ ...item, type: 'order' }));
-    const invoicedRequestIds = new Set(invoiceRows.flatMap(item => [
-      item.sourceCustomerRequestId, item.sourceOrderRequestId, item.customerOrderRootId, item.orderRequestId,
-    ]).filter(Boolean));
-    const pendingRows = customerRequests.filter(item => ![item.id, item.customerOrderRootId].some(id => invoicedRequestIds.has(id)))
-      .map(item => ({ ...item, type: 'request' }));
+    const isRequestList = orderListKind === 'request';
+    const listTitle = isRequestList ? 'Đơn đặt' : 'Đơn hàng';
+    const source = isRequestList ? customerRequests : customerOrders;
     const needle = normalizeLookupText(orderSearch);
-    const rows = [...invoiceRows, ...pendingRows].filter(item => {
+    const rows = source.filter(item => !item.isArchived).map(item => ({ ...item, type: orderListKind })).filter(item => {
       if (orderPeriod !== 'all' && !matchesPeriod(item, orderPeriod)) return false;
-      if (orderFilter === 'unpaid' && (item.type !== 'order' || !unpaidPaymentOrderIdSet.has(String(item.id)))) return false;
-      if (orderFilter === 'pending' && (item.type !== 'request' || isCustomerPortalTrackingDelivered(item)
-        || isCustomerOrderCancelledByCustomer(item))) return false;
+      if (!isRequestList && orderFilter === 'unpaid' && !unpaidPaymentOrderIdSet.has(String(item.id))) return false;
+      if (isRequestList && orderFilter === 'pending' && !isCustomerOrderAwaitingCompany(item)) return false;
       return !needle || normalizeLookupText([
         getCustomerPortalDisplayOrderCode(item),
         ...getCustomerPortalOrderLines(item).map(line => line.productName)
@@ -2730,38 +2746,43 @@ export function createCustomerPortalView(runtime) {
       groups.get(month).push(item);
     }
     return <>
-      <PortalTitle title="Đơn hàng">
+      <PortalTitle title={listTitle}>
         <button type="button" className="cp-icon-button" onClick={() => setShowOrderSearch(value => !value)} aria-label="Tìm đơn"><Search size={18} /></button>
-        <button type="button" className="cp-secondary" onClick={() => setShowStatement(true)}><FileText size={15} /> Sao kê</button>
+        {!isRequestList && <button type="button" className="cp-secondary" onClick={() => setShowStatement(true)}><FileText size={15} /> Sao kê</button>}
       </PortalTitle>
+      <PortalChips label="Loại danh sách" options={[[ 'request','Đơn đặt' ],[ 'order','Đơn hàng' ]]}
+        value={orderListKind} onChange={openPortalOrderList} />
       {showOrderSearch && <label className="cp-search"><Search size={17} /><input data-hd-search-input="true" aria-label="Tìm theo mã hoặc sản phẩm"
         placeholder="Mã đơn, tên sản phẩm…" value={orderSearch} onChange={event => setOrderSearch(event.target.value)} /></label>}
       <div className="cp-order-tools">
-        <select className="cp-order-period" aria-label="Thời gian đơn hàng" value={orderPeriod} onChange={event => setOrderPeriod(event.target.value)}>
+        <select className="cp-order-period" aria-label={`Thời gian ${listTitle.toLowerCase()}`} value={orderPeriod} onChange={event => setOrderPeriod(event.target.value)}>
           <option value="all">Mọi lúc</option>
           {periodOptions.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
         </select>
-        <PortalChips label="Trạng thái đơn" options={[[ 'all','Tất cả' ],[ 'pending','Đang xử lý' ],[ 'unpaid','Chưa thu' ]]}
+        <PortalChips label="Trạng thái đơn" options={isRequestList ? [[ 'all','Tất cả' ],[ 'pending','Chờ công ty duyệt' ]]
+          : [[ 'all','Tất cả' ],[ 'unpaid','Chưa thu' ]]}
           value={orderFilter} onChange={setOrderFilter} />
       </div>
-      {unpaidCustomerOrdersForPayment.length > 0 && debtRow()}
+      {!isRequestList && unpaidCustomerOrdersForPayment.length > 0 && debtRow()}
       {Array.from(groups).map(([month, items]) => <section key={month} className="cp-month-list">
         <div className="cp-between cp-subheading"><h2 className="cp-section-title">{month ? 'Tháng ' + month.slice(5) + '/' + month.slice(0, 4) : 'Chưa rõ ngày'}</h2>
-          <small className="cp-form-note">{items.length} đơn · {portalMoney(items.reduce((sum, item) => sum + (isCustomerOrderCancelledByCustomer(item) ? 0 : getCustomerPortalOrderTotal(item)), 0))}</small>
+          <small className="cp-form-note">{items.length} đơn{!isRequestList && ` · ${portalMoney(items.reduce((sum, item) => sum + getCustomerPortalOrderTotal(item), 0))}`}</small>
         </div>
         <div className="cp-card cp-rows">
           {items.map(item => {
             const tracking = customerOrderTrackingRows.find(row => item.type === 'request' ? row.sourceRequestId === item.id : row.invoiceIds.includes(item.id));
             const unpaid = item.type === 'order' && unpaidPaymentOrderIdSet.has(String(item.id));
+            const lines = getCustomerPortalOrderLines(item);
+            const awaitsPrice = isRequestList && lines.some(line => line.pricingPendingActual);
             return <PortalRow key={item.type + ':' + item.id} icon={unpaid ? Receipt : Check} tone={unpaid ? 'orange' : 'green'}
               title={getCustomerPortalDisplayOrderCode(item)} note={[getCustomerPortalTrackingDateKey(item) && formatDateLabel(getCustomerPortalTrackingDateKey(item)),
-                getCustomerPortalOrderLines(item).map(line => line.productName).join(', ')].filter(Boolean).join(' · ')}
-              value={<><strong>{portalMoney(getCustomerPortalOrderTotal(item))}</strong><small>{tracking?.statusLabel || (unpaid ? 'Chưa thu' : statusLabel(item.status || item.reviewStatus))}</small></>}
+                lines.map(line => line.productName).join(', ')].filter(Boolean).join(' · ')}
+              value={<><strong>{awaitsPrice ? 'Chờ xác nhận giá' : portalMoney(getCustomerPortalOrderTotal(item))}</strong><small>{tracking?.statusLabel || (unpaid ? 'Chưa thu' : statusLabel(item.status || item.reviewStatus))}</small></>}
               onClick={() => openCustomerOrderDetail(item)} />;
           })}
         </div>
       </section>)}
-      {!rows.length && <p className="cp-empty">Chưa có đơn hàng phù hợp.</p>}
+      {!rows.length && <p className="cp-empty">Chưa có {listTitle.toLowerCase()} phù hợp.</p>}
     </>;
   };
 
@@ -2793,6 +2814,8 @@ export function createCustomerPortalView(runtime) {
     const item = selectedCustomerOrderItem;
     const lines = getCustomerPortalOrderLines(item);
     const total = getCustomerPortalOrderTotal(item);
+    const awaitsPrice = item.type === 'request' && lines.some(line => line.pricingPendingActual);
+    const backLabel = item.type === 'request' ? 'Quay lại đơn đặt' : 'Quay lại đơn hàng';
     const orderCode = getCustomerPortalDisplayOrderCode(item);
     const customerName = item.customerName || item.customerNameSnapshot || customerProfile?.name || 'Khách hàng';
     const customerPhone = item.customerPhone || item.phone || customerProfile?.phone || '';
@@ -2812,10 +2835,10 @@ export function createCustomerPortalView(runtime) {
                 type="button"
                 onClick={closeCustomerOrderDetail}
                 className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-2xl bg-slate-100 px-3 text-sm font-extrabold text-slate-700 transition hover:bg-slate-200"
-                aria-label="Quay lại danh sách đơn hàng"
+                aria-label={backLabel}
               >
                 <ChevronLeft size={20} />
-                <span className="hidden sm:inline">Quay lại đơn hàng</span>
+                <span className="hidden sm:inline">{backLabel}</span>
               </button>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-[11px] font-black uppercase tracking-[0.18em] text-emerald-700">{item.type === 'request' ? 'Chi tiết đơn đặt' : 'Chi tiết hóa đơn'}</p>
@@ -2874,7 +2897,7 @@ export function createCustomerPortalView(runtime) {
                           {line.size && <p className="mt-1 text-xs font-semibold text-slate-500">Size/thuộc tính: {line.size}</p>}
                           {formatCustomerConversionLabel(line) && <p className="mt-1 text-xs font-semibold text-emerald-700">{formatCustomerConversionLabel(line)}</p>}
                         </div>
-                        <p className="shrink-0 text-right text-sm font-black text-slate-950">{formatCurrency(line.lineTotal)} đ</p>
+                        <p className="shrink-0 text-right text-sm font-black text-slate-950">{line.pricingPendingActual ? 'Chờ xác nhận giá' : portalMoney(line.lineTotal)}</p>
                       </div>
                       <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
                         <div className="rounded-2xl bg-white/90 p-3">
@@ -2887,7 +2910,7 @@ export function createCustomerPortalView(runtime) {
                         </div>
                         <div className="col-span-2 rounded-2xl bg-white/90 p-3 sm:col-span-1">
                           <p className="text-[10px] font-black uppercase tracking-wide text-slate-400">Thành tiền</p>
-                          <p className="mt-1 text-sm font-black text-slate-950">{formatCurrency(line.lineTotal)} đ</p>
+                          <p className="mt-1 text-sm font-black text-slate-950">{line.pricingPendingActual ? 'Chờ xác nhận giá' : portalMoney(line.lineTotal)}</p>
                         </div>
                       </div>
                     </article>
@@ -2915,7 +2938,7 @@ export function createCustomerPortalView(runtime) {
                   <p className="text-sm font-bold text-white/70">Tổng tiền</p>
                   <p className="mt-1 text-xs font-semibold text-white/60">{item.type === 'request' ? 'Theo đơn đặt hàng' : 'Theo hóa đơn đã lưu'}</p>
                 </div>
-                <p className="shrink-0 text-right text-xl font-black sm:text-2xl">{formatCurrency(total)} đ</p>
+                <p className="shrink-0 text-right text-xl font-black sm:text-2xl">{awaitsPrice ? 'Chờ xác nhận giá' : portalMoney(total)}</p>
               </section>
             </div>
           </main>
