@@ -24,6 +24,7 @@ const { PayOS } = require('@payos/node');
 const crypto = require('crypto');
 const { createIdentityCenter } = require('./identityCenter');
 const { createServiceBilling } = require('./serviceBilling');
+const { ENROLLMENT, createPlatformAdminEmail } = require('./platformAdminEmail');
 const {getStartupRuntimeOptions}=require('./startupRuntime');
 const {createAuthRequestTiming}=require('./authRequestTiming');
 const {createIdentityRuntimeWarmup}=require('./identityRuntimeWarmup');
@@ -1039,7 +1040,17 @@ const runIdentityRequest = (operation,{observeTiming=false,warmup}={}) => async 
   }
 };
 
-const getServiceBilling = (appId = normalizeAppId()) => createServiceBilling({ db, admin, identityCenter, appId });
+const platformAdminEmail = createPlatformAdminEmail({db, auth:admin.auth()});
+exports.platformAdminEmailInvite = onDocumentWritten({document:ENROLLMENT,region:'asia-southeast1'}, async event => {
+  if (event.data?.after.data()?.status === 'requested' && event.data.before.data()?.status !== 'requested') {
+    await platformAdminEmail.deliver();
+  }
+});
+exports.platformAdminEmailAuth = functions.https.onRequest((req,res) => {
+  res.set('Cache-Control','no-store');
+  return runIdentityRequest(request => platformAdminEmail.operation(request.body,request.headers.origin,request.ip))(req,res);
+});
+const getServiceBilling = (appId = normalizeAppId()) => createServiceBilling({ db, admin, identityCenter, appId, verifyPlatformAdmin:platformAdminEmail.verifyAdmin });
 exports.accountServiceBilling = functions.https.onRequest(runIdentityRequest(async req => {
   const result = await getServiceBilling().handle(req.headers.authorization || '', req.body);
   return { success: true, ...result };

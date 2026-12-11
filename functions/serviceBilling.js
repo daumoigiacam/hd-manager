@@ -19,7 +19,7 @@ const person = doc => {
 };
 const planDoc = doc => own(doc.data(), doc.id);
 
-function createServiceBilling({ db, identityCenter, admin, appId, now = () => new Date() }) {
+function createServiceBilling({ db, identityCenter, admin, appId, verifyPlatformAdmin, now = () => new Date() }) {
   const app = db.collection('artifacts').doc(requireId(appId));
   const business = name => app.collection('public').doc('data').collection(name);
   const plans = app.collection('servicePlans');
@@ -51,6 +51,7 @@ function createServiceBilling({ db, identityCenter, admin, appId, now = () => ne
   }
 
   function allowAdmin(actor) {
+    if (actor.platformEmail === true) return;
     if (actor.decoded.platformAdmin !== true || actor.identity.platformAdmin !== true || actor.identity.accountType !== 'employee') throw error(403, 'Chỉ quản trị nền tảng có quyền mở mục này.');
   }
 
@@ -180,7 +181,7 @@ function createServiceBilling({ db, identityCenter, admin, appId, now = () => ne
   async function adminMutation(actor, action, id, body) {
     const companyRef = companies.doc(id), accountRef = accounts.doc(id);
     if (['reset-owner', 'logout-all'].includes(action)) {
-      if (id === actor.identity.companyId) throw error(403, 'Không thu hồi phiên của công ty quản trị đang đăng nhập.');
+      if (id === actor.identity?.companyId) throw error(403, 'Không thu hồi phiên của công ty quản trị đang đăng nhập.');
       const company = await readCompany(id);
       const owner = action === 'reset-owner' ? await getOwner(company, id) : null;
       if (action === 'reset-owner' && (!owner || owner.id === actor.identityId || owner.data().platformAdmin === true)) {
@@ -203,7 +204,7 @@ function createServiceBilling({ db, identityCenter, admin, appId, now = () => ne
       const company = companySnap.data(), account = accountSnap.data() || {};
       if (action === 'lock' || action === 'unlock' || action === 'archive') {
         const locking = action !== 'unlock';
-        if (id === actor.identity.companyId) throw error(403, 'Không khóa hoặc lưu trữ công ty quản trị đang đăng nhập.');
+        if (id === actor.identity?.companyId) throw error(403, 'Không khóa hoặc lưu trữ công ty quản trị đang đăng nhập.');
         if (action === 'archive' && String(body.confirmation || '').trim() !== company.name) throw error(400, 'Tên xác nhận không khớp.');
         const patch = { serviceAccountLocked: locking, serviceLockedAt: locking ? now().toISOString() : null,
           serviceAdminArchived: action === 'archive' || company.serviceAdminArchived === true && locking };
@@ -318,7 +319,10 @@ function createServiceBilling({ db, identityCenter, admin, appId, now = () => ne
   }
 
   async function handle(authorization, body = {}) {
-    const actor = await actorFor(authorization), action = body.action;
+    const actor = body.scope === 'admin' && body.platformEmail === true && verifyPlatformAdmin
+      ? await verifyPlatformAdmin(authorization)
+      : await actorFor(authorization);
+    const action = body.action;
     if (body.scope === 'billing') return tenant(actor, action, body);
     if (body.scope !== 'admin') throw error(400, 'Phạm vi không hợp lệ.');
     allowAdmin(actor);

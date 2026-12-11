@@ -158,6 +158,9 @@ jobs:
           NODE_OPTIONS: --import=${{ github.workspace }}/scripts/register-canonical-source.mjs
         run: node --test --test-concurrency=1 --test-timeout=90000 tests/share-delivery.browser.mjs
 
+      - name: Verify email activation and platform admin Passkey
+        run: node tests/visual/platform-email-auth.integration.mjs
+
       - name: Run functional test suite
         env:
           NODE_OPTIONS: --import=${{ github.workspace }}/scripts/register-canonical-source.mjs

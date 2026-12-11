@@ -44,6 +44,10 @@ import {trustedOfflineEnabled,webOfflineRecoveryAvailable,webOfflineRecoveryRequ
 import {installWebOfflineShell} from './services/webOfflineShell.js';
 import WebOfflineNotice from './layout/WebOfflineNotice.jsx';
 const OfflineRecovery=React.lazy(()=>import('./layout/OfflineRecovery.jsx'));
+const PlatformEmailEntry=React.lazy(()=>import('./features/identity/PlatformEmailEntry.jsx'));
+const platformEmailRoute=location.pathname==='/'&&new URLSearchParams(location.search).get('quan-tri')==='1';
+const platformSetupToken=platformEmailRoute?location.hash.slice(1):'';
+if(platformSetupToken)window.history.replaceState(null,'',location.pathname+location.search);
 
 startupMark('react.entry');
 
@@ -618,7 +622,7 @@ const disposeDetachedEditors=import.meta.env.VITE_DETACHED_EDITOR_CLEANUP==='fal
 if(import.meta.hot)import.meta.hot.dispose(disposeDetachedEditors);
 installReleaseFreshnessMonitor({
   buildId: import.meta.env.VITE_HD_BUILD_ID,
-  enabled: import.meta.env.PROD && !Capacitor.isNativePlatform?.() && !trustedOfflineEnabled
+  enabled: import.meta.env.PROD && !Capacitor.isNativePlatform?.() && !trustedOfflineEnabled && !platformEmailRoute
 });
 if(webOfflineRecoveryAvailable&&navigator.serviceWorker?.controller?.scriptURL===new URL('/offline-shell-sw.js',location.origin).href){
   void navigator.serviceWorker.getRegistration().then(registration=>registration?.update()).catch(()=>{});
@@ -634,7 +638,7 @@ ReactDOM.createRoot(document.getElementById('root')).render(
     <AppErrorBoundary>
       {trustedOfflineEnabled&&!webOfflineRecoveryRequested&&!Capacitor.isNativePlatform?.()&&<WebOfflineNotice/>}
       <React.Profiler id="HDManagerRoot" onRender={recordReactRender}>
-        {webOfflineRecoveryRequested?<React.Suspense fallback={<main className="p-4" role="status">Đang mở hàng chờ đồng bộ…</main>}><OfflineRecovery/></React.Suspense>:<App/>}
+        {platformEmailRoute?<React.Suspense fallback={<main className="p-4" role="status">Đang mở trang quản trị…</main>}><PlatformEmailEntry setupToken={platformSetupToken}/></React.Suspense>:webOfflineRecoveryRequested?<React.Suspense fallback={<main className="p-4" role="status">Đang mở hàng chờ đồng bộ…</main>}><OfflineRecovery/></React.Suspense>:<App/>}
       </React.Profiler>
     </AppErrorBoundary>
   </HDThemeProvider>

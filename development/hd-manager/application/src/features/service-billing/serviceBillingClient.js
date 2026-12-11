@@ -1,6 +1,6 @@
 import { getFirebaseFunctionsOrigin } from '../../config/firebase-endpoints.js';
 
-export function createServiceBillingRequest(getToken) {
+export function createServiceBillingRequest(getToken, {platformEmail=false}={}) {
   return async function request(scope, action, fields = {}, signal) {
     const token = await getToken?.();
     if (!token) throw new Error('Vui lòng đăng nhập để sử dụng Gói cước.');
@@ -9,7 +9,7 @@ export function createServiceBillingRequest(getToken) {
       method: 'POST',
       cache: 'no-store',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
-      body: JSON.stringify({ scope, action, ...fields }),
+      body: JSON.stringify({ scope, action, ...fields, ...(platformEmail?{platformEmail:true}:{}) }),
       signal,
     });
     const data = await response.json().catch(() => null);
