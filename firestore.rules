@@ -1902,6 +1902,7 @@ service cloud.firestore {
 
       allow update: if isCustomerOrderCollection(collectionId)
         && hasBusinessSession() && isCustomerIdentity() && companyServiceAllowsAccess(appId)
+        && !isServerManagedCustomerPaymentCollection(collectionId)
         && customerOwnsInboxDocument(resource.data)
         && customerOwnsInboxDocument(request.resource.data)
         && canCustomerChangeOrder(resource.data, request.resource.data);
