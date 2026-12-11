@@ -935,13 +935,120 @@ service cloud.firestore {
       ];
     }
 
+    function isCustomerOrderCollection(collectionId) {
+      return collectionId in ['orderRequests', 'order_requests'];
+    }
+
+    function customerOrderAwaitingCompany(data) {
+      return data.get('source', '') == 'customer_portal'
+        && data.get('createdByRole', '') == 'customer'
+        && data.get('status', '') == 'pending'
+        && data.get('reviewStatus', 'pending') == 'pending'
+        && data.get('employeeApprovalStatus', 'pending') == 'pending'
+        && data.get('isArchived', false) != true
+        && data.get('approvedAt', '') == ''
+        && data.get('rejectedAt', '') == ''
+        && data.get('customerCancelledAt', '') == ''
+        && data.get('customerConfirmedReceived', false) != true;
+    }
+
+    function canCustomerCreateOrder(appId, docId, data) {
+      let assignee = customerMessagingAssignmentForCompany(appId, data.customerId);
+      let legacySubmission = data.get('source', '') == 'customer_portal'
+        && data.get('createdByRole', '') == 'customer'
+        && data.get('isArchived', false) == false
+        && data.get('status', '') == 'accepted'
+        && data.get('reviewStatus', '') == 'accepted'
+        && data.get('employeeApprovalStatus', '') == 'accepted'
+        && data.get('customerApprovalStatus', '') == 'accepted'
+        && data.get('needsEmployeeApproval', true) == false
+        && data.get('customerConfirmedReceived', false) == false
+        && data.get('approvedAt', '') == '' && data.get('customerCancelledAt', '') == '';
+      return data.id == docId && data.customerId == request.auth.token.customerId
+        && data.createdByCustomerId == data.customerId
+        && ((customerOrderAwaitingCompany(data) && data.needsEmployeeApproval == true) || legacySubmission)
+        && assignee != null && data.salesEmpId == assignee
+        && data.empId == assignee
+        && data.assignedSalesEmpId == assignee && data.responsibleEmployeeId == assignee;
+    }
+
+    function customerOrderNoticeMatches(appId, docId, notice) {
+      let path = /databases/$(database)/documents/artifacts/$(appId)/public/data/orderRequests/$(notice.orderRequestId);
+      let order = getAfter(path).data;
+      return !exists(path) && order != null
+        && order.companyId == notice.companyId
+        && order.customerId == notice.customerId
+        && order.customerName == notice.customerName
+        && customerOrderAwaitingCompany(order)
+        && order.salesEmpId == notice.targetEmpId
+        && order.createdAt == notice.createdAt
+        && docId == 'notif_order_request_' + notice.orderRequestId;
+    }
+
+    function canCustomerCreateOrderNotice(appId, docId, notice) {
+      return customerOwnsInboxDocument(notice)
+        && notice.keys().hasOnly(['id', 'companyId', 'type', 'title', 'message', 'customerId',
+          'customerName', 'orderRequestId', 'targetEmpId', 'status', 'tab', 'createdAt', 'isArchived'])
+        && notice.id == docId && notice.type == 'customer_order_request_submitted'
+        && notice.title == 'Khách vừa đặt hàng' && notice.message == 'Mở Đơn đặt để xem chi tiết.'
+        && notice.status == 'unread' && notice.tab == 'order_requests' && notice.isArchived == false
+        && hasNonEmptyStringField(notice, 'targetEmpId') && hasNonEmptyStringField(notice, 'orderRequestId')
+        && customerOrderNoticeMatches(appId, docId, notice);
+    }
+
+    function customerPendingOrderEdit(oldData, newData, fields) {
+      return fields.hasOnly(['date', 'requestedDeliveryDate', 'note', 'items', 'primaryItem', 'customerBranches',
+          'hasMultipleBranches', 'branchId', 'branchName', 'branchAddress', 'customerBranchId', 'customerBranchName',
+          'productId', 'productName', 'quantity', 'unit', 'orderUnit', 'basePriceUnit', 'conversionFactor',
+          'unitPrice', 'totalAmount', 'customerOrderVersion', 'customerEditedAt', 'updatedAt'])
+        && newData.customerOrderVersion == oldData.get('customerOrderVersion', 1) + 1
+        && newData.customerEditedAt == newData.updatedAt
+        && newData.items is list && newData.items.size() > 0;
+    }
+
+    function customerPendingOrderCancellation(newData, fields) {
+      return fields.hasOnly(['status', 'reviewStatus', 'reviewStatusLabel', 'customerApprovalStatus',
+          'employeeApprovalStatus', 'needsEmployeeApproval', 'customerCancelledAt', 'customerCancelledById', 'updatedAt'])
+        && newData.status == 'cancelled' && newData.reviewStatus == 'cancelled'
+        && newData.customerApprovalStatus == 'cancelled' && newData.employeeApprovalStatus == 'cancelled'
+        && newData.reviewStatusLabel == 'Đã hủy' && newData.needsEmployeeApproval == false
+        && newData.customerCancelledById == request.auth.token.customerId
+        && hasNonEmptyStringField(newData, 'customerCancelledAt') && newData.customerCancelledAt == newData.updatedAt;
+    }
+
+    function customerOrderReceipt(oldData, newData, fields) {
+      return !customerOrderAwaitingCompany(oldData)
+        && !(oldData.get('status', '') in ['cancelled', 'canceled', 'rejected'])
+        && oldData.get('customerConfirmedReceived', false) != true
+        && fields.hasOnly(['status', 'orderStatus', 'deliveryStatus', 'trackingStatus', 'customerStatus',
+          'customerConfirmedReceived', 'customerReceivedAt', 'customerReceivedConfirmedAt', 'customerReceiptSignerName',
+          'customerReceiptSignature', 'deliveredAt', 'completedAt', 'updatedAt', 'updatedByEmpId'])
+        && (!fields.hasAny(['updatedByEmpId']) || newData.updatedByEmpId == 'customer_portal')
+        && newData.status == 'completed' && newData.customerConfirmedReceived == true
+        && newData.orderStatus == 'delivered' && newData.deliveryStatus == 'delivered'
+        && newData.trackingStatus == 'delivered' && newData.customerStatus == 'received'
+        && hasNonEmptyStringField(newData, 'customerReceiptSignerName')
+        && hasNonEmptyStringField(newData, 'customerReceiptSignature') && newData.customerReceiptSignature.size() <= 100000;
+    }
+
+    function canCustomerChangeOrder(oldData, newData) {
+      let fields = newData.diff(oldData).affectedKeys();
+      return oldData.customerId == request.auth.token.customerId
+        && newData.customerId == oldData.customerId
+        && ((customerOrderAwaitingCompany(oldData)
+            && (customerPendingOrderEdit(oldData, newData, fields) || customerPendingOrderCancellation(newData, fields)))
+          || customerOrderReceipt(oldData, newData, fields));
+    }
+
     function canCustomerCreateDocument(appId, collectionId, docId, data) {
       return (collectionId == 'messages' && canCustomerCreateMessage(appId, data))
+        || (collectionId == 'notifications' && canCustomerCreateOrderNotice(appId, docId, data))
         || (
           collectionId != 'messages'
           && collectionId != 'notifications'
           && isCustomerWritableCollection(collectionId)
           && customerOwnsDocument(collectionId, docId, data)
+          && (!isCustomerOrderCollection(collectionId) || canCustomerCreateOrder(appId, docId, data))
         );
     }
 
@@ -984,7 +1091,7 @@ service cloud.firestore {
     }
 
     function canCustomerDeleteDocument(collectionId, docId, data) {
-      return collectionId in ['customer_cart', 'orderRequests', 'order_requests']
+      return collectionId == 'customer_cart'
         && customerOwnsDocument(collectionId, docId, data);
     }
 
@@ -1793,7 +1900,14 @@ service cloud.firestore {
           || (!isProtectedPayrollCollection(collectionId) && !isImmutablePayrollAudit(collectionId, request.resource.data))
         )));
 
+      allow update: if isCustomerOrderCollection(collectionId)
+        && hasBusinessSession() && isCustomerIdentity() && companyServiceAllowsAccess(appId)
+        && customerOwnsInboxDocument(resource.data)
+        && customerOwnsInboxDocument(request.resource.data)
+        && canCustomerChangeOrder(resource.data, request.resource.data);
+
       allow update: if collectionId != 'employees'
+        && (!isCustomerOrderCollection(collectionId) || !isCustomerIdentity())
         && hasBusinessSession() && companyServiceAllowsAccess(appId)
         && resource != null
         && (collectionId != 'orders' || validOrderCreationMarker(docId,resource.data,request.resource.data,false))
@@ -1831,6 +1945,7 @@ service cloud.firestore {
             isEmployeeIdentity()
             && collectionId != 'customer_accounts'
             && (collectionId != 'messages' || canEmployeeUpdateMessage(appId, resource.data, request.resource.data))
+            && (!isCustomerOrderCollection(collectionId) || resource.data.get('customerCancelledAt', '') == '')
           )
           || canCustomerUpdateDocument(collectionId, docId, resource.data, request.resource.data)
         )

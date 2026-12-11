@@ -36,14 +36,16 @@ test('customer company payload excludes backend secrets', () => {
   });
 });
 
-test('customer product payload excludes cost and sanitizes nested variants', () => {
+test('customer product payload keeps company scope, excludes cost and sanitizes nested variants', () => {
   const payload = sanitizeProductForCustomer({
     name: 'Product A',
+    companyId: 'company-a',
     sellingPrice: 70_000,
     costPrice: 50_000,
     supplierCost: 45_000,
     variants: [{ id: 'large', name: 'Large', price: 75_000, costPrice: 55_000 }]
   }, 'product-a');
+  assert.equal(payload.companyId, 'company-a');
   assert.equal(payload.costPrice, undefined);
   assert.equal(payload.supplierCost, undefined);
   assert.equal(payload.variants[0].costPrice, undefined);

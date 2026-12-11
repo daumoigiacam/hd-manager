@@ -26,17 +26,19 @@ test('new sales orders wait for Firestore confirmation before returning success'
   assert.match(section, /throw error;/);
 });
 
-test('employee order request saves can return immediately while Firestore confirmation continues in the background', () => {
-  const section = getSection('const handleAddOrderRequest = async', 'const handleEditOrderRequest');
+test('customer submission confirms the order and assigned notification in one transaction', () => {
+  const section = getSection('const handleAddOrderRequest = async', 'const commitPendingCustomerOrder =');
 
-  assert.match(section, /const handleAddOrderRequest = async \(empId, requestData = \{\}, saveOptions = \{\}\)/);
-  assert.match(section, /if \(saveOptions\?\.backgroundSync\)/);
-  assert.match(section, /void \(async \(\) => \{/);
-  assert.match(section, /return id;/);
-  assert.match(section, /const writeResult = await persistOrderRequest\(\);/);
-  assert.match(section, /await requireSharedWriteConfirmation\(writeResult, 'orderRequests', id\)/);
-  assert.match(section, /saveOptions\.onPersisted\?\.\(\{ id, request: newRequestDocument, queued: Boolean\(writeResult\?\.queued\) \}\)/);
-  assert.match(section, /saveOptions\.onSettled\?\.\(\{ id, persisted, confirmed, error: writeError \}\)/);
+  assert.match(section, /await saveOrderRequestWithDefaults\(id, newRequestDocument, null, customer, saveOptions\)/);
+  const transactionStart = section.indexOf('await runTransaction(db, async transaction =>');
+  const transactionEnd = section.indexOf("scheduleCollectionRefresh('orderRequests')", transactionStart);
+  assert.ok(transactionStart >= 0 && transactionEnd > transactionStart);
+  const transaction = section.slice(transactionStart, transactionEnd);
+  assert.match(transaction, /transaction\.set\(orderRef,/);
+  assert.match(transaction, /if \(salesEmpId\)/);
+  assert.match(transaction, /transaction\.set\(noticeRef,/);
+  assert.match(transaction, /targetEmpId: salesEmpId/);
+  assert.match(section.slice(transactionEnd), /return id;/);
 });
 
 test('editing an order request supports an immediate optimistic return with background sync', () => {

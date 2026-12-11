@@ -40,6 +40,7 @@ const COMPANY_PUBLIC_FIELDS = [
 ];
 
 const PRODUCT_PUBLIC_FIELDS = [
+  'companyId',
   'name',
   'shortName',
   'code',
@@ -157,8 +158,11 @@ const CUSTOMER_PROFILE_PUBLIC_FIELDS = [
   'debtLimitMode',
   'debtPolicy',
   'empId',
+  'assignedEmployeeId',
   'salesEmpId',
   'managerEmpId',
+  'employeeId',
+  'responsibleEmployeeId',
   'managerName',
   'managerPhone',
   'salesName',

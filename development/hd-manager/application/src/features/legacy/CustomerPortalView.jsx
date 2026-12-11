@@ -1,5 +1,7 @@
 import { HDUI } from '../../design-system/HDPrimitives.jsx';
 import {createMessageSendController} from '../../services/messageSendController.js';
+import { orderRevision } from '../../utils/customerProductAutoSync.js';
+import { isCustomerOrderAwaitingCompany, isCustomerOrderCancelledByCustomer } from '../../utils/customerOrderLifecycle.js';
 import { useState, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { filterCustomerVisibleProducts, isCustomerVisibleProduct } from "../../utils/customerProductVisibility.js";
 import { buildVietQrBankAppDeeplink, isVietQrBankAppSupported, launchBankPaymentAndCopyReference, resolveVietQrBankAppId } from "../../utils/bankAppDeeplink.js";
@@ -47,6 +49,7 @@ export function createCustomerPortalView(runtime) {
   pricingRules = [],
   onAddOrderRequest,
   onEditOrderRequest,
+  onCancelOrderRequest,
   onEditCustomer,
   onAddMessage,
   onMarkCustomerInboxItemsRead,
@@ -102,6 +105,8 @@ export function createCustomerPortalView(runtime) {
   const [confirmReceiptRow, setConfirmReceiptRow] = useState(null);
   const confirmReceiptBusyRef = useRef(false);
   const [submitMessage, setSubmitMessage] = useState('');
+  const editingOrderRevision = useRef(null);
+  const cancellingOrder = useRef(false);
   const [profileDraft, setProfileDraft] = useState(null);
   const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [isGettingProfileGps, setIsGettingProfileGps] = useState(false);
@@ -1995,13 +2000,8 @@ export function createCustomerPortalView(runtime) {
     );
   };
 
-  const canCustomerEditRequest = (request = {}) => {
-    const status = `${request.status || request.reviewStatus || ''}`.toLowerCase();
-    return !['confirmed', 'preparing', 'shipping', 'completed', 'converted', 'cancelled', 'canceled'].includes(status);
-  };
-
   const startEditCustomerRequest = (request = {}) => {
-    if (!request?.id || !canCustomerEditRequest(request)) return;
+    if (!request?.id || !isCustomerOrderAwaitingCompany(request)) return;
     const requestItems = (Array.isArray(request.items) && request.items.length > 0)
       ? request.items
       : (request.primaryItem ? [request.primaryItem] : []);
@@ -2047,10 +2047,27 @@ export function createCustomerPortalView(runtime) {
     setCart(nextCart.filter(item => item.productName));
     setDeliveryDate(request.requestedDeliveryDate || request.date || getTodayString());
     setOrderNote(request.note || '');
+    editingOrderRevision.current = orderRevision(request);
     setEditingOrderRequestId(request.id);
     setSubmitMessage(`Đang sửa đơn ${request.code || request.orderCode || request.id}. Bấm cập nhật để lưu bản mới nhất.`);
     setReviewingCart(true);
     setActiveTab('order');
+  };
+
+  const cancelCustomerRequest = async (request) => {
+    if (cancellingOrder.current || !isCustomerOrderAwaitingCompany(request) || !onCancelOrderRequest) return;
+    if (!window.confirm('Hủy đơn đặt này? Công ty sẽ thấy đơn đã được hủy khỏi danh sách chờ xử lý.')) return;
+    cancellingOrder.current = true;
+    try {
+      await onCancelOrderRequest(request.id, orderRevision(request));
+      closeCustomerOrderDetail();
+      setSubmitMessage('Đã hủy đơn đặt.');
+    } catch (error) {
+      setSubmitMessage(getFriendlyFirebaseErrorMessage(error, 'Chưa hủy được đơn đặt.'));
+      closeCustomerOrderDetail();
+    } finally {
+      cancellingOrder.current = false;
+    }
   };
 
   const submitOrderRequest = async () => {
@@ -2137,12 +2154,6 @@ export function createCustomerPortalView(runtime) {
         date: deliveryDate || getTodayString(),
         requestedDeliveryDate: deliveryDate || getTodayString(),
         note: orderNote,
-        status: 'accepted',
-        reviewStatus: 'accepted',
-        reviewStatusLabel: 'Đã nhận',
-        customerApprovalStatus: 'accepted',
-        employeeApprovalStatus: 'accepted',
-        needsEmployeeApproval: false,
         salesEmpId: responsibleEmployeeId,
         assignedSalesEmpId: responsibleEmployeeId,
         responsibleEmployeeId,
@@ -2175,7 +2186,9 @@ export function createCustomerPortalView(runtime) {
         customerEditedAt: editingOrderRequest ? customerSubmittedAt : ''
       };
       if (editingOrderRequestId && onEditOrderRequest) {
-        await onEditOrderRequest(editingOrderRequestId, requestPayload, 'customer_portal');
+        await onEditOrderRequest(editingOrderRequestId, requestPayload, 'customer_portal', {
+          expectedRevision: editingOrderRevision.current,
+        });
       } else {
         await onAddOrderRequest('customer_portal', requestPayload);
       }
@@ -2703,7 +2716,8 @@ export function createCustomerPortalView(runtime) {
     const rows = [...invoiceRows, ...pendingRows].filter(item => {
       if (orderPeriod !== 'all' && !matchesPeriod(item, orderPeriod)) return false;
       if (orderFilter === 'unpaid' && (item.type !== 'order' || !unpaidPaymentOrderIdSet.has(String(item.id)))) return false;
-      if (orderFilter === 'pending' && (item.type !== 'request' || isCustomerPortalTrackingDelivered(item))) return false;
+      if (orderFilter === 'pending' && (item.type !== 'request' || isCustomerPortalTrackingDelivered(item)
+        || isCustomerOrderCancelledByCustomer(item))) return false;
       return !needle || normalizeLookupText([
         getCustomerPortalDisplayOrderCode(item),
         ...getCustomerPortalOrderLines(item).map(line => line.productName)
@@ -2733,7 +2747,7 @@ export function createCustomerPortalView(runtime) {
       {unpaidCustomerOrdersForPayment.length > 0 && debtRow()}
       {Array.from(groups).map(([month, items]) => <section key={month} className="cp-month-list">
         <div className="cp-between cp-subheading"><h2 className="cp-section-title">{month ? 'Tháng ' + month.slice(5) + '/' + month.slice(0, 4) : 'Chưa rõ ngày'}</h2>
-          <small className="cp-form-note">{items.length} đơn · {portalMoney(items.reduce((sum, item) => sum + getCustomerPortalOrderTotal(item), 0))}</small>
+          <small className="cp-form-note">{items.length} đơn · {portalMoney(items.reduce((sum, item) => sum + (isCustomerOrderCancelledByCustomer(item) ? 0 : getCustomerPortalOrderTotal(item)), 0))}</small>
         </div>
         <div className="cp-card cp-rows">
           {items.map(item => {
@@ -2784,7 +2798,7 @@ export function createCustomerPortalView(runtime) {
     const customerPhone = item.customerPhone || item.phone || customerProfile?.phone || '';
     const tracking = customerOrderTrackingRows.find(row => item.type === 'request' ? row.sourceRequestId === item.id : row.invoiceIds.includes(item.id));
     const orderStatus = tracking?.statusLabel || statusLabel(item.status || item.reviewStatus);
-    const canEdit = item.type === 'request' && canCustomerEditRequest(item) && !tracking?.stageIndex && !tracking?.stopped;
+    const canChange = item.type === 'request' && isCustomerOrderAwaitingCompany(item) && !tracking?.stageIndex && !tracking?.stopped;
     const received = tracking?.confirmed || getReceiptConfirmation(item) || item.customerConfirmedReceived;
     const statusHistory = [item.statusHistory, item.orderStatusHistory, item.statusTimeline, item.timeline]
       .find(value => Array.isArray(value)) || [];
@@ -2826,7 +2840,8 @@ export function createCustomerPortalView(runtime) {
                 onConfirm={() => setConfirmReceiptRow(tracking)} onDriver={tracking.driverPhone && 'tel:' + tracking.driverPhone} />}
               <div className="cp-card cp-rows">
                 {received && <PortalRow icon={FileText} title="Phiếu giao nhận" onClick={() => setShowDeliveryReceipt(true)} />}
-                {canEdit && <PortalRow icon={ShoppingCart} title="Sửa đơn đặt" onClick={() => { closeCustomerOrderDetail(); startEditCustomerRequest(item); }} />}
+                {canChange && onEditOrderRequest && <PortalRow icon={ShoppingCart} title="Sửa đơn đặt" onClick={() => { closeCustomerOrderDetail(); startEditCustomerRequest(item); }} />}
+                {canChange && onCancelOrderRequest && <PortalRow icon={X} tone="red" title="Hủy đơn đặt" onClick={() => cancelCustomerRequest(item)} />}
                 <PortalRow icon={MessageCircle} title="Góp ý · phản ánh" onClick={() => { setSubmitMessage(''); setShowFeedback(true); }} />
               </div>
               <section className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">

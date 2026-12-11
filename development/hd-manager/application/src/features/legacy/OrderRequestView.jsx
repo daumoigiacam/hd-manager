@@ -1494,7 +1494,7 @@ export function createOrderRequestView(runtime) {
 
     try {
       setRequestStatus('');
-      await onEditOrderRequest(request.id, approvalPatch, employee?.id || 'admin');
+      await onEditOrderRequest(request.id, approvalPatch, employee?.id || 'admin', { expectedOrder: request });
     } catch (error) {
       setRequestStatus(`Cập nhật trạng thái duyệt bị lỗi: ${getFriendlyFirebaseErrorMessage(error, 'Vui lòng thử lại.')}`);
     }

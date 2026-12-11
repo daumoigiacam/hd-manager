@@ -435,6 +435,7 @@ import {
 } from './utils/orderRequestShare.js';
 import { getOrderRequestAttributeOptions, expandOrderRequestAttributes } from './utils/orderRequestAttributes.js';
 import { commitOrderRequestWithDefaults, configScopeFingerprint, orderRevision, payloadFingerprint, syncError } from './utils/customerProductAutoSync.js';
+import { customerOrderPendingStatus, customerOrderCancelledStatus, isCustomerOrderAwaitingCompany, isCustomerOrderCancelledByCustomer, pickCustomerOrderEdits } from './utils/customerOrderLifecycle.js';
 import { getContextualFabActionIds, getFixedFooterNavIds } from './utils/footerNavigation.js';
 import SectionSelector from './design-system/SectionSelector.jsx';
 import TemplateSheet from './design-system/TemplateSheet.jsx';
@@ -13752,7 +13753,10 @@ function ApplicationView({offlineWorkspace,initialWorkspaceTab,initialWorkspaceI
   const products = useMemo(() => rawProducts.filter(p => p.companyId === myCompanyId && !p.isArchived), [rawProducts, myCompanyId]);
   const orders = useMemo(() => rawOrders.filter(o => o.companyId === myCompanyId && !o.isArchived), [rawOrders, myCompanyId]);
   const allCompanyOrders = useMemo(() => rawOrders.filter(order => order.companyId === myCompanyId), [rawOrders, myCompanyId]);
-  const orderRequests = useMemo(() => rawOrderRequests.filter(request => request.companyId === myCompanyId && !request.isArchived), [rawOrderRequests, myCompanyId]);
+  const orderRequests = useMemo(() => rawOrderRequests.filter(request => (
+    request.companyId === myCompanyId && !request.isArchived
+    && (isCustomerSession || !isCustomerOrderCancelledByCustomer(request))
+  )), [rawOrderRequests, myCompanyId, isCustomerSession]);
 
   useEffect(() => {
     if (orderCreateInFlightRef.current.size === 0) return;
@@ -18917,12 +18921,14 @@ function ApplicationView({offlineWorkspace,initialWorkspaceTab,initialWorkspaceI
       || '';
     const isCustomerCreatedRequest = requestData.createdByRole === 'customer' || empId === 'customer_portal';
     const actorEmpId = isCustomerCreatedRequest ? '' : (empId || requestData.createdByEmpId || '');
-    const salesEmpId = requestData.salesEmpId
-      || requestData.assignedSalesEmpId
-      || requestData.responsibleEmployeeId
-      || customerSalesEmpId
-      || actorEmpId
-      || '';
+    const salesEmpId = isCustomerCreatedRequest
+      ? getCustomerMessagingEmployeeId(customer)
+      : requestData.salesEmpId
+        || requestData.assignedSalesEmpId
+        || requestData.responsibleEmployeeId
+        || customerSalesEmpId
+        || actorEmpId
+        || '';
     const duplicateSignature = buildOrderRequestDuplicateSignature({
       ...requestData,
       date: requestData.date || getTodayString()
@@ -18942,15 +18948,10 @@ function ApplicationView({offlineWorkspace,initialWorkspaceTab,initialWorkspaceI
       || requestData.sourceCustomerRequestId
       || (isCustomerCreatedRequest ? id : '');
     const customerApprovalDefaults = isCustomerCreatedRequest ? {
-      status: requestData.status || 'accepted',
-      reviewStatus: requestData.reviewStatus || 'accepted',
-      reviewStatusLabel: requestData.reviewStatusLabel || 'Đã nhận',
-      customerApprovalStatus: requestData.customerApprovalStatus || 'accepted',
-      employeeApprovalStatus: requestData.employeeApprovalStatus || 'accepted',
-      needsEmployeeApproval: requestData.needsEmployeeApproval ?? false,
+      ...customerOrderPendingStatus,
       customerSubmittedAt: requestData.customerSubmittedAt || createdAt,
-      assignedSalesEmpId: requestData.assignedSalesEmpId || salesEmpId,
-      responsibleEmployeeId: requestData.responsibleEmployeeId || salesEmpId
+      assignedSalesEmpId: salesEmpId,
+      responsibleEmployeeId: salesEmpId
     } : {};
     const newRequestDocument = {
       ...requestData,
@@ -18968,146 +18969,101 @@ function ApplicationView({offlineWorkspace,initialWorkspaceTab,initialWorkspaceI
       createdAt
     };
 
-    const notifyAssignedSalesEmployee = () => {
-      if (!isCustomerCreatedRequest || !salesEmpId) return;
-      const notificationId = `notif_order_request_${id}`;
-      const requestItems = Array.isArray(newRequestDocument.items) && newRequestDocument.items.length > 0
-        ? newRequestDocument.items
-        : (newRequestDocument.primaryItem ? [newRequestDocument.primaryItem] : []);
-      const customerName = customer?.name || newRequestDocument.customerName || requestData.customerName || 'Khách hàng';
-      const notificationPayload = {
-        id: notificationId,
-        companyId: myCompanyId,
-        type: 'customer_order_request_submitted',
-        title: 'Khách vừa đặt hàng',
-        message: `${customerName} vừa gửi đơn đặt ${requestItems.length || 1} mặt hàng. Đơn đã tự vào danh sách đơn đặt của NVKD phụ trách.`,
-        customerId: newRequestDocument.customerId || '',
-        customerName,
-        orderRequestId: id,
-        requestId: id,
-        targetEmpId: salesEmpId,
-        targetEmployeeId: salesEmpId,
-        recipientEmpId: salesEmpId,
-        employeeId: salesEmpId,
-        targetEmployeeIds: [salesEmpId],
-        status: 'unread',
-        tab: 'order_requests',
-        actionTab: 'order_requests',
-        tone: 'orange',
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-        isArchived: false
-      };
-      setRawNotifications(prev => {
-        const list = Array.isArray(prev) ? prev : [];
-        return list.some(item => item?.id === notificationId)
-          ? list.map(item => item?.id === notificationId ? { ...item, ...notificationPayload } : item)
-          : [notificationPayload, ...list];
-      });
-      rememberRecentLocalWrite('notifications', notificationId, notificationPayload);
-      saveDataDocument('notifications', notificationId, notificationPayload, { merge: true }, 4500, 'Firebase SDK phản hồi chậm khi gửi thông báo đơn khách đặt.')
-        .catch((error) => {
-          console.warn('Không thể gửi thông báo đơn khách đặt cho NVKD:', error);
-        });
-    };
-
-    const persistOrderRequest = () => saveDataDocument(
-      'orderRequests',
-      id,
-      newRequestDocument,
-      {},
-      4500,
-      'Firebase SDK phản hồi chậm khi lưu đơn đặt hàng.'
-    );
-    const finishOrderRequestSave = async (writeResult) => {
-      await requireSharedWriteConfirmation(writeResult, 'orderRequests', id);
-      notifyAssignedSalesEmployee();
-    };
-    const reportOrderRequestSaveError = (error) => {
-      if (error?.code === 'firestore/sync-pending') {
-        setRawOrderRequests(prev => (Array.isArray(prev)
-          ? prev.map(request => request?.id === id ? { ...request, __pendingFirebaseSync: true } : request)
-          : prev));
-      } else {
-        applyLocalCollectionDelete('orderRequests', id);
-      }
-      setRealtimeStatus({
-        state: error?.code === 'firestore/sync-pending' ? 'queued' : 'error',
-        collection: 'orderRequests',
-        lastAt: new Date().toISOString(),
-        error: `Lưu đơn đặt hàng bị lỗi: ${getFriendlyFirebaseErrorMessage(error, 'Chưa lưu được đơn đặt hàng.')}`
-      });
-      console.error('Không thể lưu đơn đặt hàng lên Firebase:', error);
-    };
-
-    if (!isCustomerCreatedRequest) {
-      try {
+    try {
+      if (!isCustomerCreatedRequest) {
         const saved = await saveOrderRequestWithDefaults(id, newRequestDocument, null, customer, saveOptions);
         saveOptions.onDefaultsSynced?.(saved.skipped);
         return saved.id;
-      } finally {
-        if (duplicateSignature) orderRequestCreateInFlightRef.current.delete(duplicateSignature);
       }
-    }
 
-    if (saveOptions?.backgroundSync) {
-      let acceptedWrite;
-      try {
-        acceptedWrite = await persistOrderRequest();
-      } catch (error) {
-        reportOrderRequestSaveError(error);
-        if (duplicateSignature) orderRequestCreateInFlightRef.current.delete(duplicateSignature);
-        throw error;
-      }
-      void (async () => {
-        let persisted = false;
-        let confirmed = false;
-        let writeError = null;
-        try {
-          const writeResult = acceptedWrite;
-          persisted = true;
-          try {
-            saveOptions.onPersisted?.({ id, request: newRequestDocument, queued: Boolean(writeResult?.queued) });
-          } catch (callbackError) {
-            console.warn('Không thể cập nhật bộ nhớ đơn đặt hàng sau khi lưu:', callbackError);
-          }
-          await finishOrderRequestSave(writeResult);
-          confirmed = true;
-        } catch (error) {
-          writeError = error;
-          reportOrderRequestSaveError(error);
-        } finally {
-          try {
-            saveOptions.onSettled?.({ id, persisted, confirmed, error: writeError });
-          } catch (callbackError) {
-            console.warn('Không thể hoàn tất theo dõi lưu đơn đặt hàng:', callbackError);
-          }
-          if (duplicateSignature) orderRequestCreateInFlightRef.current.delete(duplicateSignature);
+      const orderRef = doc(db, 'artifacts', appId, 'public', 'data', 'orderRequests', id);
+      await runTransaction(db, async transaction => {
+        const current = await transaction.get(orderRef);
+        if (current.exists()) throw new Error('Đơn đặt hàng này đã được gửi.');
+        transaction.set(orderRef, sanitizeFirestoreWritePayload(newRequestDocument));
+        if (salesEmpId) {
+          const noticeId = 'notif_order_request_' + id;
+          const noticeRef = doc(db, 'artifacts', appId, 'public', 'data', 'notifications', noticeId);
+          transaction.set(noticeRef, {
+            id: noticeId,
+            companyId: myCompanyId,
+            type: 'customer_order_request_submitted',
+            title: 'Khách vừa đặt hàng',
+            message: 'Mở Đơn đặt để xem chi tiết.',
+            customerId: newRequestDocument.customerId,
+            customerName: newRequestDocument.customerName,
+            orderRequestId: id,
+            targetEmpId: salesEmpId,
+            status: 'unread',
+            tab: 'order_requests',
+            createdAt,
+            isArchived: false,
+          });
         }
-      })();
+      });
+      scheduleCollectionRefresh('orderRequests');
       return id;
-    }
-
-    try {
-      const writeResult = await persistOrderRequest();
-      if (writeResult?.queued) {
-        void finishOrderRequestSave(writeResult).catch(reportOrderRequestSaveError);
-      } else {
-        await finishOrderRequestSave(writeResult);
-      }
-      return id;
-    } catch (error) {
-      reportOrderRequestSaveError(error);
-      throw error;
     } finally {
       if (duplicateSignature) orderRequestCreateInFlightRef.current.delete(duplicateSignature);
     }
+  };
+
+  const commitPendingCustomerOrder = async (requestId, expectedRevision, buildPatch) => {
+    const scope = myCompanyId;
+    const ref = doc(db, 'artifacts', appId, 'public', 'data', 'orderRequests', requestId);
+    await runTransaction(db, async transaction => {
+      const snapshot = await transaction.get(ref);
+      const live = snapshot.data();
+      if (!live || live.companyId !== scope
+        || (isCustomerSession && live.customerId !== currentUser.customerId)
+        || !isCustomerOrderAwaitingCompany(live)) {
+        throw new Error('Đơn đã được xử lý hoặc đã hủy. Vui lòng mở lại chi tiết đơn.');
+      }
+      if (orderRevision(live) !== expectedRevision) {
+        throw new Error('Đơn vừa thay đổi. Vui lòng mở lại chi tiết trước khi tiếp tục.');
+      }
+      transaction.update(ref, sanitizeFirestoreWritePayload(buildPatch(live, new Date().toISOString())));
+    });
+    scheduleCollectionRefresh('orderRequests');
+    return true;
+  };
+
+  const handleCancelCustomerOrderRequest = async (requestId, expectedRevision) => {
+    if (!isCustomerSession || !firebaseUser || !requestId) throw new Error('Phiên khách hàng không hợp lệ.');
+    return commitPendingCustomerOrder(requestId, expectedRevision, (live, updatedAt) => ({
+      ...customerOrderCancelledStatus,
+      customerCancelledAt: updatedAt,
+      customerCancelledById: live.customerId,
+      updatedAt,
+    }));
   };
 
   const handleEditOrderRequest = async (requestId, updatedData, empId = '', saveOptions = {}) => {
     if (!firebaseUser || !myCompanyId || !requestId) throw new Error('Phiên làm việc hoặc đơn đặt hàng không hợp lệ.');
     const existingRequest = orderRequests.find(request => request?.id === requestId && request.companyId === myCompanyId);
     if (!existingRequest) throw new Error('Không tìm thấy đơn đặt hàng của công ty này.');
+    if (empId === 'customer_portal') {
+      if (!isCustomerSession) throw new Error('Phiên khách hàng không hợp lệ.');
+      if (updatedData.customerConfirmedReceived === true) {
+        const receipt = { ...updatedData, updatedAt: new Date().toISOString() };
+        const result = await saveDataDocument('orderRequests', requestId, receipt, { merge: true });
+        return requireSharedWriteConfirmation(result, 'orderRequests', requestId);
+      }
+      return commitPendingCustomerOrder(requestId, saveOptions.expectedRevision, (live, updatedAt) => ({
+        ...pickCustomerOrderEdits(updatedData),
+        customerOrderVersion: (Number(live.customerOrderVersion) || 1) + 1,
+        customerEditedAt: updatedAt,
+        updatedAt,
+      }));
+    }
+    if (!isCustomerSession && (updatedData.approvedAt || updatedData.rejectedAt)
+      && (updatedData.status === 'confirmed' || updatedData.status === 'rejected')) {
+      return commitPendingCustomerOrder(requestId, orderRevision(saveOptions.expectedOrder || existingRequest), (_live, updatedAt) => ({
+        ...updatedData,
+        updatedAt,
+        updatedByEmpId: empId,
+      }));
+    }
     const customer = customers.find(c => c.id === (updatedData.customerId || existingRequest.customerId));
     const customerSalesEmpId = customer?.empId
       || customer?.salesEmpId
@@ -22104,6 +22060,7 @@ function ApplicationView({offlineWorkspace,initialWorkspaceTab,initialWorkspaceI
           pricingRules={pricingRules}
           onAddOrderRequest={handleAddOrderRequest}
           onEditOrderRequest={handleEditOrderRequest}
+          onCancelOrderRequest={handleCancelCustomerOrderRequest}
           onEditCustomer={handleEditCustomer}
           onAddMessage={handleAddMessage}
           onMarkCustomerInboxItemsRead={handleMarkCustomerInboxItemsRead}
@@ -44220,7 +44177,7 @@ function WarehouseDispatchView({ onGoBack, sourceReady = true, isVpsMode = false
 
   const todayOrderRequests = useMemo(
     () => (orderRequests || []).filter(request => {
-      if (request.isArchived) return false;
+      if (request.isArchived || isCustomerOrderAwaitingCompany(request) || isCustomerOrderCancelledByCustomer(request)) return false;
       const requestDate = resolveRequestDateKey(request);
       if (requestDate > workingDate) return false;
       if (autoCancelAfterDays <= 0) return true;
