@@ -85,6 +85,9 @@ const bundle=await build({
   define:{'import.meta.env':JSON.stringify({MODE:'production',VITE_FIREBASE_PROJECT_ID:'demo-platform-admin'})},
   bundle:true,jsx:'automatic',write:false,format:'iife',loader:{'.css':'empty'},
   plugins:[{name:'qa-auth-boundary',setup(b){
+    // CI also installs the canonical application's dependencies. Resolve
+    // React and its renderer once, even when that install has its own copy.
+    b.onResolve({filter:/^(react(?:\/jsx(?:-dev)?-runtime)?|react-dom(?:\/client)?)$/},args=>({path:require.resolve(args.path)}));
     b.onResolve({filter:/^(firebase\/(app|auth)|@hd\/firebase-runtime)$/},args=>({path:args.path,namespace:'qa'}));
     b.onResolve({filter:/AccountAdminWorkspace\.jsx$/},()=>({path:'workspace',namespace:'qa'}));
     b.onLoad({filter:/.*/,namespace:'qa'},args=>({loader:'jsx',resolveDir:process.cwd(),contents:stub[args.path]||`import React,{useEffect,useState} from 'react';export default function Workspace({request}){const [text,setText]=useState('');useEffect(()=>{request('admin','list').then(x=>setText(x.label));},[request]);return <h2>{text}</h2>;}`}));
