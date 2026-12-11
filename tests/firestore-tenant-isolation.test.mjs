@@ -269,18 +269,30 @@ try {
   });
 
   await test('customers can create only their own order requests', async () => {
-    await assertSucceeds(setDoc(doc(customerADb, pathFor('orderRequests', 'request-own')), {
-      id: 'request-own',
+    const pendingOrder = (id, customerId) => ({
+      id,
       companyId: companyA,
-      customerId: customerA,
-      items: []
-    }));
-    await assertFails(setDoc(doc(customerADb, pathFor('orderRequests', 'request-other')), {
-      id: 'request-other',
-      companyId: companyA,
-      customerId: customerB,
-      items: []
-    }));
+      customerId,
+      createdByCustomerId: customerId,
+      source: 'customer_portal',
+      createdByRole: 'customer',
+      status: 'pending',
+      reviewStatus: 'pending',
+      customerApprovalStatus: 'pending',
+      employeeApprovalStatus: 'pending',
+      needsEmployeeApproval: true,
+      isArchived: false,
+      empId: '',
+      salesEmpId: '',
+      assignedSalesEmpId: '',
+      responsibleEmployeeId: '',
+      items: [{ productId: 'product-a', quantity: 1, unit: 'Kg', unitPrice: 70_000 }],
+      totalAmount: 70_000
+    });
+    await assertSucceeds(setDoc(doc(customerADb, pathFor('orderRequests', 'request-own')),
+      pendingOrder('request-own', customerA)));
+    await assertFails(setDoc(doc(customerADb, pathFor('orderRequests', 'request-other')),
+      pendingOrder('request-other', customerB)));
   });
 
   console.log(`Firestore tenant isolation rules: ${passed} tests passed.`);
