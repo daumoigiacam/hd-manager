@@ -2,20 +2,24 @@ import assert from 'node:assert/strict';
 import { readApplicationSource } from '../scripts/helpers/application-source.cjs';
 import test from 'node:test';
 import { appFunction } from './helpers/app-source-function.mjs';
+import { matchesCompanyOrderRequestDate } from '../development/hd-manager/application/src/utils/customerOrderLifecycle.js';
 
 const source = readApplicationSource();
 
 test('share-only grouping runs once on demand and rebuilds for replacement source rows', () => {
   let scans = 0;
+  const requestFilterDate = '2026-10-03';
   const fixture = [
-    { rowKey: 'a', customerId: 'c', productId: 'p', quantity: 2, billingQuantity: 1,
+    { rowKey: 'a', requestDateKey: requestFilterDate, customerId: 'c', productId: 'p', quantity: 2, billingQuantity: 1,
       billingUnit: 'Kg', quantityUnit: 'Con', unitPrice: 10, amount: 10 },
-    { rowKey: 'b', customerId: 'c', productId: 'p', quantity: 3, billingQuantity: 2,
+    { rowKey: 'b', requestDateKey: requestFilterDate, customerId: 'c', productId: 'p', quantity: 3, billingQuantity: 2,
       billingUnit: 'Kg', quantityUnit: 'Con', unitPrice: 10, amount: 20 },
-    { rowKey: 'done', customerId: 'c', productId: 'p', quantity: 99, isFullyDispatched: true },
+    { rowKey: 'done', requestDateKey: requestFilterDate, customerId: 'c', productId: 'p', quantity: 99, isFullyDispatched: true },
+    { rowKey: 'tomorrow', requestDateKey: '2026-10-04', customerId: 'c', productId: 'p', quantity: 27 },
   ];
   const create = rows => appFunction('getOrderRequestShareData', {
     editableCurrentDayRows: rows,
+    matchesCompanyOrderRequestDate, requestFilterDate,
     isOrderRequestRowFullyDispatchedForShare: row => { scans++; return !!row.isFullyDispatched; },
     parseLooseQuantityValue: value => Number(value) || 0,
     parseLooseMoneyValue: value => Number(value) || 0,
