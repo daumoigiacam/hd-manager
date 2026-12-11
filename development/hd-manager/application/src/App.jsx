@@ -1,6 +1,6 @@
 import CustomerDirectoryTabs from './features/customers/CustomerDirectoryTabs.jsx';
 import './features/settings/settings-reference.css';
-import './features/service-billing/service-billing.css';
+import AccountAdminHomeAction from './features/service-billing/AccountAdminHomeAction.jsx';
 import { createServiceBillingRequest } from './features/service-billing/serviceBillingClient.js';
 import RolePermissionLayout, { roleActionLabel } from './features/roles/RolePermissionLayout.jsx';
 import { SlidersHorizontal, Upload } from 'lucide-react';
@@ -533,7 +533,7 @@ import {
 // --- FIREBASE CLOUD SETUP ---
 
 import { getFirebaseEmulatorConfig } from './config/firebase-endpoints.js';
-import { setPersistence, signInWithCustomToken, signOut, onAuthStateChanged, onIdTokenChanged } from "firebase/auth";
+import { setPersistence, signInWithCustomToken, signOut, onAuthStateChanged } from "firebase/auth";
 import { collection, doc, getDoc as firebaseGetDoc, getDocFromServer as firebaseGetDocFromServer, getDocs as firebaseGetDocs, getDocsFromServer as firebaseGetDocsFromServer, setDoc as firebaseSetDoc, deleteDoc as firebaseDeleteDoc, runTransaction as firebaseRunTransaction, serverTimestamp, increment, onSnapshot as firebaseOnSnapshot, query as firebaseQuery, queryEqual as firebaseQueryEqual, where as firebaseWhere, orderBy as firebaseOrderBy, limit as firebaseLimit } from "firebase/firestore";
 import {
   getRealtimeDataChangeCount,
@@ -24193,27 +24193,12 @@ function MainAppView({
   );
 
 
-  const [platformAdminUid, setPlatformAdminUid] = useState('');
-  const [accountAdminOpen, setAccountAdminOpen] = useState(false);
-  useEffect(() => {
-    if (!auth || !isFirebaseConfigured) return undefined;
-    let generation = 0;
-    const unsubscribe = onIdTokenChanged(auth, user => {
-      const stamp = ++generation;
-      if (!user || user.isAnonymous) {setPlatformAdminUid('');return;}
-      user.getIdTokenResult().then(result => {
-        if (stamp === generation) setPlatformAdminUid(result.claims.platformAdmin === true ? user.uid : '');
-      }).catch(() => {if(stamp===generation)setPlatformAdminUid('');});
-    });
-    return () => { generation += 1; unsubscribe(); };
-  }, [currentReadOwnerKey]);
-  const canOpenAccountAdmin = Boolean(platformAdminUid && auth?.currentUser?.uid === platformAdminUid);
   const requestServiceBilling = useMemo(() => createServiceBillingRequest(() => auth?.currentUser?.getIdToken()), []);
   const showServiceBillingFrame = activeTab === 'billing' && tabPermissions.billing;
   const serviceNav = {
-    home: () => {setAccountAdminOpen(false);setActiveTab('home');},
-    settings: () => {setAccountAdminOpen(false);setActiveTab('settings');},
-    report: tabPermissions.executive_dashboard ? () => {setAccountAdminOpen(false);onHomeReportRequested?.();setActiveTab('executive_dashboard');} : undefined,
+    home: () => setActiveTab('home'),
+    settings: () => setActiveTab('settings'),
+    report: tabPermissions.executive_dashboard ? () => {onHomeReportRequested?.();setActiveTab('executive_dashboard');} : undefined,
   };
 
   const showRolePermissionFrame = activeTab === 'role_permissions' && canAccess('role_permissions') && (
@@ -24671,9 +24656,7 @@ function MainAppView({
     configuredModules={currentCompany?.homeShortcutIds||[]} onNavigate={id=>{if(tabPermissions[id])setActiveTab(id);}}
     onSearch={(value,id)=>{if(!tabPermissions[id])return;if(id==='customers'){setCustomerSearchKeyword(value);setCustomerSearchOpen(true);}else if(id==='orders'){setOrderSearchKeyword(value);setOrderSearchOpen(true);}else if(id==='products'){setProductSearchKeyword(value);}setActiveTab(id);}}
     onProfile={()=>setActiveTab('profile')} onNotifications={handleOpenNotifications} notificationCount={unreadNotificationCount}
-    accountAdminAction={canOpenAccountAdmin ? <button type="button" className="sc-launch" onClick={()=>setAccountAdminOpen(true)}>
-      <ShieldAlert size={19} aria-hidden="true" />Quản trị tài khoản
-    </button> : null}
+    accountAdminAction={<AccountAdminHomeAction principalId={auth?.currentUser?.uid} companyId={currentUser?.companyId} nav={serviceNav} />}
     tasks={notificationItems.filter(item=>item.requiresAction===true&&tabPermissions[item.tab]).slice(0,3).map(item=>({id:item.id,moduleId:item.tab,label:item.title}))}
     summary={instantSummary} period={instantPeriod} onPeriodChange={setInstantPeriod} freshness={instantSnapshot?('Bản đã lưu · '+instantSnapshot.generatedAt+' · Đang cập nhật ở nền'):''}
     onRequestReport={tabPermissions.executive_dashboard?()=>{onHomeReportRequested?.();setActiveTab('executive_dashboard');}:undefined} offline={!navigator.onLine}/>;
@@ -25236,10 +25219,6 @@ case 'asset_management': return <AssetManagementView readIdentity={currentReadOw
         onUpdateCompanySettings={onUpdateCompanySettings}
       />
       {!useDispatchReferenceHeader && activeTab !== 'debt' && renderHeader()}
-      {canOpenAccountAdmin && accountAdminOpen && <React.Suspense fallback={null}>
-        <AccountAdminView key={currentReadOwnerKey} request={requestServiceBilling} onExit={()=>setAccountAdminOpen(false)} nav={serviceNav} />
-      </React.Suspense>}
-
       <main ref={mainContentRef} data-hd-module={activeTab} className="hd-app-content hd-shell-content flex-1 overflow-y-auto pb-24 px-4 pt-4">
         <ReadWorkerActivityNotice store={readWorkerActivityStore} />
         {!mainLedgerReady && <p hidden={mainLedgerProjection.pending} role={mainLedgerProjection.error ? 'alert' : undefined} aria-busy={mainLedgerProjection.pending} className="px-4 py-2 text-xs text-slate-600">
@@ -48189,7 +48168,6 @@ function SalaryView(props) {
 }
 
 const BillingView = React.lazy(() => import('./features/service-billing/BillingWorkspace.jsx'));
-const AccountAdminView = React.lazy(() => import('./features/service-billing/AccountAdminWorkspace.jsx'));
 
 function DebtManagementViewLegacy({ isAccounting, isDriver, employee, customers, orders, payments, employees, onAddPayment }) {
   const [selectedCustomer, setSelectedCustomer] = useState(null);
