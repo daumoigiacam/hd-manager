@@ -183,7 +183,7 @@
 }
 .personnel-header-id { flex: 1; }
 .personnel-header h3 { font-size: 19px; font-weight: 750; line-height: 1.2; overflow-wrap: anywhere; }
-.personnel-header small { display: block; margin-top: 2px; color: rgb(var(--hd-muted-rgb)); font-size: 12px; line-height: 1.3; }
+.personnel-header small { display: block; margin-top: 2px; color: inherit; font-size: 12px; line-height: 1.3; }
 .personnel-icon, .personnel-avatar {
   display: grid;
   flex: 0 0 auto;

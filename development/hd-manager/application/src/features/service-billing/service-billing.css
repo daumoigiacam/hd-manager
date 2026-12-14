@@ -60,7 +60,7 @@
 .hd-service-workspace .sc-segments button { flex:1; min-height:42px; border-radius:999px; font-weight:750; font-size:13px; color:var(--sc-green); }
 .hd-service-workspace .sc-segments button[aria-pressed="true"] { background:var(--sc-green); color:rgb(var(--hd-surface-rgb)); }
 .sc-banner { position:relative; background:var(--sc-green); color:white; border-radius:26px; padding:20px; box-shadow:0 16px 34px rgb(var(--hd-primary-rgb) / 0.2392); }
-.sc-banner > .sc-badge { float:right; margin-left:8px; min-height:26px; padding-inline:10px; background:rgb(var(--hd-primary-rgb)); font-size:12px; }
+.sc-banner > .sc-badge { float:right; margin-left:8px; min-height:26px; padding-inline:10px; font-size:12px; }
 .sc-banner small { color:rgb(var(--hd-muted-rgb)); font-size:14px; }
 .sc-balance { margin-top:16px; padding-top:14px; border-top:1px solid rgb(var(--hd-surface-rgb) / 0.1412); display:flex; align-items:baseline; justify-content:space-between; gap:8px; }
 .sc-balance b { font-size:22px; font-weight:800; }

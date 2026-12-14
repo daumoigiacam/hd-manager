@@ -208,12 +208,12 @@
   background: var(--dispatch-green);
   color: white;
 }
-.hd-dispatch-history-summary > p { margin: 0; color: rgb(var(--hd-muted-rgb)); font-size: 13px; }
+.hd-dispatch-history-summary > p { margin: 0; color: inherit; font-size: 13px; }
 .hd-dispatch-month-weight { display: block; font-size: 32px; line-height: 1.25; font-weight: 800; overflow-wrap: anywhere; }
 .hd-dispatch-month-weight small { font-size: 17px; font-weight: 700; }
 .hd-dispatch-history-summary dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 13px 0 0; }
 .hd-dispatch-history-summary dl > div { display: grid; gap: 1px; padding: 8px 12px; border-radius: 12px; background: rgb(var(--hd-primary-rgb)); }
-.hd-dispatch-history-summary dt { font-size: 13px; color: rgb(var(--hd-muted-rgb)); }
+.hd-dispatch-history-summary dt { font-size: 13px; color: inherit; }
 .hd-dispatch-history-summary dd { margin: 0; font-size: 19px; font-weight: 700; line-height: 1.2; }
 
 .hd-dispatch-history-day {

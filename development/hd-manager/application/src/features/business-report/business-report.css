@@ -99,7 +99,7 @@
 .business-report-period-tabs::-webkit-scrollbar, .business-report-view-tabs::-webkit-scrollbar { display: none; }
 .business-report-period-tabs button, .business-report-view-tabs button { flex: 1 0 auto; min-height: 38px; padding: 0 10px; border: 1px solid rgb(var(--hd-line-rgb)); border-radius: 10px; background: white; color: rgb(var(--hd-primary-rgb)); font-size: 12px; font-weight: 650; white-space: nowrap; }
 .business-report-period-tabs button[data-active="true"], .business-report-view-tabs button[data-active="true"] { border-color: var(--report-blue); background: var(--report-blue); color: white; box-shadow: 0 3px 8px rgb(var(--hd-ink-rgb) / .16); }
-.business-report-hero { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 7px; width: 100%; min-height: 132px; padding: 20px; overflow: hidden; border: 0; border-radius: 16px; color: rgb(var(--hd-surface-rgb)); text-align: left; background: linear-gradient(115deg, var(--hd-report-revenue-start), var(--hd-report-revenue-end)); }
+.business-report-hero { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 7px; width: 100%; min-height: 132px; padding: 20px; overflow: hidden; border: 0; border-radius: 16px; color: var(--hd-color-on-primary); text-align: left; background: linear-gradient(115deg, var(--hd-report-action), var(--hd-report-revenue-end)); }
 .business-report-hero > span:first-child, .business-report-cost-hero > span:first-child { font-size: 13px; font-weight: 600; opacity: .95; }
 .business-report-hero > strong, .business-report-cost-hero > strong { position: relative; z-index: 1; max-width: 100%; font-size: 27px; line-height: 1.1; font-weight: 750; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .business-report-hero > svg { position: absolute; right: 18px; bottom: 18px; color: rgb(var(--hd-surface-rgb) / .32); }
@@ -113,8 +113,8 @@
 .business-report-kpi__top { display: flex; align-items: center; gap: 7px; min-width: 0; width: 100%; }
 .business-report-kpi__icon { display: grid; place-items: center; flex: 0 0 25px; width: 25px; height: 25px; border-radius: 8px; }
 .business-report-kpi--revenue .business-report-kpi__icon { color: var(--hd-report-action); background: var(--hd-report-action-bg); }
-.business-report-kpi--profit .business-report-kpi__icon { color: var(--hd-report-income); background: var(--hd-report-income-bg); }
-.business-report-kpi--expense .business-report-kpi__icon { color: var(--hd-report-cost-start); background: var(--hd-report-cost-bg); }
+.business-report-kpi--profit .business-report-kpi__icon { color: var(--hd-green-text); background: var(--hd-report-income-bg); }
+.business-report-kpi--expense .business-report-kpi__icon { color: var(--hd-red); background: var(--hd-report-cost-bg); }
 .business-report-kpi--receivables .business-report-kpi__icon { color: var(--hd-report-debt); background: var(--hd-report-debt-bg); }
 .business-report-kpi__label { min-width: 0; color: var(--report-muted); font-size: 11px; font-weight: 650; line-height: 1.2; }
 .business-report-kpi__metric-row { display: flex; align-items: baseline; justify-content: space-between; gap: 5px; width: 100%; min-width: 0; margin-top: auto; padding-bottom: 3px; white-space: nowrap; }
@@ -239,7 +239,7 @@
 .business-report-operating-details { grid-column: 1 / -1; min-width: 0; padding-block: 12px; border-block: 1px solid var(--report-border); }
 .business-report-mini-grid span { color: rgb(var(--hd-muted-rgb)); font-size: 11px; }
 .business-report-mini-grid strong { color: rgb(var(--hd-primary-rgb)); font-size: 17px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
-.business-report-cost-hero { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-height: 125px; padding: 19px; border-radius: 16px; color: rgb(var(--hd-surface-rgb)); background: linear-gradient(115deg, var(--hd-report-cost-start), var(--hd-report-cost-end)); }
+.business-report-cost-hero { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-height: 125px; padding: 19px; border-radius: 16px; color: var(--hd-color-on-primary); background: linear-gradient(115deg, color-mix(in srgb, var(--hd-report-cost-end) 45%, var(--hd-red)), var(--hd-red)); }
 .business-report-cost-hero .business-report-change { color: rgb(var(--hd-surface-rgb)); }
 .business-report-profit-bridge { display: grid; gap: 0; }
 .business-report-profit-bridge > div { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 42px; border-bottom: 1px solid rgb(var(--hd-line-rgb)); }

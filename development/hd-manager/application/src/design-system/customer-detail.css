@@ -96,8 +96,8 @@
   max-width: 100%;
   padding: 2px 8px;
   border-radius: 99px;
-  background: rgb(var(--hd-surface-rgb) / 0.1804);
-  color: rgb(var(--hd-surface-rgb));
+  background: var(--hd-tint);
+  color: var(--hd-muted);
   font: 400 12px/16px var(--hd-profile-font);
   overflow-wrap: anywhere;
 }
@@ -181,7 +181,7 @@
 }
 
 .hd-customer-hero__debt > span {
-  color: rgb(var(--hd-muted-rgb));
+  color: inherit;
   font: 500 12px/16px var(--hd-profile-font);
 }
 

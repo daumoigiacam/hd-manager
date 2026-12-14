@@ -50,6 +50,15 @@ test('mỗi hàng có đúng năm ô và chỉ thêm hàng khi hàng cuối đ�
   assert.equal(ensureWarehouseWeightEntryRows(['12']).length, 5);
   assert.equal(ensureWarehouseWeightEntryRows(['1', '2', '3', '4', '5'], true).length, 10);
   assert.equal(ensureWarehouseWeightEntryRows(['1', '2', '', '4', '5'], true).length, 5);
+  let entries = ensureWarehouseWeightEntryRows([]);
+  entries = updateWarehouseWeightEntryRows(entries, 4, '5', true);
+  assert.equal(entries.length, 5);
+  for (let index = 0; index < 4; index++) entries = updateWarehouseWeightEntryRows(entries, index, String(index + 1), true);
+  assert.equal(entries.length, 10);
+  for (let index = 5; index < 10; index++) entries = updateWarehouseWeightEntryRows(entries, index, String(index + 1), true);
+  assert.equal(entries.length, 15);
+  entries = updateWarehouseWeightEntryRows(entries, 10, '11,4', true);
+  assert.equal(getWarehouseWeightEntryTotal(entries), 66.4);
 });
 
 test('xử lý chuỗi nhập nằm xa dưới ngưỡng 16 ms', () => {
@@ -171,6 +180,7 @@ test('ô người giao thuộc đúng từng dòng phiếu xuất của khách h
 });
 
 test('sửa ô kg giữ từng lần cân và tự cộng lại tổng', () => {
+  assert.match(warehouseViewSource, /mode="edit"\s+initialEntries=\{dispatchListWeightEditor\.initialEntries\}\s+appendEmptyRowWhenFull/);
   assert.match(warehouseModuleSource, /initialEntries: ensureWarehouseWeightEntryRows\(editableWeightEntries\.map/);
   assert.match(warehouseModuleSource, /const nextSourceWeight = getWarehouseWeightEntryTotal\(normalizedEntries\)/);
   assert.match(warehouseModuleSource, /weightEntries: normalizedEntries/);

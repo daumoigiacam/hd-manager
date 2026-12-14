@@ -658,7 +658,7 @@
   font-weight: 650;
 }
 .hd-catalog-category-chips button[aria-pressed="true"] { background: rgb(var(--hd-primary-rgb)); color: white; }
-.hd-product-required-note { color: rgb(var(--hd-surface-rgb) / 0.8627); font-size: 12px; }
+.hd-product-required-note { color: var(--hd-muted); font-size: 12px; }
 .hd-debt-detail-footer > button { width: 100%; }
 .hd-role-save-actions, .hd-payroll-close-actions { display: grid; gap: 6px; }
 

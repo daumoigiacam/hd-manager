@@ -186,7 +186,7 @@ svg {
   flex-direction: column;
   min-height: 100vh;
   padding: 1.25rem 0.75rem;
-  background: rgb(var(--hd-primary-rgb));
+  background: var(--hd-tint);
   color: rgb(var(--hd-muted-rgb));
 }
 
@@ -203,7 +203,7 @@ svg {
   display: grid;
   place-items: center;
   border-radius: 8px;
-  color: rgb(var(--hd-ink-rgb));
+  color: var(--hd-color-on-primary);
   background: rgb(var(--hd-primary-rgb));
 }
 

@@ -13,7 +13,7 @@
   gap: 8px;
   padding: 8px 12px;
   background: var(--hd-request-step-surface);
-  color: rgb(var(--hd-muted-rgb));
+  color: var(--hd-color-on-primary);
 }
 
 .hd-request-step-header > .hd-request-steps {
@@ -37,7 +37,7 @@
   min-height: 36px;
   padding: 4px;
   border-radius: 10px;
-  color: rgb(var(--hd-muted-rgb));
+  color: inherit;
   font-size: clamp(11px, 3.05vw, 14px);
   font-weight: 600;
   line-height: 1.25;

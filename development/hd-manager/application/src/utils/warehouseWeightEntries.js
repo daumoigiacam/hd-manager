@@ -74,9 +74,8 @@ export const updateWarehouseWeightEntryRows = (
   if (normalizedRows[index] === cleanedValue) return entries;
   const nextEntries = [...normalizedRows];
   nextEntries[index] = cleanedValue;
-  const isLastCellInRow = (index + 1) % WAREHOUSE_WEIGHT_ENTRY_ROW_SIZE === 0;
-  const hasNextRow = nextEntries.length > index + 1;
-  if (appendEmptyRowWhenFull && isLastCellInRow && cleanedValue.trim() && !hasNextRow) {
+  const lastRowStart = nextEntries.length - WAREHOUSE_WEIGHT_ENTRY_ROW_SIZE;
+  if (appendEmptyRowWhenFull && index >= lastRowStart && nextEntries.slice(lastRowStart).every(entry => entry.trim())) {
     return [...nextEntries, ...createWarehouseWeightEntryRow()];
   }
   return nextEntries;

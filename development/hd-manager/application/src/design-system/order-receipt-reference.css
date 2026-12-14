@@ -59,7 +59,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 7px;
-  color: rgb(var(--hd-surface-rgb));
+  color: var(--receipt-muted);
 }
 
 .hd-receipt-contacts > :is(a, span) {
@@ -70,7 +70,7 @@
   max-width: 100%;
   padding: 5px 12px;
   border-radius: 999px;
-  background: rgb(var(--hd-surface-rgb) / 0.1255);
+  background: var(--hd-surface);
   color: inherit;
   font-weight: 500;
   text-decoration: none;

@@ -21,6 +21,22 @@
   --hd-blue: rgb(var(--hd-blue-rgb));
   --hd-blue-bg: rgb(var(--hd-blue-bg-rgb));
 
+  --hd-report-ink: rgb(var(--hd-report-ink-rgb));
+  --hd-report-muted: rgb(var(--hd-report-muted-rgb));
+  --hd-report-line: rgb(var(--hd-report-line-rgb));
+  --hd-report-action: rgb(var(--hd-report-action-rgb));
+  --hd-report-action-bg: rgb(var(--hd-report-action-bg-rgb));
+  --hd-report-revenue-end: rgb(var(--hd-report-revenue-end-rgb));
+  --hd-report-income: rgb(var(--hd-report-income-rgb));
+  --hd-report-income-bg: rgb(var(--hd-report-income-bg-rgb));
+  --hd-report-cost-end: rgb(var(--hd-report-cost-end-rgb));
+  --hd-report-cost-bg: rgb(var(--hd-report-cost-bg-rgb));
+  --hd-report-debt: rgb(var(--hd-report-debt-rgb));
+  --hd-report-debt-bg: rgb(var(--hd-report-debt-bg-rgb));
+  --hd-report-chart-violet: rgb(var(--hd-report-chart-violet-rgb));
+  --hd-report-chart-pink: rgb(var(--hd-report-chart-pink-rgb));
+  --hd-report-chart-cyan: rgb(var(--hd-report-chart-cyan-rgb));
+
   --hd-color-canvas: var(--hd-page);
   --hd-color-canvas-raised: var(--hd-surface);
   --hd-color-surface: var(--hd-surface);
@@ -120,7 +136,7 @@ body :is(.hd-finance-summary, .hd-dispatch-summary, .hd-delivery-report-summary,
 }
 
 body :is(input, textarea)::placeholder {
-  color: var(--hd-hint) !important;
+  color: var(--hd-muted) !important;
   opacity: 1;
 }
 

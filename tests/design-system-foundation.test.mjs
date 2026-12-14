@@ -12,6 +12,8 @@ const themeProvider = read('src/design-system/ThemeProvider.jsx');
 const themePreferences = read('src/design-system/themePreferences.js');
 const tokens = read('src/design-system/tokens.js');
 const foundation = read('src/design-system/foundation.css');
+const theme = read('src/design-system/hd-theme.css');
+const viewportFrame = read('src/layout/hd-viewport-frame.css');
 const components = read('src/design-system/components.jsx');
 const indexCss = read('src/index.css');
 
@@ -20,7 +22,7 @@ assert(!main.includes('@fontsource-variable/'), 'The app must use one platform-n
 assert(main.includes('./design-system/foundation.css'), 'Design System foundation must load globally');
 assert(main.includes('<HDThemeProvider>'), 'The full app must be wrapped in the shared theme provider');
 assert(shell.includes('useHDTheme()') && shell.includes('preferredTheme'), 'All shared app shells must use the current global theme');
-assert(themeProvider.includes('prefers-color-scheme: dark') && themeProvider.includes('root.dataset.hdTheme = theme'), 'System preference must drive a document-wide theme attribute');
+assert.match(themeProvider, /const theme = 'light';[\s\S]*root\.dataset\.hdTheme = theme;[\s\S]*root\.style\.colorScheme = theme;/, 'The approved light theme must apply to the entire document and native controls');
 assert(themeProvider.includes("event.key === 'hd_manager_theme_preference'"), 'Theme selection must sync across open tabs');
 const moreMenu = app.slice(app.indexOf('function MoreMenu('), app.indexOf('const PRICING_ENGINE_TABS'));
 assert(!moreMenu.includes("{ id: 'light', label: 'Sáng'") && !moreMenu.includes("{ id: 'dark', label: 'Tối'") && !moreMenu.includes('Đang dùng:'), 'More must not show the removed appearance selector');
@@ -37,17 +39,16 @@ for (const token of ['colors', 'spacing', 'typography', 'radius', 'elevation', '
   assert(tokens.includes(token), `Missing Design System token group: ${token}`);
 }
 
-assert(tokens.includes("primary: Object.freeze({ 50: '#eff6ff'"), 'Primary brand palette must be HD Blue');
-assert(tokens.includes("500: '#2563eb'"), 'Primary 500 must use the specified HD blue');
+assert.match(tokens, /primary: Object\.freeze\(\{\s*50: 'var\(--hd-tint\)'[\s\S]*?500: 'var\(--hd-primary\)'/, 'Brand shades must resolve to the approved shared palette');
 assert(tokens.includes("fontSans: 'system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif'"), 'Typography must use platform-native fonts');
 for (const token of ['kpiLarge', 'kpiMedium', 'kpiSmall', 'pageTitle', 'sectionTitle', 'cardTitle', 'bodyStrong', 'micro']) {
   assert(tokens.includes(`${token}: Object.freeze`), `Missing semantic typography token: ${token}`);
 }
-assert(tokens.includes("secondary: Object.freeze({ 50: '#ecfeff'"), 'Secondary brand palette must be HD Cyan');
+assert.match(tokens, /secondary: Object\.freeze\(\{\s*50: 'var\(--hd-blue-bg\)'[\s\S]*?500: 'var\(--hd-blue\)'/, 'Secondary tones must come from the shared info palette');
 assert(foundation.includes('--hd-control-height: 3rem'), 'Standard fields and controls must be 48px high');
 assert(foundation.includes('--hd-type-body-strong: 14px'), 'Body strong text must share the standard 14px body scale');
 assert(foundation.includes('--hd-font-weight-regular: 400') && foundation.includes('--hd-font-weight-bold: 700'), 'Foundation font weights must use the shared 400-700 scale');
-assert(foundation.includes('.hd-enterprise-header.hd-app-header') && foundation.includes('background-color: var(--hd-primary) !important'), 'Business app headers must use the shared primary brand color');
+assert.match(viewportFrame, /\.hd-app-shell\.hd-enterprise-app-shell > \.hd-app-header,[\s\S]*?background: var\(--hd-tint\) !important;\s*color: var\(--hd-ink\) !important;/, 'Business headers must use the shared light background and dark text pair');
 assert(!foundation.includes('font-family: "Times New Roman"'), 'Business screens must not introduce a second display font');
 assert(!foundation.includes('font-size: clamp('), 'Typography scale must not grow with viewport width');
 assert(!/font-size\s*:\s*clamp\(/i.test(indexCss), 'App typography must use fixed sizes instead of viewport-scaled font sizes');
@@ -60,7 +61,7 @@ assert(foundation.includes('.hd-customer-create-view__header h3') && foundation.
 for (const token of ['--hd-type-kpi-lg: 24px', '--hd-type-kpi-md: 20px', '--hd-type-kpi-sm: 16px', '--hd-type-h1: 20px', '--hd-type-section-title: 16px', '--hd-type-card-title: 14px']) {
   assert(foundation.includes(token), `Missing CSS typography token: ${token}`);
 }
-assert(foundation.includes('--hd-gradient: linear-gradient(120deg'), 'Brand gradient must be defined in the shared foundation');
+assert(theme.includes('--hd-gradient: var(--hd-primary);'), 'Legacy gradient aliases must use the approved solid primary color');
 assert(foundation.includes('.hd-dashboard-kpi[data-tone="good"]') && foundation.includes('var(--hd-color-success-surface)'), 'Positive dashboard tone must keep semantic success colors');
 assert(foundation.includes('.premium-data-module :where(table thead th)'), 'Operational tables must use the shared data-surface language');
 assert.match(
@@ -96,9 +97,6 @@ for (const selector of [
   '[data-hd-theme="dark"] :is(.bg-white',
   '[data-hd-theme="dark"] :is(.bg-gray-50',
   '[data-hd-theme="dark"] :is(.text-gray-500',
-  '--hd-color-success-surface: #052e1b',
-  '--hd-color-warning-surface: #422006',
-  '--hd-color-danger-surface: #450a0a',
   '@media (prefers-reduced-motion: reduce)',
   'env(safe-area-inset-top',
   '--hd-space-4',

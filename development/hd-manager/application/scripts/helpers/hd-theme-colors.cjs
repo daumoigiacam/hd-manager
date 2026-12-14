@@ -40,7 +40,8 @@ function tokenForColor([red, green, blue], property, selector) {
   const isField = /(?:^|[-. :])(?:input|field|select|textarea|search)(?:[.:[\s-]|$)/i.test(selector) || /(?:field|input)/.test(property);
 
   const exactToken = palette.get([red, green, blue].join(' '));
-  if (exactToken && (!isText || !exactToken.endsWith('-bg'))) return exactToken;
+  const inReport = /business-report|--hd-report-/.test(selector + ' ' + property);
+  if (exactToken && (inReport || !exactToken.startsWith('report-')) && (!isText || !exactToken.endsWith('-bg'))) return exactToken;
   if (/placeholder|hint/.test(selector + ' ' + property) && isText) return 'hint';
   if (/shadow|overlay|scrim/.test(property)) return 'ink';
   if (isBorder) {

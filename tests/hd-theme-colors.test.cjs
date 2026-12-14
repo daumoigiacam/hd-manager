@@ -38,6 +38,9 @@ test('warning, debt and delivery colors retain their status meanings', async () 
   for (const token of ['amber', 'amber-bg', 'red', 'red-bg', 'blue', 'blue-bg']) {
     assert.ok(result.includes(`var(--hd-${token}-rgb)`), token);
   }
+  assert.doesNotMatch(result, /--hd-report-/);
+  const chart = await compile('.business-report-chart { color: #2563eb; }');
+  assert.match(chart, /var\(--hd-report-action-rgb\)/);
 });
 
 test('artwork URLs, bank brands and print colors pass through unchanged', async () => {

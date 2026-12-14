@@ -343,7 +343,7 @@
   font-size: 15px;
   font-weight: 700;
 }
-.hd-role-reference .rp-save button:disabled { background: rgb(var(--hd-page-rgb)); color: rgb(var(--hd-hint-rgb)); }
+.hd-role-reference .rp-save button:disabled { background: var(--hd-page); color: var(--hd-muted); }
 .hd-role-reference .rp-save-feedback {
   flex: none;
   width: calc(100% - 48px);

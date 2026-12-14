@@ -24133,7 +24133,7 @@ function MainAppView({
     >
       <Bell size={18} />
       {unreadNotificationCount > 0 && (
-        <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] rounded-full bg-red-500 px-1 text-[10px] font-black leading-[18px] text-white border-2 border-emerald-600">
+        <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] rounded-full bg-[var(--hd-red)] px-1 text-[10px] font-black leading-[18px] text-[color:var(--hd-color-on-primary)] border-2 border-[var(--hd-surface)]">
           {unreadNotificationCount > 9 ? '9+' : unreadNotificationCount}
         </span>
       )}
@@ -45370,6 +45370,7 @@ function WarehouseDispatchView({ onGoBack, sourceReady = true, isVpsMode = false
           key={`dispatch_weight_${dispatchListWeightEditor.rowId}`}
           mode="edit"
           initialEntries={dispatchListWeightEditor.initialEntries}
+          appendEmptyRowWhenFull
           customerName={dispatchListWeightEditor.customerName}
           productName={dispatchListWeightEditor.productName}
           documentId={dispatchListWeightEditor.rowId}
