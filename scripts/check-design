@@ -143,7 +143,7 @@ for (const [folder, scope] of [
   }
 }
 
-if (readFileSync(nativeThemeFile, 'utf8') !== nativeThemeJson()) {
+if (readFileSync(nativeThemeFile, 'utf8').replace(/\r\n/g, '\n') !== nativeThemeJson()) {
   raise('ios-expo/hd-colors.generated.json', 1, 'Chạy node scripts/design/generate-native-colors.mjs để đồng bộ màu iOS');
 }
 const appEntry = read(canonical + '/main.jsx');
