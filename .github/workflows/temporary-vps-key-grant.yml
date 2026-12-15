@@ -1,0 +1,117 @@
+name: HD Manager verified web activation
+on:
+  push:
+    branches: [codex/hd-vps-role-policy-3205f9cc]
+    paths: [.github/workflows/temporary-vps-key-grant.yml]
+permissions:
+  contents: read
+concurrency:
+  group: production
+  cancel-in-progress: false
+jobs:
+  activate:
+    if: ${{ github.repository == 'daumoigiacam/hd-manager' && github.ref == 'refs/heads/codex/hd-vps-role-policy-3205f9cc' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+          sparse-checkout: .github/web-release-payload
+          persist-credentials: false
+      - name: Activate and verify the approved static release
+        shell: bash
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          zipped=.github/web-release-payload/hd-manager-web-3205f9cc.zip
+          printf '%s  %s\n' '86a4cf98dad6da035f6438ae0ebb392253b9a3184a8090df49698794ef6b926e' "$zipped" | sha256sum --check --strict
+          test -n "$VPS_HOST" && test -n "$VPS_USER" && test -n "$VPS_SSH_KEY"
+          client=$(mktemp -d)
+          remote=''
+          printf '%s\n' "$VPS_SSH_KEY" | tr -d '\r' > "$client/key"
+          unset VPS_SSH_KEY
+          printf '%s\n' 'app.hdconnect.net ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIF2rQXfTUZmJrtYHZEOdx3/wTcj3HP/6Ritl7A7qVNTu' > "$client/known_hosts"
+          ssh_options=(-o BatchMode=yes -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes -o ConnectTimeout=12 -o HostKeyAlias=app.hdconnect.net -o HostKeyAlgorithms=ssh-ed25519 -o UserKnownHostsFile="$client/known_hosts" -i "$client/key")
+          target="$VPS_USER@$VPS_HOST"
+          cleanup() {
+            if [ -n "$remote" ]; then ssh -T "${ssh_options[@]}" -- "$target" "rm -f -- '$remote'" || true; fi
+            rm -f -- "$client/key" "$client/known_hosts"
+            rmdir -- "$client"
+          }
+          trap cleanup EXIT
+          remote=$(ssh -T "${ssh_options[@]}" -- "$target" 'mktemp /tmp/hd-manager-web-3205f9cc.XXXXXXXX.zip')
+          [[ "$remote" =~ ^/tmp/hd-manager-web-3205f9cc\.[a-zA-Z0-9]+\.zip$ ]] || { remote=''; echo 'Unexpected upload path.'; exit 1; }
+          scp -q "${ssh_options[@]}" -- "$zipped" "$target:$remote"
+          ssh -T "${ssh_options[@]}" -- "$target" "bash -s -- '$remote'" <<'ACTIVATE'
+          set -euo pipefail
+          umask 022
+          commit=3205f9cc72a12f7d6513993e59b53addb9f884e3
+          expected_previous=93604ecb4e533f6b768a604c4fdaa303c2939a7d
+          archive=$1
+          base=/var/www/hd-manager
+          incoming=/tmp/hd-manager-dist.zip
+          incoming_owned=false
+          armed=false
+          exec 9>"$base/.codex-web-banner-release.lock"
+          flock -w 20 9
+          test -L "$base/current" && test -w "$base" && test -w "$base/releases"
+          previous=$(readlink -f -- "$base/current")
+          case "$previous" in "$base"/releases/*) ;; *) echo 'Unexpected active release path.'; exit 1;; esac
+          test -s "$previous/index.html"
+          previous_id=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["buildId"])' "$previous/version.json")
+          [ "$previous_id" = "$expected_previous" ] || { echo 'Active release changed after QA. Deployment stopped.'; exit 1; }
+          test -x /home/hdmanager/deploy.sh
+          test ! -e "$incoming" && test ! -L "$incoming"
+          test -f "$archive" && test ! -L "$archive"
+          printf '%s  %s\n' '86a4cf98dad6da035f6438ae0ebb392253b9a3184a8090df49698794ef6b926e' "$archive" | sha256sum --check --strict
+          finish() {
+            status=$?
+            trap - EXIT
+            if [ "$status" -ne 0 ] && [ "$armed" = true ] && [ -L "$base/current" ]; then
+              current=$(readlink -f -- "$base/current")
+              if [ "$current" != "$previous" ]; then
+                test -s "$previous/index.html"
+                rollback=$(mktemp -d "$base/.codex-rollback.XXXXXXXX")
+                ln -s -- "$previous" "$rollback/current"
+                mv -Tf -- "$rollback/current" "$base/current"
+                rmdir -- "$rollback"
+                echo 'Restored the previous active frontend.'
+              fi
+            fi
+            if [ "$incoming_owned" = true ]; then rm -f -- "$incoming"; fi
+            exit "$status"
+          }
+          trap finish EXIT
+          ln -- "$archive" "$incoming"
+          incoming_owned=true
+          armed=true
+          EXPECTED_INDEX_SHA=6e4d5338f43f23b925d7fb7ebcc20e8c03a8aab3d0a2454b4c40ab5289106b84 /home/hdmanager/deploy.sh
+          current=$(readlink -f -- "$base/current")
+          case "$current" in "$base"/releases/*) ;; *) echo 'Unexpected new release path.'; exit 1;; esac
+          printf '%s  %s\n' '6e4d5338f43f23b925d7fb7ebcc20e8c03a8aab3d0a2454b4c40ab5289106b84' "$current/index.html" | sha256sum --check --strict
+          new_id=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["buildId"])' "$current/version.json")
+          [ "$new_id" = "$commit" ]
+          public_get() {
+            curl -fsS --max-time 15 --retry 3 --retry-delay 2 -H 'Cache-Control: no-cache' "https://app.hdconnect.net/$1?release=$commit"
+          }
+          public_hash() { public_get "$1" | sha256sum | cut -d' ' -f1; }
+          [ "$(public_get version.json | python3 -c 'import json,sys; print(json.load(sys.stdin)["buildId"])')" = "$commit" ]
+          [ "$(public_hash index.html)" = 6e4d5338f43f23b925d7fb7ebcc20e8c03a8aab3d0a2454b4c40ab5289106b84 ]
+          [ "$(public_hash assets/index-C_c9J7H5.js)" = 61361545bdd995543d429bbaadfb84d9fbfcfb3f87ec0e09b194ea4bf4ae132b ]
+          [ "$(public_hash assets/index-D8QWVQFY.css)" = fd402958f55501e039b3e8bf48a6ca903541901e6dd5752fecc42c9b1b0d7158 ]
+          [ "$(public_hash assets/CustomerPortalView-CGoQkowZ.js)" = 0361fd11272da0c3f6099dfb70bb75f02725e7a77a2d21e533640e24a7417803 ]
+          [ "$(public_hash assets/CustomerPortalView-QJKRJBdp.css)" = 8f923e744785b89ea3490144c53f3f802a1cf459acb2a4f95418a759ace83fae ]
+          [ "$(public_hash assets/HomeTitleShare-nHAnHVXk.js)" = 34e99f8dd9e27da1afe66fab4327a5013212866b3c330d3e57842d57a2d1a23c ]
+          public_get privacy.html | grep -F 'admin@hdconnect.net' > /dev/null
+          public_get delete-account.html | grep -F 'admin@hdconnect.net' > /dev/null
+          public_get offline-shell-sw.js | grep -F 'registration.unregister()' > /dev/null
+          public_get api/offline/.well-known/jwks.json | python3 -c 'import json,sys; assert json.load(sys.stdin)["keys"]'
+          armed=false
+          printf 'Verified active web commit %s and the verified entry and feature asset hashes.\n' "$commit"
+          ACTIVATE
+
