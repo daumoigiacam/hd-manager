@@ -28,8 +28,8 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
-          zipped=.github/web-release-payload/hd-manager-web-ad999f11.zip
-          printf '%s  %s\n' '18ba9ffd1181f163fa11771ca6e540f7d45bdda869d53afa20b849fb601bd068' "$zipped" | sha256sum --check --strict
+          zipped=.github/web-release-payload/hd-manager-web-5a682cf1.zip
+          printf '%s  %s\n' '7fb5c77e07575b422d05aaa70ac5c783a3820eff72ca485dfcedbf708fed3475' "$zipped" | sha256sum --check --strict
           test -n "$VPS_HOST" && test -n "$VPS_USER" && test -n "$VPS_SSH_KEY"
           client=$(mktemp -d)
           remote=''
@@ -44,14 +44,14 @@ jobs:
             rmdir -- "$client"
           }
           trap cleanup EXIT
-          remote=$(ssh -T "${ssh_options[@]}" -- "$target" 'mktemp /tmp/hd-manager-web-ad999f11.XXXXXXXX.zip')
-          [[ "$remote" =~ ^/tmp/hd-manager-web-ad999f11\.[a-zA-Z0-9]+\.zip$ ]] || { remote=''; echo 'Unexpected upload path.'; exit 1; }
+          remote=$(ssh -T "${ssh_options[@]}" -- "$target" 'mktemp /tmp/hd-manager-web-5a682cf1.XXXXXXXX.zip')
+          [[ "$remote" =~ ^/tmp/hd-manager-web-5a682cf1\.[a-zA-Z0-9]+\.zip$ ]] || { remote=''; echo 'Unexpected upload path.'; exit 1; }
           scp -q "${ssh_options[@]}" -- "$zipped" "$target:$remote"
           ssh -T "${ssh_options[@]}" -- "$target" "bash -s -- '$remote'" <<'ACTIVATE'
           set -euo pipefail
           umask 022
-          commit=ad999f11dcc8f06bfa310321d8729f0697ad3833
-          expected_previous=3205f9cc72a12f7d6513993e59b53addb9f884e3
+          commit=5a682cf1aece08921ccdd4eea029dbf221103a65
+          expected_previous=ad999f11dcc8f06bfa310321d8729f0697ad3833
           archive=$1
           base=/var/www/hd-manager
           incoming=/tmp/hd-manager-dist.zip
@@ -68,7 +68,7 @@ jobs:
           test -x /home/hdmanager/deploy.sh
           test ! -e "$incoming" && test ! -L "$incoming"
           test -f "$archive" && test ! -L "$archive"
-          printf '%s  %s\n' '18ba9ffd1181f163fa11771ca6e540f7d45bdda869d53afa20b849fb601bd068' "$archive" | sha256sum --check --strict
+          printf '%s  %s\n' '7fb5c77e07575b422d05aaa70ac5c783a3820eff72ca485dfcedbf708fed3475' "$archive" | sha256sum --check --strict
           finish() {
             status=$?
             trap - EXIT
@@ -90,10 +90,10 @@ jobs:
           ln -- "$archive" "$incoming"
           incoming_owned=true
           armed=true
-          EXPECTED_INDEX_SHA=9679c265170183073a6d63fd14471278af35b6ef1d2100d057756083cbfc5369 /home/hdmanager/deploy.sh
+          EXPECTED_INDEX_SHA=19ab89d33c81d1f86440733ec19a4da7063bc5551948932a4fa938ef88e3391f /home/hdmanager/deploy.sh
           current=$(readlink -f -- "$base/current")
           case "$current" in "$base"/releases/*) ;; *) echo 'Unexpected new release path.'; exit 1;; esac
-          printf '%s  %s\n' '9679c265170183073a6d63fd14471278af35b6ef1d2100d057756083cbfc5369' "$current/index.html" | sha256sum --check --strict
+          printf '%s  %s\n' '19ab89d33c81d1f86440733ec19a4da7063bc5551948932a4fa938ef88e3391f' "$current/index.html" | sha256sum --check --strict
           new_id=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["buildId"])' "$current/version.json")
           [ "$new_id" = "$commit" ]
           public_get() {
@@ -101,13 +101,13 @@ jobs:
           }
           public_hash() { printf "Verifying %s\n" "$1" >&2; public_get "$1" | sha256sum | cut -d' ' -f1; }
           [ "$(public_get version.json | python3 -c 'import json,sys; print(json.load(sys.stdin)["buildId"])')" = "$commit" ]
-          [ "$(public_hash index.html)" = 9679c265170183073a6d63fd14471278af35b6ef1d2100d057756083cbfc5369 ]
-          [ "$(public_hash assets/index-CYce1kJh.js)" = 38220f6be3f8af79ffe518c8a77bb4a667b0ad9eb6ecde3b90e17d943e1097f7 ]
-          [ "$(public_hash assets/index-IOYIVhu3.css)" = 340982ab34a7e219afebe235483bbcecee48bbfa2ce0aee7dfc70199f399befc ]
-          [ "$(public_hash assets/CustomerCRMController-BghKsykZ.js)" = ed0808bc864eb11a6ce4edfae2e61625e9a493eb021b035e5043afddb2160cef ]
-          [ "$(public_hash assets/CustomerDetailRender-D0qzuIuw.js)" = ae3d3614af0b9dc0be93dc4a21b722b81585591a2d386df0d557cb7e5d554c81 ]
-          [ "$(public_hash assets/CustomerPortalView-D1QrvxBV.js)" = c9b1b2d5b451295223bf1a471bfae3b1fcee5121a936377356690e6a57e0f765 ]
-          [ "$(public_hash assets/OrderManagementView-C8TGFqe4.js)" = 7da8224cab72e63957e002fb42f18db174bd78dff471adb52ef7cbbf4f5a4545 ]
+          [ "$(public_hash index.html)" = 19ab89d33c81d1f86440733ec19a4da7063bc5551948932a4fa938ef88e3391f ]
+          [ "$(public_hash assets/index-ahhHt81i.js)" = d89b8a6bbcfd4dfa73fc8c176871e0a1c9d04a834cf625b01f4beb1585533213 ]
+          [ "$(public_hash assets/index-DpjTKfCE.css)" = 6d9c3276602a0ce4298f5bd111711024738d480c6a8244f55fa49c7f43b64d28 ]
+          [ "$(public_hash assets/CustomerCRMController-Bo-7LvWX.js)" = 2718ee85477871b7483fbf1f2d1a65e4c9d6da08f53b27863321649435a8f4cf ]
+          [ "$(public_hash assets/CustomerDetailRender-1ikGJDUy.js)" = 10c5138a77b0a4218acad55c0a0dbfc3b7f24b6b698866262707e9bc0052b0b1 ]
+          [ "$(public_hash assets/CustomerPortalView-Cq40uIWD.js)" = 232d39634cdce5faa83682e6d2825f479cfb37636feeaa6aa58a3854098c2799 ]
+          [ "$(public_hash assets/OrderManagementView-BbAYmDxD.js)" = 8dad2b0cc6fefe76a23439418c6d34f800f137fba51a217db09f769d708765f8 ]
           public_get privacy.html | grep -F 'admin@hdconnect.net' > /dev/null
           public_get delete-account.html | grep -F 'admin@hdconnect.net' > /dev/null
           [ "$(public_hash offline-shell-sw.js)" = b4cf10cc3969911c2595a98bf21caf855d24060887a563fa4963c42199dd4ed3 ]
