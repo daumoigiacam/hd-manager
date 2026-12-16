@@ -29,7 +29,7 @@ jobs:
           set -euo pipefail
           umask 077
           zipped=.github/web-release-payload/hd-manager-web-3205f9cc.zip
-          printf '%s  %s\n' '86a4cf98dad6da035f6438ae0ebb392253b9a3184a8090df49698794ef6b926e' "$zipped" | sha256sum --check --strict
+          printf '%s  %s\n' '10f6249bd0f9098ce94c4e6084b33039d73cfb47b0eaa5281187c991ba763618' "$zipped" | sha256sum --check --strict
           test -n "$VPS_HOST" && test -n "$VPS_USER" && test -n "$VPS_SSH_KEY"
           client=$(mktemp -d)
           remote=''
@@ -68,7 +68,7 @@ jobs:
           test -x /home/hdmanager/deploy.sh
           test ! -e "$incoming" && test ! -L "$incoming"
           test -f "$archive" && test ! -L "$archive"
-          printf '%s  %s\n' '86a4cf98dad6da035f6438ae0ebb392253b9a3184a8090df49698794ef6b926e' "$archive" | sha256sum --check --strict
+          printf '%s  %s\n' '10f6249bd0f9098ce94c4e6084b33039d73cfb47b0eaa5281187c991ba763618' "$archive" | sha256sum --check --strict
           finish() {
             status=$?
             trap - EXIT
@@ -99,7 +99,7 @@ jobs:
           public_get() {
             curl -fsS --max-time 15 --retry 3 --retry-delay 2 -H 'Cache-Control: no-cache' "https://app.hdconnect.net/$1?release=$commit"
           }
-          public_hash() { public_get "$1" | sha256sum | cut -d' ' -f1; }
+          public_hash() { printf "Verifying %s\n" "$1" >&2; public_get "$1" | sha256sum | cut -d' ' -f1; }
           [ "$(public_get version.json | python3 -c 'import json,sys; print(json.load(sys.stdin)["buildId"])')" = "$commit" ]
           [ "$(public_hash index.html)" = 6e4d5338f43f23b925d7fb7ebcc20e8c03a8aab3d0a2454b4c40ab5289106b84 ]
           [ "$(public_hash assets/index-C_c9J7H5.js)" = 61361545bdd995543d429bbaadfb84d9fbfcfb3f87ec0e09b194ea4bf4ae132b ]
@@ -109,7 +109,7 @@ jobs:
           [ "$(public_hash assets/HomeTitleShare-nHAnHVXk.js)" = 34e99f8dd9e27da1afe66fab4327a5013212866b3c330d3e57842d57a2d1a23c ]
           public_get privacy.html | grep -F 'admin@hdconnect.net' > /dev/null
           public_get delete-account.html | grep -F 'admin@hdconnect.net' > /dev/null
-          public_get offline-shell-sw.js | grep -F 'registration.unregister()' > /dev/null
+          [ "$(public_hash offline-shell-sw.js)" = b4cf10cc3969911c2595a98bf21caf855d24060887a563fa4963c42199dd4ed3 ]
           public_get api/offline/.well-known/jwks.json | python3 -c 'import json,sys; assert json.load(sys.stdin)["keys"]'
           armed=false
           printf 'Verified active web commit %s and the verified entry and feature asset hashes.\n' "$commit"
